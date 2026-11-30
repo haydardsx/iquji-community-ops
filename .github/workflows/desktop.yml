@@ -17,10 +17,24 @@ jobs:
   checks:
     name: Web, Go and Jenkins tests
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+          fetch-depth: 0
+      - name: Verify pull request or release tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            python3 .github/scripts/release_branch.py pull
+          elif [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            python3 .github/scripts/release_branch.py verify "$GITHUB_REF_NAME" "$(git rev-parse HEAD)"
+          fi
+          python3 -B -m unittest discover -s .github/scripts -p 'test_release_branch.py'
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version-file: server/go.mod
