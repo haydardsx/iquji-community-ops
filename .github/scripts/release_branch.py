@@ -125,15 +125,19 @@ def main():
     if args.operation == "pull":
         pull = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_bytes())["pull_request"]
         validate_pull(pull, os.environ["GITHUB_REPOSITORY"])
-    elif not args.tag or not args.tag.startswith("v") or not merged_release(args.revision or "", args.tag[1:]):
-        raise SystemExit("The tag requires the exact merge of the matching release branch.")
+    else:
+        if not args.tag or not args.tag.startswith("v") or not merged_release(args.revision or "", args.tag[1:]):
+            raise SystemExit("The tag requires the exact merge of the matching release branch.")
+        check_version(args.tag[1:], args.revision)
 
 
-def check_version(version):
+def check_version(version, revision=None):
     import tomllib
-    desktop = json.loads(Path("desktop/tauri.conf.json").read_bytes())
-    app = json.loads(Path("config/app/app.json").read_bytes())
-    cargo = tomllib.loads(Path("desktop/Cargo.toml").read_text())
+    def read(path):
+        return subprocess.check_output(["git", "show", revision + ":" + path]) if revision else Path(path).read_bytes()
+    desktop = json.loads(read("desktop/tauri.conf.json"))
+    app = json.loads(read("config/app/app.json"))
+    cargo = tomllib.loads(read("desktop/Cargo.toml").decode())
     if not all(v == version for v in (desktop["version"], app["version"], cargo["package"]["version"])):
         raise ValueError("Desktop versions must match the release branch.")
 
