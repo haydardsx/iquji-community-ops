@@ -5,6 +5,7 @@ import os
 import re
 import subprocess
 from pathlib import Path
+from urllib.parse import quote
 
 
 VERSION = r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)"
@@ -55,6 +56,26 @@ def api(path, pages=False):
     return [item for page in data for item in page] if pages else data
 
 
+def frozen(branch, revision):
+    required = {"update", "deletion", "non_fast_forward"}
+    active = api("rules/branches/" + quote(branch, safe="") + "?per_page=100", pages=True)
+    sources = {}
+    repository = os.environ["GITHUB_REPOSITORY"]
+    for rule in active:
+        if rule["ruleset_source_type"] == "Repository" and rule["ruleset_source"] == repository:
+            sources.setdefault(rule["ruleset_id"], set()).add(rule["type"])
+    for rule_id, kinds in sources.items():
+        if required <= kinds:
+            rule = api("rulesets/" + str(rule_id))
+            if (rule["target"] == "branch" and rule["enforcement"] == "active"
+                    and rule["conditions"] == {"ref_name": {"include": ["refs/heads/" + branch], "exclude": []}}
+                    and (rule.get("bypass_actors") == [] or
+                         "bypass_actors" not in rule and rule.get("current_user_can_bypass") == "never")):
+                tip = api("git/ref/heads/" + branch)["object"]
+                return tip["type"] == "commit" and tip["sha"] == revision
+    return False
+
+
 def merged_release(revision, version):
     if not re.fullmatch("[a-f0-9]{40}", revision) or not re.fullmatch(VERSION, version):
         raise ValueError("Invalid release revision or version.")
@@ -66,18 +87,19 @@ def merged_release(revision, version):
                and (pr["head"].get("repo") or {}).get("full_name") == repository and pr["head"]["ref"] == branch]
     if not matches:
         return False
-    tip = api("git/ref/heads/" + branch)["object"]
-    return len(matches) == 1 and tip["type"] == "commit" and tip["sha"] == matches[0]["head"]["sha"]
+    return len(matches) == 1 and frozen(branch, matches[0]["head"]["sha"])
 
 
 def validate_pull(pull, repository):
     head, base = pull["head"], pull["base"]
-    if (head.get("repo") or {}).get("full_name") != repository or base["repo"]["full_name"] != repository:
-        raise ValueError("Release changes require a same-repository branch.")
+    if base["repo"]["full_name"] != repository or not head.get("repo"):
+        raise ValueError("Invalid contribution repository.")
     if not all(re.fullmatch("[a-f0-9]{40}", ref["sha"]) for ref in (base, head)):
         raise ValueError("Invalid pull request revision.")
     version = release_version(head["ref"])
     if version and base["ref"] == "main":
+        if head["repo"]["full_name"] != repository or not frozen(head["ref"], head["sha"]):
+            raise ValueError("The exact release branch must be frozen in this repository before merging.")
         check_version(version)
         return
     if not development(head["ref"]):

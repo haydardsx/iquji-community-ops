@@ -25,9 +25,11 @@ class ReleasePolicyTests(unittest.TestCase):
 
     def test_version_and_same_repository(self):
         change = pull("release/1.2.3", "main")
-        with patch.object(policy, "check_version") as check:
+        with patch.object(policy, "frozen", return_value=True), patch.object(policy, "check_version") as check:
             policy.validate_pull(change, REPO)
             check.assert_called_once_with("1.2.3")
+        with patch.object(policy, "frozen", return_value=False), self.assertRaises(ValueError):
+            policy.validate_pull(change, REPO)
         change["head"]["repo"]["full_name"] = "example/fork"
         with self.assertRaises(ValueError):
             policy.validate_pull(change, REPO)
@@ -56,10 +58,10 @@ class ReleasePolicyTests(unittest.TestCase):
 
     def test_tag_requires_actual_merge_and_original_branch_tip(self):
         merged = dict(pull("release/1.2.3", "main"), merged_at="date", merge_commit_sha=BASE)
-        tip = {"object": {"type": "commit", "sha": HEAD}}
         with patch.dict(os.environ, {"GITHUB_REPOSITORY": REPO}):
-            with patch.object(policy, "api", side_effect=[[merged], tip]):
+            with patch.object(policy, "api", return_value=[merged]), patch.object(policy, "frozen", return_value=True) as frozen:
                 self.assertTrue(policy.merged_release(BASE, "1.2.3"))
+                frozen.assert_called_once_with("release/1.2.3", HEAD)
             for field, value in (("merge_commit_sha", HEAD), ("merged_at", None)):
                 with patch.object(policy, "api", return_value=[dict(merged, **{field: value})]):
                     self.assertFalse(policy.merged_release(BASE, "1.2.3"))
@@ -69,5 +71,28 @@ class ReleasePolicyTests(unittest.TestCase):
                 other[side][key] = value
                 with patch.object(policy, "api", return_value=[other]):
                     self.assertFalse(policy.merged_release(BASE, "1.2.3"))
-            with patch.object(policy, "api", side_effect=[[merged], {"object": {"type": "commit", "sha": BASE}}]):
+            with patch.object(policy, "api", return_value=[merged]), patch.object(policy, "frozen", return_value=False):
                 self.assertFalse(policy.merged_release(BASE, "1.2.3"))
+
+    def test_freeze_requires_one_exact_active_ruleset_and_unchanged_tip(self):
+        branch = "release/1.2.3"
+        active = [{"ruleset_id": 11, "ruleset_source_type": "Repository", "ruleset_source": REPO, "type": kind}
+                  for kind in ("update", "deletion", "non_fast_forward")]
+        rule = {"target": "branch", "enforcement": "active", "bypass_actors": [],
+                "conditions": {"ref_name": {"include": ["refs/heads/" + branch], "exclude": []}}}
+        tip = {"object": {"type": "commit", "sha": HEAD}}
+        with patch.dict(os.environ, {"GITHUB_REPOSITORY": REPO}):
+            for rules, detail, ref, expected in (
+                (active, rule, tip, True), (active[:-1], rule, tip, False),
+                (active, dict(rule, bypass_actors=[{"actor_type": "Team"}]), tip, False),
+                (active, dict(rule, conditions={"ref_name": {"include": ["refs/heads/release/*"], "exclude": []}}), tip, False),
+                (active, rule, {"object": {"type": "commit", "sha": BASE}}, False),
+            ):
+                with patch.object(policy, "api", side_effect=[rules, detail, ref]):
+                    self.assertEqual(policy.frozen(branch, HEAD), expected)
+
+    def test_fork_development_contribution(self):
+        change = pull("fix/panel", "release/1.2.3")
+        change["head"]["repo"]["full_name"] = "example/fork"
+        with patch.object(policy, "api", return_value=[]):
+            policy.validate_pull(change, REPO)
