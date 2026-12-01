@@ -133,9 +133,12 @@ def smoke(host, resources, work):
             # 按本次启动的 PID 请求 AppKit 退出，避免命中已安装的同标识应用。
             script = ("ObjC.import('AppKit'); function run(argv) { return "
                       "$.NSRunningApplication.runningApplicationWithProcessIdentifier(Number(argv[0])).terminate }")
-            result = subprocess.run(["osascript", "-l", "JavaScript", "-e", script, str(desktop.pid)],
-                                    capture_output=True, text=True, check=True, timeout=15)
-            require(result.stdout.strip() == "true", "macOS 未接受宿主退出请求")
-            require(desktop.wait(timeout=45) == 0, "桌面宿主退出失败")
+            # 保留未完成的 HTTP 请求，覆盖 API 等待客户端关闭连接的退出场景。
+            with socket.create_connection(("127.0.0.1", port), timeout=4) as pending:
+                pending.sendall(b"GET /health HTTP/1.1\r\nHost: localhost\r\n")
+                result = subprocess.run(["osascript", "-l", "JavaScript", "-e", script, str(desktop.pid)],
+                                        capture_output=True, text=True, check=True, timeout=15)
+                require(result.stdout.strip() == "true", "macOS 未接受宿主退出请求")
+                require(desktop.wait(timeout=45) == 0, "桌面宿主退出失败")
             require(host_log.read_bytes().count(b'"event":"desktop.sidecar_stopped"') == 2,
                     "宿主退出时未等候 API 和 Worker 停止")

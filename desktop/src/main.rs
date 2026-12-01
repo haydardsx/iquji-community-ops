@@ -16,6 +16,13 @@ use tauri::{Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
 use tokio::process::Child;
 use tokio::sync::Mutex;
 
+const WORKER_STOP_GRACE: Duration = Duration::from_secs(30);
+// 收到 SIGTERM 后，Go 桌面 API 最多用 10 秒关闭服务，再释放状态文件。
+#[cfg(unix)]
+const API_STOP_GRACE: Duration = Duration::from_secs(12);
+#[cfg(not(unix))]
+const API_STOP_GRACE: Duration = Duration::from_secs(5);
+
 struct Children {
     api: Mutex<Option<Child>>,
     worker: Mutex<Option<Child>>,
@@ -194,11 +201,11 @@ async fn stop_runtime(handle: &tauri::AppHandle) {
     let _restart = state.restart.lock().await;
     {
         let mut worker = state.worker.lock().await;
-        runtime::stop(&mut worker, "worker", Duration::from_secs(30)).await;
+        runtime::stop(&mut worker, "worker", WORKER_STOP_GRACE).await;
     }
     {
         let mut api = state.api.lock().await;
-        runtime::stop(&mut api, "api", Duration::from_secs(5)).await;
+        runtime::stop(&mut api, "api", API_STOP_GRACE).await;
     }
     emit("info", "stopped", "桌面运行服务已停止", None);
 }
@@ -211,11 +218,11 @@ pub(crate) async fn restart_runtime(handle: &tauri::AppHandle) -> Result<(), Str
     }
     {
         let mut worker = state.worker.lock().await;
-        runtime::stop(&mut worker, "worker", Duration::from_secs(30)).await;
+        runtime::stop(&mut worker, "worker", WORKER_STOP_GRACE).await;
     }
     {
         let mut api = state.api.lock().await;
-        runtime::stop(&mut api, "api", Duration::from_secs(5)).await;
+        runtime::stop(&mut api, "api", API_STOP_GRACE).await;
     }
     let network_proxy = handle.state::<Arc<network_settings::NetworkProxy>>();
     let started = runtime::start(
