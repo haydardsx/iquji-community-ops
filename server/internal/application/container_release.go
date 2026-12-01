@@ -132,12 +132,17 @@ func (r *Runtime) executeContainerRelease(ctx context.Context, task domain.Task)
 		name := stringValue(s["serviceName"])
 		osID, e := peer.call(ctx, "docker info --format '{{.Swarm.NodeID}}'", nil, "APPLICATION_NODE_QUERY_FAILED")
 		actual, e2 := manager.call(ctx, "docker node inspect "+shellQuote(peer.nodeID)+" --format '{{.Status.State}}|{{index .Spec.Labels \"iquops.server-id\"}}'", nil, "APPLICATION_NODE_QUERY_FAILED")
-		if e != nil || e2 != nil || osID == "" || osID != peer.nodeID || actual != "ready|"+id {
+		if e != nil || e2 != nil || osID == "" || osID != peer.nodeID || actual != "ready|"+remoteDeploymentServerID(findObject(state.Servers, id)) {
 			return "", errors.New("APPLICATION_NODE_OWNERSHIP_MISMATCH")
 		}
 		desc, e := inspectContainerService(ctx, manager, name, task.TargetID, stringValue(s["slotKey"]))
 		if e != nil {
 			return "", e
+		}
+		if raw := deploymentPlanLabel(plan); raw != "" && desc != nil {
+			if e := checkDeploymentPredecessor(desc, plan, raw); e != nil {
+				return "", e
+			}
 		}
 		if e = checkVolumePlacement(desc, peer.nodeID); e != nil {
 			return "", e
@@ -238,6 +243,9 @@ func (r *Runtime) executeContainerRelease(ctx context.Context, task domain.Task)
 		if err != nil {
 			return "", err
 		}
+		if raw := deploymentPlanLabel(plan); raw != "" {
+			objectMapFromAny(spec["Labels"])[deploymentLabel] = raw
+		}
 		releaseID := stringValue(plan["id"])
 		prior := objectMapFromAny(existing[name]["Spec"])
 		// Worker 在提交后中断时，沿用已生效的服务版本，避免重启同一发布的容器。
@@ -272,6 +280,7 @@ func (r *Runtime) executeContainerRelease(ctx context.Context, task domain.Task)
 			}
 		}
 		current["imageDigest"] = strings.Join(digests, ",")
+		rememberDeploymentRevision(st, current)
 		recordAppliedApplicationInputs(st, task.TargetID, inputs, "build", "runtime")
 		return nil
 	})

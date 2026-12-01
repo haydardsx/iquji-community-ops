@@ -287,6 +287,22 @@ func (s *Service) business(ctx context.Context, c Client, call Call) (any, error
 		return s.runtime.ApplicationTemplates(ctx)
 	case "operation_get":
 		return s.runtime.GetOperationRun(ctx, target)
+	case "server_deployments":
+		return s.runtime.DeploymentDiscovery(ctx, target)
+	case "server_deployments_refresh":
+		return s.runtime.RefreshDeploymentDiscovery(ctx, target)
+	case "server_deployment_adopt":
+		a := call.Args
+		raw, _ := json.Marshal(a)
+		ctx = application.WithTaskRequest(ctx, "mcp-"+c.ID+"-"+tokenHash(a["requestKey"]), tokenHash(call.Name+string(raw)))
+		task, err := s.runtime.CreateDeploymentAdoption(ctx, target, application.AdoptDeploymentInput{ApplicationID: a["application"], ProjectID: a["projectId"], ProjectName: a["projectName"], ApplicationName: a["applicationName"], Revision: a["revision"]})
+		if err != nil {
+			return nil, err
+		}
+		if _, err = s.runtime.ConfirmTask(ctx, task.ID); err != nil && err.Error() != "TASK_NOT_CONFIRMABLE" {
+			return nil, err
+		}
+		return s.runtime.GetOperationRun(ctx, task.ID)
 	case "application_runtime":
 		return s.runtime.ApplicationRuntime(ctx, target)
 	case "container_logs":

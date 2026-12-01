@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 4,
   "limits": {
     "maxClientNameBytes": 100,
     "maxTargetsPerCommand": 100,
@@ -91,6 +91,57 @@
       "required": [],
       "confirm": false,
       "group": "data"
+    },
+    {
+      "name": "server_deployments",
+      "description": "读取指定服务器的部署识别结果",
+      "fields": [
+        "target"
+      ],
+      "required": [
+        "target"
+      ],
+      "confirm": false,
+      "group": "data",
+      "guide": true
+    },
+    {
+      "name": "server_deployments_refresh",
+      "description": "重新识别指定服务器的受管部署并同步到本机",
+      "fields": [
+        "target"
+      ],
+      "required": [
+        "target"
+      ],
+      "confirm": false,
+      "group": "operations",
+      "guide": true
+    },
+    {
+      "name": "server_deployment_adopt",
+      "description": "核验旧部署，登记项目和应用并补写受管归属",
+      "fields": [
+        "target",
+        "application",
+        "projectId",
+        "projectName",
+        "applicationName",
+        "revision",
+        "requestKey"
+      ],
+      "required": [
+        "target",
+        "application",
+        "projectId",
+        "projectName",
+        "applicationName",
+        "revision",
+        "requestKey"
+      ],
+      "confirm": true,
+      "group": "operations",
+      "guide": true
     },
     {
       "name": "tunnels_list",

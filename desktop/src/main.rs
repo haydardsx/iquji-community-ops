@@ -16,6 +16,13 @@ use tauri::{Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
 use tokio::process::Child;
 use tokio::sync::Mutex;
 
+const WORKER_STOP_GRACE: Duration = Duration::from_secs(30);
+// 收到 SIGTERM 后，Go 桌面 API 最多用 10 秒关闭服务，再释放状态文件。
+#[cfg(unix)]
+const API_STOP_GRACE: Duration = Duration::from_secs(12);
+#[cfg(not(unix))]
+const API_STOP_GRACE: Duration = Duration::from_secs(5);
+
 struct Children {
     api: Mutex<Option<Child>>,
     worker: Mutex<Option<Child>>,
@@ -133,17 +140,12 @@ fn main() {
     });
 
     app.run(|app, event| {
-        if let RunEvent::ExitRequested { api, .. } = event {
-            let handle = app.clone();
-            let state = handle.state::<Children>();
-            if state.shutting_down.swap(true, Ordering::SeqCst) {
-                return;
-            }
-            api.prevent_exit();
-            tauri::async_runtime::spawn(async move {
-                stop_runtime(&handle).await;
-                handle.exit(0);
-            });
+        if let RunEvent::Exit = event {
+            // macOS 的系统退出请求可直接进入 Exit，须在返回系统前等待侧车释放状态锁。
+            app.state::<Children>()
+                .shutting_down
+                .store(true, Ordering::SeqCst);
+            tauri::async_runtime::block_on(stop_runtime(app));
         }
     });
 }
@@ -199,11 +201,11 @@ async fn stop_runtime(handle: &tauri::AppHandle) {
     let _restart = state.restart.lock().await;
     {
         let mut worker = state.worker.lock().await;
-        runtime::stop(&mut worker, "worker", Duration::from_secs(30)).await;
+        runtime::stop(&mut worker, "worker", WORKER_STOP_GRACE).await;
     }
     {
         let mut api = state.api.lock().await;
-        runtime::stop(&mut api, "api", Duration::from_secs(5)).await;
+        runtime::stop(&mut api, "api", API_STOP_GRACE).await;
     }
     emit("info", "stopped", "桌面运行服务已停止", None);
 }
@@ -216,11 +218,11 @@ pub(crate) async fn restart_runtime(handle: &tauri::AppHandle) -> Result<(), Str
     }
     {
         let mut worker = state.worker.lock().await;
-        runtime::stop(&mut worker, "worker", Duration::from_secs(30)).await;
+        runtime::stop(&mut worker, "worker", WORKER_STOP_GRACE).await;
     }
     {
         let mut api = state.api.lock().await;
-        runtime::stop(&mut api, "api", Duration::from_secs(5)).await;
+        runtime::stop(&mut api, "api", API_STOP_GRACE).await;
     }
     let network_proxy = handle.state::<Arc<network_settings::NetworkProxy>>();
     let started = runtime::start(
@@ -263,12 +265,7 @@ fn install_signal_shutdown(handle: tauri::AppHandle) {
         {
             let _ = tokio::signal::ctrl_c().await;
         }
-        let state = handle.state::<Children>();
-        if state.shutting_down.swap(true, Ordering::SeqCst) {
-            return;
-        }
         emit("info", "shutdown", "已收到关闭信号", None);
-        stop_runtime(&handle).await;
         handle.exit(0);
     });
 }

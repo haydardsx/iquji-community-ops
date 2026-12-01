@@ -43,6 +43,7 @@ func (r *Runtime) UpsertApplicationConfig(ctx context.Context, applicationID str
 		if err := normalizeApplicationConfiguration(*state, application, result, false); err != nil {
 			return err
 		}
+		discoveryBindingsAfterSave(application, result)
 		updateApplicationSourceKind(application, result)
 		managerChanged := stringValue(existing["deploymentManagerServerId"]) != stringValue(result["deploymentManagerServerId"])
 		if managerChanged && checkedManager == "" {

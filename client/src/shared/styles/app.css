@@ -103,7 +103,6 @@ textarea,
   display: grid;
   gap: var(--iquji-space-5);
   min-width: 0;
-  padding: 20px 28px 36px;
 }
 
 .ops-page__grid {
@@ -301,22 +300,6 @@ textarea,
   display: grid;
   gap: var(--iquji-space-4);
   grid-template-columns: minmax(240px, 340px) minmax(0, 1fr);
-}
-
-.ops-inner-workbench {
-  min-height: 420px;
-}
-
-.ops-inner-workbench__scope {
-  min-width: 0;
-}
-
-.ops-empty-surface {
-  background: var(--iquji-color-surface-raised);
-  border: 1px solid var(--iquji-color-border);
-  border-radius: var(--iquji-radius-panel);
-  min-height: 320px;
-  padding: var(--iquji-space-5);
 }
 
 .ops-card-grid {

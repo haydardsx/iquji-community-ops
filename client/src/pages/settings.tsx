@@ -214,6 +214,7 @@ export function SettingsPage() {
   return (
     <div className="ops-settings-fullscreen-container" data-ops-tutorial="workspace.settings">
       <IqujiSettingsLayout
+        contentClassName="ops-settings-body"
         navigation={
           <IqujiSettingsNav
             emptyLabel={t("settings.emptySearch")}

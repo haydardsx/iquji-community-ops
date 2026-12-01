@@ -183,6 +183,9 @@ func routeDomainSnapshot(state domain.State, asset domain.Object, gatewayID stri
 	}
 	result := boundRouteDomain(asset)
 	certificateID := stringValue(asset["certificateId"])
+	if asset["discoveryTLS"] == true && certificateID == "" {
+		return nil, errors.New("ROUTE_CERTIFICATE_BINDING_REQUIRED")
+	}
 	result["tls"] = certificateID != ""
 	if certificateID == "" {
 		return result, nil

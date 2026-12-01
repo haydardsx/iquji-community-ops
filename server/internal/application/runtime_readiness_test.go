@@ -88,7 +88,7 @@ func TestGitApplicationVolumesRequireVolumeAwareJenkinsBundle(t *testing.T) {
 	if !slices.Contains(failed, "JENKINS_APPLICATION_BUNDLE_UPDATE_REQUIRED") {
 		t.Fatalf("old bundle must block data-volume publishing: %#v", failed)
 	}
-	serverRuntimeMetrics(state.Servers[0])["jenkinsBundleVersion"] = "v12-jenkins-2.568.1"
+	serverRuntimeMetrics(state.Servers[0])["jenkinsBundleVersion"] = "v16-jenkins-2.568.1"
 	failed = failedReadinessCodes(deploymentRuntimeReadiness(state, config))
 	if slices.Contains(failed, "JENKINS_APPLICATION_BUNDLE_UPDATE_REQUIRED") {
 		t.Fatalf("volume-aware bundle must pass the version check: %#v", failed)

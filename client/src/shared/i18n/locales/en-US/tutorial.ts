@@ -1,6 +1,14 @@
 import type { zhCNTutorial } from "../zh-CN/tutorial";
 
 export const enUSTutorial: Record<keyof typeof zhCNTutorial, string> = {
+  "tutorial.guide.server_deployments":
+    "Read the selected server’s last inventory and missing bindings.",
+  "tutorial.guide.server_deployments_refresh":
+    "Inspect managed services and routes and update the local project inventory.",
+  "tutorial.guide.server_deployment_adopt":
+    "Use the highlighted adoption button, then review the project and application before confirming.",
+  "tutorial.guide.chooseDeployment":
+    "Find the application to restore in the deployment list and choose its adoption button.",
   "tutorial.guide.page": "The requested page or tab is highlighted.",
   "tutorial.guide.control": "Use the highlighted control to make this change.",
   "tutorial.guide.open": "Open the form using this control.",

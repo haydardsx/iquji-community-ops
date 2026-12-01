@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"crypto/subtle"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -25,6 +26,21 @@ func main() {
 	ctx, cancelRuntime := context.WithCancel(context.Background())
 	defer cancelRuntime()
 	config := platform.Resolve(platform.RoleAPI)
+	prepareOnly := len(os.Args) == 2 && os.Args[1] == "--prepare-state"
+	if err := platform.PrepareStateDirectory(ctx, config.RepositoryRoot); err != nil {
+		var conflict *platform.StateDirectoryConflict
+		if prepareOnly && errors.As(err, &conflict) {
+			_ = json.NewEncoder(os.Stdout).Encode(conflict.Directories)
+		}
+		fmt.Fprintln(os.Stderr, "准备本机数据目录失败：", err)
+		os.Exit(1)
+	}
+	if prepareOnly {
+		if err := json.NewEncoder(os.Stdout).Encode(config.StateDir); err != nil {
+			os.Exit(1)
+		}
+		return
+	}
 	store, err := sqlite.Open(ctx, config.DatabasePath, config.RepositoryRoot)
 	if err != nil {
 		platform.Diagnostic("api", "error", "state_open_failed", "无法打开控制面数据库", "STATE_OPEN_FAILED")

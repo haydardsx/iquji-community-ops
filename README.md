@@ -31,6 +31,14 @@ Official installers are built from a tagged source revision on native GitHub-hos
 
 The monitoring dashboard groups applications by project. Switch to the server view for resource usage and heartbeat times, or to Swarm for cluster, node, service and task information.
 
+## Connecting a new computer
+
+Add the host under **Servers**, bind its SSH deployment credential and verify its host fingerprint. In the server’s **Actions** menu, open **Managed deployments** to browse discovered applications. Expand a deployment to inspect its services, volumes and domains. Connect a Swarm manager to read the cluster inventory. Connect the gateway as well when it runs on a separate host.
+
+Deployments created with 0.2.0 carry their published configuration. Bind any missing credentials in the application settings. For older Ops services, choose **Adopt deployment** and confirm the project and application name after reviewing their services and routes. Local Ops data defaults to `~/.iquji-ops`.
+
+The local MCP commands `server_deployments`, `server_deployments_refresh` and `server_deployment_adopt` read, refresh and adopt managed deployments. Each command supports permissions scoped to a server ID.
+
 ## Application templates
 
 The built-in catalogue includes **Demo backend**, **Demo frontend**, **PMail** and **Gitea**. The demo backend defines two API service slots. The frontend consumes their routes. PMail and Gitea start from container images. In **Settings → Application templates**, you can edit templates or export and import the catalogue as JSON. Changes apply to applications created afterwards.
@@ -60,17 +68,18 @@ iquops-mcp call tutorial_hint '{"target":"project-create","step":"name","message
 
 ## Built with iQuji Community Web
 
-The React client uses eight MIT-licensed npm packages from [iQuji Community Web](https://github.com/haydardsx/iquji-community-web). The lockfile pins all eight to `0.2.2`.
+The React client uses nine MIT-licensed npm packages from [iQuji Community Web](https://github.com/haydardsx/iquji-community-web). The lockfile pins all nine to `0.4.0`.
 
 | Package | Where it is used |
 | --- | --- |
-| [`web-component`](https://www.npmjs.com/package/@iquji-community/web-component) | Forms, dialogs, tables and interactive terminals |
+| [`web-component`](https://www.npmjs.com/package/@iquji-community/web-component) | Desktop workbench, forms, dialogs and tables |
 | [`web-editor`](https://www.npmjs.com/package/@iquji-community/web-editor) | Command, JSON and tunnel configuration editors |
 | [`web-i18n`](https://www.npmjs.com/package/@iquji-community/web-i18n) | English and Simplified Chinese |
 | [`web-icons`](https://www.npmjs.com/package/@iquji-community/web-icons) | Navigation and action icons |
 | [`web-motion`](https://www.npmjs.com/package/@iquji-community/web-motion) | Interface transitions |
 | [`web-network`](https://www.npmjs.com/package/@iquji-community/web-network) | HTTP requests and the terminal channel |
 | [`web-query`](https://www.npmjs.com/package/@iquji-community/web-query) | Server state and query caching |
+| [`web-terminal`](https://www.npmjs.com/package/@iquji-community/web-terminal) | Server and container terminals and their styles |
 | [`web-theme`](https://www.npmjs.com/package/@iquji-community/web-theme) | Light, dark and system themes |
 
 ## Build for personal use

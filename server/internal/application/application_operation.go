@@ -51,6 +51,9 @@ func (r *Runtime) CreateApplicationOperation(ctx context.Context, applicationID,
 		if app == nil {
 			return errors.New("APPLICATION_NOT_FOUND")
 		}
+		if operation == "restart" && (len(objectStringSlice(app["discoveryMissingBindings"])) > 0 || len(objectStringSlice(app["discoveryMissingNodes"])) > 0) {
+			return errors.New("DEPLOYMENT_BINDINGS_REQUIRED")
+		}
 		if operation == "uninstall" {
 			for _, route := range state.Routes {
 				if stringValue(route["applicationId"]) == applicationID && (len(objectMapFromAny(route["lastApplied"])) > 0 || len(objectMapFromAny(route["pendingRemote"])) > 0) {
