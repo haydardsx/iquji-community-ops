@@ -39,7 +39,7 @@ func TestLegacyJenkinsRemainsReadyWithNewLoggingBundleDefault(t *testing.T) {
 
 func TestOlderBrokersCannotReceiveDeploymentMaterials(t *testing.T) {
 	runtime, _, ctx := newTaskTestRuntime(t)
-	for _, version := range []string{"", "v8-jenkins-2.568.1", "v11-jenkins-2.568.1"} {
+	for _, version := range []string{"", "v8-jenkins-2.568.1", "v11-jenkins-2.568.1", "v15-jenkins-2.568.1"} {
 		state := domain.EmptyState()
 		state.Servers = []domain.Object{readinessServer("build", domain.Object{"jenkinsBundleVersion": version})}
 		plan := domain.Object{"buildServerId": "build", "deploymentManagerServerId": "build"}

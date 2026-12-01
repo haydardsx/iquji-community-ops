@@ -31,6 +31,14 @@ iQuji Ops 是一款桌面运维应用，用于在 Linux 服务器上部署和监
 
 监控首页可按项目查看应用状态，切换到服务器视图可比较资源占用和最近心跳，切换到 Swarm 视图可查看集群、节点、服务和任务。
 
+## 在新电脑上接入已有服务器
+
+在「服务器」中添加主机，绑定部署 SSH 凭据并核验主机指纹。首次连接后，在服务器右上角选择「操作 → 受管部署」，查看已识别的应用，展开详情可核对服务、持久卷和域名。完整部署清单来自 Swarm 管理节点。入口位于独立网关时，也要连接对应网关。
+
+0.2.0 生成的部署记录保留已发布配置。缺少的凭据在应用配置中重新绑定。旧服务可能只留下应用标识和槽位，选择「登记旧部署」可为它补齐项目和名称。操作前可先核对服务、卷和原有路由。当前电脑的 Ops 数据默认保存在 `~/.iquji-ops`。
+
+本地 MCP 的 `server_deployments` 读取上次盘点，`server_deployments_refresh` 刷新服务器数据，`server_deployment_adopt` 核验并登记旧部署。各命令可按服务器 ID 分配权限。
+
 ## 应用模板
 
 内置模板包括**演示后端、演示前端、PMail 和 Gitea**。演示后端定义两个 API 服务槽位，演示前端使用它们的访问路由。PMail 与 Gitea 使用容器镜像。在「设置 → 应用模板」中可编辑模板，或以 JSON 文件导出和导入模板目录。修改模板只影响此后创建的应用。
@@ -60,17 +68,18 @@ iquops-mcp call tutorial_hint '{"target":"project-create","step":"name","message
 
 ## 使用的 iQuji Community 项目
 
-React 客户端使用 [iQuji Community Web](https://github.com/haydardsx/iquji-community-web) 提供的八个 MIT 许可 npm 包，锁文件将它们固定为 `0.2.2`。
+React 客户端使用 [iQuji Community Web](https://github.com/haydardsx/iquji-community-web) 提供的九个 MIT 许可 npm 包，锁文件将它们固定为 `0.4.0`。
 
 | 包 | 在 iQuji Ops 中的用途 |
 | --- | --- |
-| [`web-component`](https://www.npmjs.com/package/@iquji-community/web-component) | 表单、对话框、表格与交互终端 |
+| [`web-component`](https://www.npmjs.com/package/@iquji-community/web-component) | 桌面工作台、表单、对话框与表格 |
 | [`web-editor`](https://www.npmjs.com/package/@iquji-community/web-editor) | 命令、JSON 与隧道配置编辑器 |
 | [`web-i18n`](https://www.npmjs.com/package/@iquji-community/web-i18n) | 简体中文和英文界面 |
 | [`web-icons`](https://www.npmjs.com/package/@iquji-community/web-icons) | 导航与操作图标 |
 | [`web-motion`](https://www.npmjs.com/package/@iquji-community/web-motion) | 界面过渡动效 |
 | [`web-network`](https://www.npmjs.com/package/@iquji-community/web-network) | HTTP 请求与终端连接 |
 | [`web-query`](https://www.npmjs.com/package/@iquji-community/web-query) | 服务端状态查询与缓存 |
+| [`web-terminal`](https://www.npmjs.com/package/@iquji-community/web-terminal) | 服务器与容器交互终端及样式 |
 | [`web-theme`](https://www.npmjs.com/package/@iquji-community/web-theme) | 浅色、深色和跟随系统的主题 |
 
 ## 个人使用的本地构建

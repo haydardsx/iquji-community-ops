@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/signal"
 	"syscall"
@@ -15,6 +16,10 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	config := platform.Resolve(platform.RoleWorker)
+	if err := platform.PrepareStateDirectory(ctx, config.RepositoryRoot); err != nil {
+		fmt.Fprintln(os.Stderr, "准备本机数据目录失败：", err)
+		os.Exit(1)
+	}
 	store, releaseWorker, err := openWorkerState(ctx, config)
 	if err != nil {
 		platform.Diagnostic("worker", "error", "state_open_failed", "无法打开 Worker 状态", "WORKER_STATE_OPEN_FAILED")

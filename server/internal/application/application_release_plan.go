@@ -8,7 +8,11 @@ import (
 )
 
 func applicationReleaseConfig(state domain.State, appID string, request domain.Object) (domain.Object, error) {
-	if findObject(state.Applications, appID) == nil {
+	app := findObject(state.Applications, appID)
+	if len(objectStringSlice(app["discoveryMissingBindings"])) > 0 || len(objectStringSlice(app["discoveryMissingNodes"])) > 0 {
+		return nil, errors.New("DEPLOYMENT_BINDINGS_REQUIRED")
+	}
+	if app == nil {
 		return nil, errors.New("APPLICATION_NOT_FOUND")
 	}
 	cfg := cloneObject(findObjectBy(state.ApplicationDeploymentConfigs, "applicationId", appID))
@@ -119,6 +123,9 @@ func newApplicationReleasePlan(state *domain.State, appID string, request domain
 			plan["registryRevisionSecretRef"] = asset["materialRef"]
 		}
 	}
+	if err := registerDeploymentPlan(*state, plan, app, config); err != nil {
+		return nil, err
+	}
 	state.ReleasePlans = append(state.ReleasePlans, plan)
 	return plan, nil
 }
@@ -177,6 +184,9 @@ func (r *Runtime) CreateApplicationReleaseOperation(ctx context.Context, appID, 
 		app := findObject(state.Applications, appID)
 		if app == nil {
 			return errors.New("APPLICATION_NOT_FOUND")
+		}
+		if len(objectStringSlice(app["discoveryMissingNodes"])) > 0 || len(objectStringSlice(app["discoveryMissingBindings"])) > 0 {
+			return errors.New("DEPLOYMENT_BINDINGS_REQUIRED")
 		}
 		action := domain.TaskActionRequestJenkinsRelease
 		if isContainerSource(objectMapFromAny(objectMapFromAny(plan["buildSnapshot"])["sourceSnapshot"])) {

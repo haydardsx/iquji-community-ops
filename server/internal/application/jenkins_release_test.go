@@ -216,7 +216,7 @@ func TestApplicationRebuildTaskCreatesAndReusesReleasePlan(t *testing.T) {
 		state.Projects = []domain.Object{{"id": "project_one", "serverIds": []string{"srv_one"}}}
 		state.Applications = []domain.Object{{"id": "app_one", "projectId": "project_one", "name": "App", "slug": "app"}}
 		state.Servers = []domain.Object{readinessServer("srv_one", domain.Object{
-			"ssh": true, "docker": true, "jenkins": true, "jenkinsBundleVersion": "v12-jenkins-2.568.1", "swarm": true, "swarmRole": "manager",
+			"ssh": true, "docker": true, "jenkins": true, "jenkinsBundleVersion": "v16-jenkins-2.568.1", "swarm": true, "swarmRole": "manager",
 			"swarmVerificationStatus": "verified", "swarmClusterId": "cluster_one", "traefik": true,
 		})}
 		state.ApplicationDeploymentConfigs = []domain.Object{{
@@ -297,7 +297,7 @@ func TestDockerUninstallIsBlockedByManagedRuntimes(t *testing.T) {
 	runtime, store := newJenkinsReleaseTestRuntime(t, ctx)
 	if err := store.MutateState(ctx, func(state *domain.State) error {
 		state.Servers = []domain.Object{readinessServer("srv_one", domain.Object{
-			"docker": true, "swarm": true, "traefik": true, "jenkins": true, "jenkinsBundleVersion": "v12-jenkins-2.568.1",
+			"docker": true, "swarm": true, "traefik": true, "jenkins": true, "jenkinsBundleVersion": "v16-jenkins-2.568.1",
 		})}
 		return nil
 	}); err != nil {

@@ -26,6 +26,8 @@ export const zhCNCommon = {
   "shell.expandSidebar": "展开侧边栏",
   "shell.collapseSidebar": "收起侧边栏",
   "shell.controlPlaneHealthy": "控制面正常",
+  "shell.controlPlaneChecking": "正在连接控制面",
+  "shell.controlPlaneUnavailable": "控制面不可用",
   "shell.discardAndReload": "放弃修改并刷新",
   "shell.reloadFailed": "刷新失败，请重试",
 
@@ -95,6 +97,8 @@ export const zhCNCommon = {
   "state.not_deployed": "未部署",
   "state.unknown": "无法读取",
   "state.idle": "待配置",
+  "state.online": "在线",
+  "state.offline": "离线",
   "state.succeeded": "已完成",
   "state.failed": "失败",
   "state.cancelled": "已取消",

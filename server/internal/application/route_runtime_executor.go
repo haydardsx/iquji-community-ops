@@ -30,6 +30,14 @@ func (e *SystemRouteRuntimeExecutor) Apply(ctx context.Context, input RouteRunti
 		return nil, errors.New("ROUTE_SSH_UNAVAILABLE")
 	}
 	defer func() { _ = client.Close() }()
+	release, err := lockDeploymentRoute(ctx, client, input)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	if err := checkRecoveredRoute(ctx, client, input, false); err != nil {
+		return nil, err
+	}
 	if input.LegacyRedirectHost != "" {
 		return retireRemoteLegacyRedirect(ctx, client, input)
 	}
@@ -47,7 +55,7 @@ func (e *SystemRouteRuntimeExecutor) Apply(ctx context.Context, input RouteRunti
 	if err != nil {
 		return nil, err
 	}
-	path, staged, backup := routeRemotePaths(stringValue(input.Route["id"]))
+	path, staged, backup := deploymentRoutePaths(input.Route)
 	input.Log("traefik", "route-apply", "info", "正在原子替换当前路由配置")
 	if err := writeRemoteFile(ctx, client, staged, string(content)); err != nil {
 		return nil, errors.New("ROUTE_CONFIG_UPLOAD_FAILED")
@@ -81,16 +89,24 @@ func (e *SystemRouteRuntimeExecutor) Remove(ctx context.Context, input RouteRunt
 		return nil, errors.New("ROUTE_SSH_UNAVAILABLE")
 	}
 	defer func() { _ = client.Close() }()
+	release, err := lockDeploymentRoute(ctx, client, input)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	if err := checkRecoveredRoute(ctx, client, input, true); err != nil {
+		return nil, err
+	}
 	if err := inspectRouteGateway(ctx, client, input); err != nil {
 		if errors.Is(err, errRouteClusterRecreated) {
-			if cleanupErr := remoteRun(ctx, client, staleRouteCleanupCommand(stringValue(input.Route["id"]))); cleanupErr != nil {
+			if cleanupErr := remoteRun(ctx, client, staleDeploymentRouteCleanup(input.Route)); cleanupErr != nil {
 				return nil, errors.New("ROUTE_STALE_CONFIG_REMOVE_FAILED")
 			}
 			return routeRuntimeSnapshot(input), nil
 		}
 		return nil, err
 	}
-	path, _, backup := routeRemotePaths(stringValue(input.Route["id"]))
+	path, _, backup := deploymentRoutePaths(input.Route)
 	input.Log("traefik", "route-remove", "info", "正在从网关撤销当前路由")
 	command := "mkdir -p " + shellQuote(traefikRemoteRoot+"/route-backups") + "; if [ -f " + shellQuote(path) + " ]; then mv " + shellQuote(path) + " " + shellQuote(backup) + "; fi"
 	if err := remoteRun(ctx, client, command); err != nil {
@@ -167,7 +183,10 @@ func inspectRouteGateway(ctx context.Context, client *ssh.Client, input RouteRun
 var errRouteClusterRecreated = errors.New("ROUTE_SWARM_CLUSTER_RECREATED")
 
 func staleRouteCleanupCommand(routeID string) string {
-	path, staged, backup := routeRemotePaths(routeID)
+	return staleDeploymentRouteCleanup(domain.Object{"id": routeID})
+}
+func staleDeploymentRouteCleanup(route domain.Object) string {
+	path, staged, backup := deploymentRoutePaths(route)
 	return "rm -f " + shellQuote(path) + " " + shellQuote(staged) + " " + shellQuote(backup)
 }
 
@@ -253,7 +272,7 @@ func routeServiceOnNetwork(service domain.Object, networkID string) bool {
 }
 
 func buildTraefikRoute(input RouteRuntimeInput, backends []domain.Object) ([]byte, error) {
-	prefix := "iquops-" + routeRevision(input.Route["id"])
+	prefix := "iquops-" + deploymentRouteMarker(input.Route)
 	services, routers, middlewares := domain.Object{}, domain.Object{}, domain.Object{}
 	weighted := []domain.Object{}
 	for index, backend := range backends {
@@ -266,8 +285,11 @@ func buildTraefikRoute(input RouteRuntimeInput, backends []domain.Object) ([]byt
 		weighted = append(weighted, domain.Object{"name": name, "weight": backend["weight"]})
 	}
 	services[prefix] = domain.Object{"weighted": domain.Object{"services": weighted}}
+	if input.ApplicationID != "" {
+		middlewares[prefix+"-inventory"] = publishedRouteMetadata(input)
+	}
 	marker := prefix + "-revision"
-	middlewares[marker] = domain.Object{"headers": domain.Object{"customResponseHeaders": domain.Object{"X-IQuOps-Route": routeRevision(input.Route["id"]) + ":" + input.Revision}}}
+	middlewares[marker] = domain.Object{"headers": domain.Object{"customResponseHeaders": domain.Object{"X-IQuOps-Route": deploymentRouteMarker(input.Route) + ":" + input.Revision}}}
 	for domainIndex, asset := range input.Domains {
 		host := stringValue(asset["name"])
 		for ruleIndex, rule := range input.Rules {

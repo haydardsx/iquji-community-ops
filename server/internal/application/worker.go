@@ -163,6 +163,7 @@ func (r *Runtime) workerTaskHandlers() map[domain.TaskAction]taskHandler {
 		"stop_application":                     r.executeApplicationServiceOperation,
 		"restart_application":                  r.executeApplicationServiceOperation,
 		"apply_route":                          r.executeRouteOperation,
+		"adopt_server_deployment":              r.executeDeploymentAdoption,
 		domain.TaskActionBindJenkinsAccess:     r.executeJenkinsAccess,
 		domain.TaskActionUnbindJenkinsAccess:   r.executeJenkinsAccess,
 		applyDomainRedirect:                    r.executeDomainRedirect,

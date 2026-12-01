@@ -1,6 +1,7 @@
 import { createHttpTransport } from "@iquji-community/web-network";
 import { z } from "zod";
 import { desktopSession } from "@/shared/desktop/window-session";
+import { zhCNOperations } from "@/shared/i18n/locales/zh-CN/operations";
 import { domainRedirectImpact } from "./domain-errors";
 import { jenkinsInstallErrors, operationErrors } from "./operation-errors";
 
@@ -144,6 +145,10 @@ export function operationErrorMessage(
 ): string {
   if (!value) return t ? t("common.opFailedRetry") : "暂时无法获取原因，请刷新后重试。";
   const [code, ...suffix] = value.split(":");
+  const messageKey = `operations.error.${code}` as const;
+  if (Object.hasOwn(zhCNOperations, messageKey)) {
+    return t ? t(messageKey) : zhCNOperations[messageKey as keyof typeof zhCNOperations];
+  }
   if (Object.hasOwn(jenkinsInstallErrors, code)) {
     return jenkinsInstallErrors[code];
   }

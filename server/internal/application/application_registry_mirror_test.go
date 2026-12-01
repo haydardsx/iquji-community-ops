@@ -52,7 +52,7 @@ func TestGitMirrorIsFrozenForRelease(t *testing.T) {
 	}
 	server := state.Servers[0]
 	metrics := serverRuntimeMetrics(server)
-	metrics["jenkinsBundleVersion"] = "v13-jenkins-2.568.1"
+	metrics["jenkinsBundleVersion"] = "v16-jenkins-2.568.1"
 	metrics["dockerRegistryMirrors"] = []string{inherited}
 	source := objectMapFromAny(state.ApplicationDeploymentConfigs[0]["sourceConfig"])
 	const explicit = "https://server.example.test:8443/cache"

@@ -45,7 +45,7 @@ export function OperationTrackerProvider({ children }: { children: ReactNode }) 
         title: `${label} ${statusSuffix}`,
         description:
           run.errorCode || run.summary
-            ? operationErrorMessage(run.errorCode || run.summary)
+            ? operationErrorMessage(run.errorCode || run.summary, undefined, t)
             : undefined,
         tone:
           run.status === "succeeded"

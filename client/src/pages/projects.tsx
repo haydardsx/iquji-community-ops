@@ -5,13 +5,12 @@ import {
   IqujiEmptyState,
   IqujiInput,
   IqujiLoadingState,
-  IqujiWorkbenchLayout,
 } from "@iquji-community/web-component";
 import { IqujiIcon } from "@iquji-community/web-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouter, useSearch } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { useShell } from "@/app/shell";
+import { WorkspaceSidebar } from "@/app/shell";
 import { workspacePages } from "@/contracts/pages";
 import type { Project } from "@/contracts/types";
 import { ApplicationDialog } from "@/features/projects/ApplicationDialog";
@@ -28,7 +27,6 @@ import { useOperationError, useOperationNotice } from "@/shared/ui/use-operation
 
 export function ProjectsPage() {
   const queryClient = useQueryClient();
-  const { sidebarCollapsed } = useShell();
   const search = useSearch({ from: workspacePages.projects.path });
   const route = useRouter();
   const navigate = useNavigate({ from: workspacePages.projects.path });
@@ -172,134 +170,124 @@ export function ProjectsPage() {
           {errorMessage(projects.error)}
         </IqujiAlert>
       ) : null}
-      <IqujiWorkbenchLayout
-        className="ops-inner-workbench"
-        centerClassName="ops-workbench__center"
-        leftClassName="ops-inner-workbench__scope"
-        defaultLeftWidth={260}
-        leftMinWidth={220}
-        leftMaxWidth={360}
-        leftCollapsed={sidebarCollapsed}
-        leftResizeLabel={t("projects.resizeLabel")}
-        left={
-          <ScopeMasterPanel
-            title={t("projects.title")}
-            count={filtered.length}
-            action={
-              <IconButton
-                compact
-                data-ops-guide-open="project.create"
-                data-ops-tutorial="project-create.open"
-                label={t("projects.newProject")}
-                icon={<IqujiIcon decorative name="plus" />}
-                onClick={() => {
-                  markTutorialProjectOpen();
-                  setActionProject(null);
-                  setDialog("create");
-                }}
-              />
-            }
-            search={
-              <IqujiInput
-                aria-label={t("projects.searchAriaLabel")}
-                placeholder={t("projects.searchPlaceholder")}
-                value={search.search}
-                onChange={(event) =>
-                  void navigate({
-                    replace: true,
-                    search: (old) => ({ ...old, search: event.currentTarget.value }),
-                  })
-                }
-              />
-            }
-          >
-            {projects.isLoading ? <IqujiLoadingState label={t("projects.loading")} /> : null}
-            {projects.data && filtered.length === 0 ? (
-              <IqujiEmptyState
-                title={search.search ? t("projects.emptySearchTitle") : t("projects.emptyTitle")}
-                body={search.search ? t("projects.emptySearchBody") : t("projects.emptyBody")}
-              />
-            ) : null}
-            {filtered.length > 0 ? (
-              <ProjectTree
-                projects={filtered}
-                selectedProjectId={search.projectId}
-                selectedApplicationId={search.applicationId}
-                onSelectProject={(projectId) =>
-                  void navigate({
-                    search: (old) => ({
-                      ...old,
-                      projectId,
-                      applicationId: undefined,
-                      projectTab: "applications",
-                      appSearch: "",
-                    }),
-                  })
-                }
-                onSelectApplication={(projectId, applicationId) =>
-                  void navigate({
-                    search: (old) => ({
-                      ...old,
-                      projectId,
-                      applicationId,
-                      applicationTab: "source",
-                      projectTab: "applications",
-                    }),
-                  })
-                }
-                onCreateApplication={(projectId) => {
-                  setTargetProjectId(projectId);
-                  setNewApplication(true);
-                }}
-                onEditProject={(project) => {
-                  setActionProject(project);
-                  setDialog("edit");
-                }}
-                onDeleteProject={(project) => {
-                  setActionProject(project);
-                  setDeleteOpen(true);
-                }}
-              />
-            ) : null}
-          </ScopeMasterPanel>
-        }
-        center={
-          search.projectId ? (
-            <ProjectDetail
-              workspace={workspace.data}
-              loading={workspace.isLoading}
-              error={workspace.error}
-              onChanged={() => void refresh()}
-              applicationId={search.applicationId}
-              onSelectApplication={(id) =>
+      <WorkspaceSidebar>
+        <ScopeMasterPanel
+          title={t("projects.title")}
+          count={filtered.length}
+          action={
+            <IconButton
+              compact
+              data-ops-guide-open="project.create"
+              data-ops-tutorial="project-create.open"
+              label={t("projects.newProject")}
+              icon={<IqujiIcon decorative name="plus" />}
+              onClick={() => {
+                markTutorialProjectOpen();
+                setActionProject(null);
+                setDialog("create");
+              }}
+            />
+          }
+          search={
+            <IqujiInput
+              aria-label={t("projects.searchAriaLabel")}
+              placeholder={t("projects.searchPlaceholder")}
+              value={search.search}
+              onChange={(event) =>
+                void navigate({
+                  replace: true,
+                  search: (old) => ({ ...old, search: event.currentTarget.value }),
+                })
+              }
+            />
+          }
+        >
+          {projects.isLoading ? <IqujiLoadingState label={t("projects.loading")} /> : null}
+          {projects.data && filtered.length === 0 ? (
+            <IqujiEmptyState
+              title={search.search ? t("projects.emptySearchTitle") : t("projects.emptyTitle")}
+              body={search.search ? t("projects.emptySearchBody") : t("projects.emptyBody")}
+            />
+          ) : null}
+          {filtered.length > 0 ? (
+            <ProjectTree
+              projects={filtered}
+              selectedProjectId={search.projectId}
+              selectedApplicationId={search.applicationId}
+              onSelectProject={(projectId) =>
                 void navigate({
                   search: (old) => ({
                     ...old,
-                    applicationId: id,
-                    projectView: id ? undefined : "overview",
-                    applicationTab: "source",
+                    projectId,
+                    applicationId: undefined,
+                    projectTab: "applications",
+                    appSearch: "",
                   }),
                 })
               }
-              applicationTab={search.applicationTab}
-              onApplicationTabChange={(applicationTab) =>
-                void navigate({ replace: true, search: (old) => ({ ...old, applicationTab }) })
+              onSelectApplication={(projectId, applicationId) =>
+                void navigate({
+                  search: (old) => ({
+                    ...old,
+                    projectId,
+                    applicationId,
+                    applicationTab: "source",
+                    projectTab: "applications",
+                  }),
+                })
               }
-              search={search.appSearch}
-              onSearchChange={(appSearch) =>
-                void navigate({ replace: true, search: (old) => ({ ...old, appSearch }) })
-              }
+              onCreateApplication={(projectId) => {
+                setTargetProjectId(projectId);
+                setNewApplication(true);
+              }}
+              onEditProject={(project) => {
+                setActionProject(project);
+                setDialog("edit");
+              }}
+              onDeleteProject={(project) => {
+                setActionProject(project);
+                setDeleteOpen(true);
+              }}
             />
-          ) : (
-            <div className="ops-empty-surface">
-              <IqujiEmptyState
-                title={t("projects.emptySelectionTitle")}
-                body={t("projects.emptySelectionBody")}
-              />
-            </div>
-          )
-        }
-      />
+          ) : null}
+        </ScopeMasterPanel>
+      </WorkspaceSidebar>
+      <div className="ops-workbench__center">
+        {search.projectId ? (
+          <ProjectDetail
+            workspace={workspace.data}
+            loading={workspace.isLoading}
+            error={workspace.error}
+            onChanged={() => void refresh()}
+            applicationId={search.applicationId}
+            onSelectApplication={(id) =>
+              void navigate({
+                search: (old) => ({
+                  ...old,
+                  applicationId: id,
+                  projectView: id ? undefined : "overview",
+                  applicationTab: "source",
+                }),
+              })
+            }
+            applicationTab={search.applicationTab}
+            onApplicationTabChange={(applicationTab) =>
+              void navigate({ replace: true, search: (old) => ({ ...old, applicationTab }) })
+            }
+            search={search.appSearch}
+            onSearchChange={(appSearch) =>
+              void navigate({ replace: true, search: (old) => ({ ...old, appSearch }) })
+            }
+          />
+        ) : (
+          <div className="ops-empty-surface">
+            <IqujiEmptyState
+              title={t("projects.emptySelectionTitle")}
+              body={t("projects.emptySelectionBody")}
+            />
+          </div>
+        )}
+      </div>
       <ProjectDialog
         open={dialog !== null}
         project={dialog === "edit" ? (actionProject ?? selected) : null}

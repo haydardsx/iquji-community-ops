@@ -29,6 +29,8 @@ export const enUSCommon: { [K in keyof typeof zhCNCommon]: string } = {
   "shell.expandSidebar": "Expand sidebar",
   "shell.collapseSidebar": "Collapse sidebar",
   "shell.controlPlaneHealthy": "Control plane healthy",
+  "shell.controlPlaneChecking": "Connecting to control plane",
+  "shell.controlPlaneUnavailable": "Control plane unavailable",
   "shell.discardAndReload": "Discard changes and reload",
   "shell.reloadFailed": "Reload failed. Please try again.",
 
@@ -98,6 +100,8 @@ export const enUSCommon: { [K in keyof typeof zhCNCommon]: string } = {
   "state.not_deployed": "Not Deployed",
   "state.unknown": "Unknown",
   "state.idle": "Idle",
+  "state.online": "Online",
+  "state.offline": "Offline",
   "state.succeeded": "Succeeded",
   "state.failed": "Failed",
   "state.cancelled": "Cancelled",

@@ -1,4 +1,38 @@
 export const zhCNOperations = {
+  "operations.action.adopt_server_deployment": "登记旧部署",
+  "operations.error.DEPLOYMENT_REVISION_CONFLICT":
+    "远端部署版本已变化。请在「操作 → 受管部署」中重新识别，核对最新版本后再登记。",
+  "operations.error.DEPLOYMENT_ROUTE_CONFLICT":
+    "无法确认网关上的当前路由版本。请检查是否有其他路由操作正在运行，再重新识别并核对网关规则。",
+  "operations.error.DEPLOYMENT_PROJECT_CONFLICT":
+    "所选项目与已有部署的归属冲突。请核对项目名称、应用标识和部署集群。",
+  "operations.error.DEPLOYMENT_BINDINGS_REQUIRED":
+    "请在「操作 → 受管部署」中查看待补齐项，连接对应节点并在应用配置中补齐绑定。",
+  "operations.error.DEPLOYMENT_DISCOVERY_FAILED":
+    "识别部署失败。请检查服务器连接，再在「操作 → 受管部署」中重新识别。",
+  "operations.error.DEPLOYMENT_INVENTORY_UNAVAILABLE":
+    "无法读取 Swarm 状态。请检查服务器的 Docker 服务和 SSH 部署凭据。",
+  "operations.error.DEPLOYMENT_INVENTORY_INCOMPLETE":
+    "服务器返回的部署清单不完整。请核对管理节点的服务和节点清单，再重新识别。",
+  "operations.error.DEPLOYMENT_INVENTORY_INVALID":
+    "无法解析服务器返回的部署清单。请检查管理节点的 Docker 状态。",
+  "operations.error.DEPLOYMENT_MANIFEST_INVALID":
+    "部署记录格式无效。请核对原应用的服务标签与已发布配置。",
+  "operations.error.DEPLOYMENT_MANIFEST_CONFLICT":
+    "服务上的部署记录与预期版本不一致。请重新识别部署并核对配置差异。",
+  "operations.error.DEPLOYMENT_SERVICE_UNSUPPORTED":
+    "服务的标识或部署模式不支持自动登记。请核对 Swarm 服务模式和 Ops 标签。",
+  "operations.error.DEPLOYMENT_ADOPTION_INVALID":
+    "登记信息无效。请核对项目名称、应用名称及所选部署。",
+  "operations.error.DEPLOYMENT_ADOPTION_UNAVAILABLE":
+    "当前无法登记该部署。请重新识别，并在管理节点上核对应用及服务归属。",
+  "operations.error.DEPLOYMENT_ADOPTION_WRITE_FAILED":
+    "更新原服务的归属标签失败。请重新识别，核对各服务的标签及管理节点的写入权限。",
+  "operations.error.DEPLOYMENT_ADOPTION_UNVERIFIED":
+    "登记后未能核验部署归属。请重新识别，并核对原服务的项目与应用标识。",
+  "operations.error.SERVER_CONNECTION_CHANGED":
+    "服务器连接信息已变化。请在连接设置中重新核验 SSH 主机指纹。",
+  "operations.error.SSH_HOST_KEY_TRUST_REQUIRED": "请在连接设置中核验并确认服务器的 SSH 主机指纹。",
   "operations.action.bind_jenkins_access": "绑定 Jenkins 入口",
   "operations.action.unbind_jenkins_access": "撤销 Jenkins 入口",
   "operations.publishLogs": "发布日志",

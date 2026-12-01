@@ -4,6 +4,7 @@ import {
   IqujiOverlayProvider,
 } from "@iquji-community/web-component";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { OperationScope } from "@/shared/operations/log-api";
 import { renderToStaticMarkup } from "@/test/render";
@@ -12,7 +13,9 @@ import { ProjectsPage } from "./projects";
 import { ServersPage } from "./servers";
 import { TunnelsPage } from "./tunnels";
 
-vi.mock("@/app/shell", () => ({ useShell: () => ({ sidebarCollapsed: false }) }));
+vi.mock("@/app/shell", () => ({
+  WorkspaceSidebar: ({ children }: { children: ReactNode }) => children,
+}));
 vi.mock("@tanstack/react-router", async (original) => ({
   ...(await original<typeof import("@tanstack/react-router")>()),
   useNavigate: () => vi.fn(),

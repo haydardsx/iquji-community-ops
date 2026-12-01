@@ -20,6 +20,10 @@ import (
 func main() {
 	ctx := context.Background()
 	config := platform.Resolve(platform.RoleAPI)
+	if err := platform.PrepareStateDirectory(ctx, config.RepositoryRoot); err != nil {
+		fmt.Fprintln(os.Stderr, "准备本机数据目录失败：", err)
+		os.Exit(1)
+	}
 	store, err := sqlite.Open(ctx, config.DatabasePath, config.RepositoryRoot)
 	if err != nil {
 		platform.Diagnostic("api", "error", "state_open_failed", "无法打开控制面数据库", "STATE_OPEN_FAILED")

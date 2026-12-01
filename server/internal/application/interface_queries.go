@@ -173,6 +173,9 @@ func (r *Runtime) RecordJenkinsReleaseCallback(ctx context.Context, input domain
 						}
 					}
 					app["publishedBuildOutputs"] = published
+					if jenkinsRuntimeBundleRevision(findObject(state.Servers, releasePlanBuildServerID(next))) >= 16 {
+						rememberDeploymentRevision(state, next)
+					}
 					recordAppliedApplicationInputs(state, applicationID, objectSlice(next["configSnapshot"]), "build", "runtime")
 				}
 			}

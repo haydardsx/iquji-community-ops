@@ -1,4 +1,39 @@
 export const enUSOperations = {
+  "operations.action.adopt_server_deployment": "Adopt deployment",
+  "operations.error.DEPLOYMENT_REVISION_CONFLICT":
+    "The remote deployment has changed. Open Actions → Managed deployments, refresh discovery and review the latest revision before adopting it.",
+  "operations.error.DEPLOYMENT_ROUTE_CONFLICT":
+    "Ops could not verify the current route on the gateway. Check for other route operations, then refresh discovery and review the gateway rules.",
+  "operations.error.DEPLOYMENT_PROJECT_CONFLICT":
+    "The selected project conflicts with the existing deployment. Check the project name, application ID and cluster.",
+  "operations.error.DEPLOYMENT_BINDINGS_REQUIRED":
+    "Review the missing items in Actions → Managed deployments, connect the required nodes and complete the bindings in the application configuration.",
+  "operations.error.DEPLOYMENT_DISCOVERY_FAILED":
+    "Deployment discovery failed. Check the server connection and refresh discovery in Actions → Managed deployments.",
+  "operations.error.DEPLOYMENT_INVENTORY_UNAVAILABLE":
+    "Ops could not read the Swarm status. Check Docker on the server and the SSH deployment credential.",
+  "operations.error.DEPLOYMENT_INVENTORY_INCOMPLETE":
+    "The server returned an incomplete inventory. Check the services and nodes on the manager, then refresh discovery.",
+  "operations.error.DEPLOYMENT_INVENTORY_INVALID":
+    "Ops could not read the deployment inventory returned by the server. Check Docker on the manager.",
+  "operations.error.DEPLOYMENT_MANIFEST_INVALID":
+    "The deployment record is invalid. Review the service labels and the published application configuration.",
+  "operations.error.DEPLOYMENT_MANIFEST_CONFLICT":
+    "The deployment record on the service differs from the expected revision. Refresh discovery and review the configuration differences.",
+  "operations.error.DEPLOYMENT_SERVICE_UNSUPPORTED":
+    "The service identifier or deployment mode does not support automatic adoption. Review the Swarm service mode and Ops labels.",
+  "operations.error.DEPLOYMENT_ADOPTION_INVALID":
+    "The adoption details are invalid. Check the project name, application name and selected deployment.",
+  "operations.error.DEPLOYMENT_ADOPTION_UNAVAILABLE":
+    "This deployment is unavailable for adoption. Refresh discovery and verify the application and service ownership on the manager.",
+  "operations.error.DEPLOYMENT_ADOPTION_WRITE_FAILED":
+    "Ops could not update the service ownership labels. Refresh discovery and check the labels on each service and write access on the manager.",
+  "operations.error.DEPLOYMENT_ADOPTION_UNVERIFIED":
+    "Ops could not verify ownership after adoption. Refresh discovery and review the project and application IDs on the original services.",
+  "operations.error.SERVER_CONNECTION_CHANGED":
+    "The server connection has changed. Verify the SSH host fingerprint again in the connection settings.",
+  "operations.error.SSH_HOST_KEY_TRUST_REQUIRED":
+    "Verify and confirm the server’s SSH host fingerprint in the connection settings.",
   "operations.action.bind_jenkins_access": "Bind Jenkins access",
   "operations.action.unbind_jenkins_access": "Revoke Jenkins access",
   "operations.publishLogs": "Publishing logs",

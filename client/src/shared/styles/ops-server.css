@@ -1,12 +1,8 @@
 /* Ops 服务器详情页面专属视觉样式 */
 
 .ops-server-header {
-  background: var(--iquji-color-surface-raised);
-  border: 1px solid var(--iquji-color-border);
-  border-radius: var(--iquji-radius-panel);
   display: grid;
   gap: var(--iquji-space-3);
-  padding: var(--iquji-space-4);
 }
 
 .ops-server-header__main {

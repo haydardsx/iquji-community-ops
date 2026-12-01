@@ -1,6 +1,15 @@
 import type { zhCNAutomation } from "../zh-CN/automation";
 
 export const enUSAutomation: { [K in keyof typeof zhCNAutomation]: string } = {
+  "automation.label.server_deployments": "View deployments",
+  "automation.effect.server_deployments":
+    "Read the selected server’s last inventory and missing bindings.",
+  "automation.label.server_deployments_refresh": "Refresh deployments",
+  "automation.effect.server_deployments_refresh":
+    "Inspect managed services and routes and update the local project inventory.",
+  "automation.label.server_deployment_adopt": "Adopt deployment",
+  "automation.effect.server_deployment_adopt":
+    "Record verified project and application ownership on the selected server.",
   "automation.intro": "Manage local MCP clients and their tool permissions.",
   "automation.desktopTitle": "Desktop app required",
   "automation.newClient": "New client",
