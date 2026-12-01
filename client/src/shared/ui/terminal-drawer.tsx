@@ -1,5 +1,6 @@
-import { IqujiButton, IqujiDrawer, IqujiTerminal } from "@iquji-community/web-component";
+import { IqujiButton, IqujiDrawer } from "@iquji-community/web-component";
 import { createTerminalConnection } from "@iquji-community/web-network";
+import { IqujiTerminal } from "@iquji-community/web-terminal";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ApplicationRuntime, Server } from "@/contracts/types";
 import { testServerConnection, trustServerConnection } from "@/features/servers/connection-api";

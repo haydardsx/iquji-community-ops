@@ -94,10 +94,14 @@ fn ensure_binary(path: &std::path::Path) -> Result<(), String> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        if let Ok(metadata) = std::fs::metadata(path) {
-            let mut permissions = metadata.permissions();
-            permissions.set_mode(0o755);
-            let _ = std::fs::set_permissions(path, permissions);
+        if std::fs::metadata(path)
+            .map_err(|error| error.to_string())?
+            .permissions()
+            .mode()
+            & 0o111
+            == 0
+        {
+            return Err(format!("运行时不可执行：{}", path.display()));
         }
     }
     Ok(())

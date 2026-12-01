@@ -1,12 +1,8 @@
 /* 隧道列表与运行详情。 */
 
 .ops-tunnel-header {
-  background: var(--iquji-color-surface-raised);
-  border: 1px solid var(--iquji-color-border);
-  border-radius: var(--iquji-radius-panel);
   display: grid;
   gap: var(--iquji-space-3);
-  padding: var(--iquji-space-4);
 }
 
 .ops-tunnel-header__main {

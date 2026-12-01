@@ -1,13 +1,8 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { operationErrorMessage } from "@/shared/api/client";
+import { desktopPreferenceKeys } from "@/shared/desktop/preferences";
 import type { TranslateFn } from "@/shared/i18n";
 import type { BackupDependency, BackupScope } from "./api";
-
-const LOCAL_PREFERENCE_KEYS = [
-  "iquops.theme",
-  "iquops.language",
-  "iquops.sidebarCollapsed",
-] as const;
 
 /** 将备份业务域标识映射为可读名称 */
 export function formatScopeLabel(scope: BackupScope, t: TranslateFn): string {
@@ -93,7 +88,7 @@ export function nonZeroCountEntries(counts: Record<string, number>): Array<[stri
 
 /** 出厂重置成功后清理本地 UI 偏好与查询缓存 */
 export function resetClientAfterFactoryReset(queryClient: QueryClient) {
-  for (const key of LOCAL_PREFERENCE_KEYS) {
+  for (const key of desktopPreferenceKeys) {
     try {
       window.localStorage.removeItem(key);
     } catch {

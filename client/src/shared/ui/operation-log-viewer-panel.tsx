@@ -176,7 +176,7 @@ export function OperationLogViewerPanel({
               : operationError
                 ? {
                     title: t("common.opFailed"),
-                    message: operationErrorMessage(operationError),
+                    message: operationErrorMessage(operationError, undefined, t),
                     code: run.data?.errorCode,
                   }
                 : undefined
@@ -186,7 +186,7 @@ export function OperationLogViewerPanel({
           loading={run.isLoading || logs.isLoading}
           logs={entries.map((entry) => ({
             ...entry,
-            message: operationErrorMessage(entry.message),
+            message: operationErrorMessage(entry.message, undefined, t),
           }))}
           onRefresh={() => {
             void logs.refetch();

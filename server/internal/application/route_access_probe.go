@@ -135,7 +135,7 @@ func probeRouteAccess(ctx context.Context, client *ssh.Client, input RouteRuntim
 	}
 	defer func() { _ = response.Body.Close() }()
 	marker := response.Header.Get("X-IQuOps-Route")
-	prefix := routeRevision(input.Route["id"]) + ":"
+	prefix := deploymentRouteMarker(input.Route) + ":"
 	matched := marker == prefix+input.Revision
 	if removing {
 		if strings.HasPrefix(marker, prefix) {

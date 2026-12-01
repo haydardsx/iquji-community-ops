@@ -95,6 +95,9 @@ func (r *Runtime) UpdateServerSecretAssets(ctx context.Context, serverID string,
 	if err != nil {
 		return nil, err
 	}
+	if len(added) > 0 && stringValue(server["sshHostFingerprint"]) != "" {
+		r.discoverAfterConnection(ctx, serverID)
+	}
 	return map[string]any{"server": server, "addedAssetIds": added}, nil
 }
 

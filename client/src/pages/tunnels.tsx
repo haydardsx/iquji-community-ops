@@ -5,14 +5,13 @@ import {
   IqujiEmptyState,
   IqujiInput,
   IqujiLoadingState,
-  IqujiWorkbenchLayout,
   useIqujiNotification,
 } from "@iquji-community/web-component";
 import { IqujiIcon } from "@iquji-community/web-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
-import { useShell } from "@/app/shell";
+import { WorkspaceSidebar } from "@/app/shell";
 import { workspacePages } from "@/contracts/pages";
 import type { FrpTunnel, Server } from "@/contracts/types";
 import { deleteTunnel, fetchTunnelServers, fetchTunnels } from "@/features/tunnels/api";
@@ -31,7 +30,6 @@ import { SelectionCard } from "@/shared/ui/selection-card";
 export function TunnelsPage() {
   const queryClient = useQueryClient();
   const notify = useIqujiNotification();
-  const { sidebarCollapsed } = useShell();
   const { t } = useI18n();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingTunnel, setEditingTunnel] = useState<FrpTunnel | null>(null);
@@ -116,90 +114,80 @@ export function TunnelsPage() {
         </IqujiAlert>
       ) : null}
 
-      <IqujiWorkbenchLayout
-        center={
-          selected ? (
-            <TunnelDetail
-              onChanged={() => void invalidate()}
-              onDelete={() => setPendingDelete(selected)}
-              onEdit={() => setEditingTunnel(selected)}
-              server={serverMap.get(selected.serverId)}
-              tunnel={selected}
+      <WorkspaceSidebar>
+        <ScopeMasterPanel
+          action={
+            <IconButton
+              compact
+              icon={<IqujiIcon decorative name="plus" />}
+              data-ops-guide-open="tunnel.create"
+              data-ops-tutorial="workspace.tunnels"
+              label={t("tunnels.newTunnel")}
+              onClick={() => {
+                setEditingTunnel(null);
+                setDialogOpen(true);
+              }}
+              variant="ghost"
             />
-          ) : (
-            <div className="ops-empty-surface">
-              <IqujiEmptyState
-                body={t("tunnels.emptySelectionBody")}
-                title={t("tunnels.emptySelectionTitle")}
-              />
-            </div>
-          )
-        }
-        centerClassName="ops-workbench__center"
-        className="ops-inner-workbench"
-        defaultLeftWidth={280}
-        left={
-          <ScopeMasterPanel
-            action={
-              <IconButton
-                compact
-                icon={<IqujiIcon decorative name="plus" />}
-                data-ops-guide-open="tunnel.create"
-                data-ops-tutorial="workspace.tunnels"
-                label={t("tunnels.newTunnel")}
+          }
+          count={filtered.length}
+          search={
+            <IqujiInput
+              aria-label={t("tunnels.searchPlaceholder")}
+              onChange={(event) => setSearch(event.currentTarget.value)}
+              placeholder={t("tunnels.searchPlaceholder")}
+              value={search}
+            />
+          }
+          title={t("tunnels.title")}
+        >
+          {tunnels.isLoading ? <IqujiLoadingState label={t("common.loading")} /> : null}
+          {tunnels.data && filtered.length === 0 ? (
+            <IqujiEmptyState
+              body={search ? t("common.noData") : t("tunnels.emptyBody")}
+              title={search ? t("common.noData") : t("tunnels.emptyTitle")}
+            />
+          ) : null}
+          {filtered.map((tunnel) => {
+            const meta = getTunnelStatusMeta(tunnel.status, t);
+            return (
+              <SelectionCard
+                active={tunnel.id === selectedId}
+                description={serverMap.get(tunnel.serverId)?.name ?? t("common.unnamed")}
+                icon="network"
+                key={tunnel.id}
+                meta={t("tunnels.mappingsCount", { count: tunnel.mappings.length })}
                 onClick={() => {
-                  setEditingTunnel(null);
-                  setDialogOpen(true);
+                  setSelectedId(tunnel.id);
+                  void navigate({ search: (current) => ({ ...current, tunnelId: tunnel.id }) });
                 }}
-                variant="ghost"
+                status={meta.label}
+                statusTone={meta.tone}
+                title={tunnel.name}
+                trailing={<OperationActivityDot scope={{ tunnelId: tunnel.id }} />}
               />
-            }
-            count={filtered.length}
-            search={
-              <IqujiInput
-                aria-label={t("tunnels.searchPlaceholder")}
-                onChange={(event) => setSearch(event.currentTarget.value)}
-                placeholder={t("tunnels.searchPlaceholder")}
-                value={search}
-              />
-            }
-            title={t("tunnels.title")}
-          >
-            {tunnels.isLoading ? <IqujiLoadingState label={t("common.loading")} /> : null}
-            {tunnels.data && filtered.length === 0 ? (
-              <IqujiEmptyState
-                body={search ? t("common.noData") : t("tunnels.emptyBody")}
-                title={search ? t("common.noData") : t("tunnels.emptyTitle")}
-              />
-            ) : null}
-            {filtered.map((tunnel) => {
-              const meta = getTunnelStatusMeta(tunnel.status, t);
-              return (
-                <SelectionCard
-                  active={tunnel.id === selectedId}
-                  description={serverMap.get(tunnel.serverId)?.name ?? t("common.unnamed")}
-                  icon="network"
-                  key={tunnel.id}
-                  meta={t("tunnels.mappingsCount", { count: tunnel.mappings.length })}
-                  onClick={() => {
-                    setSelectedId(tunnel.id);
-                    void navigate({ search: (current) => ({ ...current, tunnelId: tunnel.id }) });
-                  }}
-                  status={meta.label}
-                  statusTone={meta.tone}
-                  title={tunnel.name}
-                  trailing={<OperationActivityDot scope={{ tunnelId: tunnel.id }} />}
-                />
-              );
-            })}
-          </ScopeMasterPanel>
-        }
-        leftClassName="ops-inner-workbench__scope"
-        leftCollapsed={sidebarCollapsed}
-        leftMaxWidth={380}
-        leftMinWidth={240}
-        leftResizeLabel={t("projects.resizeLabel")}
-      />
+            );
+          })}
+        </ScopeMasterPanel>
+      </WorkspaceSidebar>
+      <div className="ops-workbench__center">
+        {selected ? (
+          <TunnelDetail
+            onChanged={() => void invalidate()}
+            onDelete={() => setPendingDelete(selected)}
+            onEdit={() => setEditingTunnel(selected)}
+            server={serverMap.get(selected.serverId)}
+            tunnel={selected}
+          />
+        ) : (
+          <div className="ops-empty-surface">
+            <IqujiEmptyState
+              body={t("tunnels.emptySelectionBody")}
+              title={t("tunnels.emptySelectionTitle")}
+            />
+          </div>
+        )}
+      </div>
 
       <IqujiConfirmDialog
         cancelLabel={t("common.cancel")}

@@ -320,6 +320,9 @@ func (r *Runtime) DeleteObject(ctx context.Context, collection string, id string
 			return errors.New("RESOURCE_NOT_FOUND")
 		}
 		*target = next
+		if collection == "servers" {
+			state.DeploymentDiscoveries = domain.DeleteObjectByID(state.DeploymentDiscoveries, id)
+		}
 		if collection == "ingresses" {
 			if err := cascadeIngressDeletion(state, id); err != nil {
 				return err

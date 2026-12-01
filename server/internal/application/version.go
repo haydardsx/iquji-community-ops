@@ -9,13 +9,13 @@ import (
 func readVersion(root string) string {
 	data, err := os.ReadFile(filepath.Join(root, "config", "app", "app.json"))
 	if err != nil {
-		return "0.1.1"
+		return "0.2.0"
 	}
 	var payload struct {
 		Version string `json:"version"`
 	}
 	if err := json.Unmarshal(data, &payload); err != nil || payload.Version == "" {
-		return "0.1.1"
+		return "0.2.0"
 	}
 	return payload.Version
 }

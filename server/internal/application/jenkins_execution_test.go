@@ -58,7 +58,7 @@ func seededJenkinsExecution(t *testing.T) (*Runtime, domain.Task, *recordingJenk
 	t.Helper()
 	ctx := context.Background()
 	runtime, store := newJenkinsReleaseTestRuntime(t, ctx)
-	metrics := domain.Object{"ssh": true, "docker": true, "jenkins": true, "jenkinsBundleVersion": "v12-jenkins-2.568.1", "swarm": true, "swarmRole": "manager", "swarmVerificationStatus": "verified", "swarmClusterId": "cluster_demo", "swarmNodeId": "node_demo", "traefik": true}
+	metrics := domain.Object{"ssh": true, "docker": true, "jenkins": true, "jenkinsBundleVersion": "v16-jenkins-2.568.1", "swarm": true, "swarmRole": "manager", "swarmVerificationStatus": "verified", "swarmClusterId": "cluster_demo", "swarmNodeId": "node_demo", "traefik": true}
 	runtime.ServerRuntimeExecutor = &fakeServerRuntimeExecutor{probeResult: domain.Object{"metrics": metrics, "checks": []domain.Object{}}}
 	if err := store.UpsertSecretMaterial(ctx, "ssh_material", validTestSSHPrivateKey); err != nil {
 		t.Fatal(err)

@@ -7,6 +7,7 @@ from pathlib import Path
 import secrets
 import socket
 import subprocess
+import sys
 import time
 import urllib.request
 
@@ -65,6 +66,7 @@ def wait_ready(process, state, message):
 
 
 def smoke(host, resources, work):
+    host, resources, work = host.resolve(), resources.resolve(), work.resolve()
     state = work / "state"
     state.mkdir()
     suffix = ".exe" if os.name == "nt" else ""
@@ -127,3 +129,13 @@ def smoke(host, resources, work):
         require(denied.returncode != 0 and
                 json.loads(denied.stdout)["errorCode"] == "AUTOMATION_PERMISSION_DENIED",
                 "MCP 没有拒绝未授权的项目查询")
+        if sys.platform == "darwin":
+            # 按本次启动的 PID 请求 AppKit 退出，避免命中已安装的同标识应用。
+            script = ("ObjC.import('AppKit'); function run(argv) { return "
+                      "$.NSRunningApplication.runningApplicationWithProcessIdentifier(Number(argv[0])).terminate }")
+            result = subprocess.run(["osascript", "-l", "JavaScript", "-e", script, str(desktop.pid)],
+                                    capture_output=True, text=True, check=True, timeout=15)
+            require(result.stdout.strip() == "true", "macOS 未接受宿主退出请求")
+            require(desktop.wait(timeout=45) == 0, "桌面宿主退出失败")
+            require(host_log.read_bytes().count(b'"event":"desktop.sidecar_stopped"') == 2,
+                    "宿主退出时未等候 API 和 Worker 停止")

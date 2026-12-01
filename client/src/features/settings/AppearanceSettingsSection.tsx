@@ -6,12 +6,23 @@ import {
 } from "@iquji-community/web-component";
 import { useIqujiTheme } from "@iquji-community/web-theme";
 import { useAutomationScope } from "@/shared/desktop/automation-controls";
+import { saveDesktopPreference } from "@/shared/desktop/preferences";
 import { type Locale, useI18n } from "@/shared/i18n";
 import { SettingFieldLabel } from "@/shared/ui/field-help";
 
 export function AppearanceSettingsSection() {
-  const { mode: themeMode, setMode: setThemeMode } = useIqujiTheme();
-  const { locale, setLocale, t } = useI18n();
+  const { mode: themeMode, setMode } = useIqujiTheme();
+  const { locale, setLocale: applyLocale, t } = useI18n();
+
+  function setThemeMode(value: typeof themeMode) {
+    setMode(value);
+    void saveDesktopPreference("iquops.theme", value);
+  }
+
+  function setLocale(value: Locale) {
+    applyLocale(value);
+    void saveDesktopPreference("iquops.language", value);
+  }
 
   useAutomationScope("appearance", "", "appearance", undefined, {
     theme: {

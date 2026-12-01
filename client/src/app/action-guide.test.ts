@@ -12,7 +12,8 @@ import {
   noteGuideFormOpen,
 } from "@/shared/tutorial/action-guide-state";
 import contract from "../../../server/internal/automation/commands.json";
-import { guideAction, guideHandlers } from "./action-guide";
+
+import { guideAction, guideHandlers, locateDeploymentGuide } from "./action-guide";
 
 vi.mock("./automation-navigation", () => ({
   awaitUI: async (predicate: () => boolean) => {
@@ -88,6 +89,46 @@ describe("操作引导", () => {
     await expect(invoke("page_control", "home", "unknown")).rejects.toThrow(
       "AUTOMATION_FIELD_UNAVAILABLE",
     );
+  });
+  it("受管部署引导打开目标服务器的抽屉并定位刷新按钮", async () => {
+    const attrs = { "data-ops-guide-server": "server-two" };
+    const show = vi.fn(() => {
+      nodes["[data-ops-guide-server]"] = [
+        fakeNode({ ...attrs, "data-ops-guide-action": "server_deployments" }),
+        fakeNode({ ...attrs, "data-ops-guide-action": "server_deployments_refresh" }),
+      ];
+    });
+    liveControls.scopes.set("servers", () => ({ target: "server-two", tab: "" }));
+    liveControls.openers.set("server.deployments/server-two", show);
+    expect(await invoke("server_deployments_refresh", "server-two")).toMatchObject({
+      located: true,
+      executed: false,
+    });
+    expect(show).toHaveBeenCalledOnce();
+  });
+  it("登记引导只定位所选服务器的候选应用，用户也可以自行选择", async () => {
+    const list = fakeNode({
+      "data-ops-guide-server": "server-two",
+      "data-ops-guide-action": "server_deployments",
+    });
+    const other = fakeNode({
+      "data-ops-guide-server": "server-one",
+      "data-ops-guide-action": "server_deployments",
+    });
+    const first = fakeNode({ "data-ops-guide-application": "app-first" });
+    const second = fakeNode({ "data-ops-guide-application": "app-second" });
+    nodes["[data-ops-guide-server]"] = [other, list];
+    list.querySelectorAll = () => [first, second];
+    const base = { action: "server_deployment_adopt", target: "server-two" };
+    expect((await locateDeploymentGuide(base)).anchor).toBe(list);
+    expect((await locateDeploymentGuide({ ...base, application: "app-second" })).anchor).toBe(
+      second,
+    );
+    other.querySelectorAll = () => [fakeNode({ "data-ops-guide-application": "missing" })];
+    await expect(locateDeploymentGuide({ ...base, application: "missing" })).rejects.toThrow(
+      "AUTOMATION_TARGET_UNAVAILABLE",
+    );
+    expect(save).not.toHaveBeenCalled();
   });
   it("来源表单直接引导到来源选择框，定位时不打开编辑会话", async () => {
     const target = "application.source";

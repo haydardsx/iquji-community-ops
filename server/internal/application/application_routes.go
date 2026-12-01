@@ -39,7 +39,7 @@ func (r *Runtime) UpsertApplicationRoute(ctx context.Context, applicationID, rou
 			if existing == nil || stringValue(existing["applicationId"]) != applicationID {
 				return errors.New("ROUTE_NOT_FOUND")
 			}
-			for _, key := range []string{"createdAt", "lastApplied", "pendingRemote", "lastPublishedAt", "lastPublishSummary", "lastErrorCode"} {
+			for _, key := range []string{"createdAt", "remoteRouteMarker", "lastApplied", "pendingRemote", "lastPublishedAt", "lastPublishSummary", "lastErrorCode"} {
 				if value, ok := existing[key]; ok {
 					next[key] = value
 				}

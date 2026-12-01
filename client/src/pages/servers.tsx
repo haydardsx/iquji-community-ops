@@ -5,14 +5,13 @@ import {
   IqujiEmptyState,
   IqujiInput,
   IqujiLoadingState,
-  IqujiWorkbenchLayout,
   useIqujiNotification,
 } from "@iquji-community/web-component";
 import { IqujiIcon } from "@iquji-community/web-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearch } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { useShell } from "@/app/shell";
+import { WorkspaceSidebar } from "@/app/shell";
 import type { Server, ServerRuntimeMetrics } from "@/contracts/types";
 import { MONITORING_REFRESH_MS } from "@/features/monitoring/api";
 import { deleteServer, fetchServers } from "@/features/servers/api";
@@ -31,7 +30,6 @@ import { SelectionCard } from "@/shared/ui/selection-card";
 export function ServersPage() {
   const queryClient = useQueryClient();
   const notify = useIqujiNotification();
-  const { sidebarCollapsed } = useShell();
   const { t } = useI18n();
   const searchParams = useSearch({ strict: false }) as { serverId?: string };
   const [selectedId, setSelectedId] = useState<string | null>(searchParams?.serverId ?? null);
@@ -92,95 +90,83 @@ export function ServersPage() {
         </IqujiAlert>
       ) : null}
 
-      <IqujiWorkbenchLayout
-        center={
-          selected ? (
-            <ServerDetail
-              key={selected.id}
-              onDelete={() => setPendingDelete(selected)}
-              onEdit={() => setDialog("edit")}
-              server={selected}
+      <WorkspaceSidebar>
+        <ScopeMasterPanel
+          action={
+            <IconButton
+              compact
+              icon={<IqujiIcon decorative name="plus" />}
+              data-ops-guide-open="server.create"
+              data-ops-tutorial="workspace.servers"
+              label={t("servers.newServer")}
+              onClick={() => setDialog("create")}
+              variant="ghost"
             />
-          ) : (
-            <div className="ops-empty-surface">
-              <IqujiEmptyState
-                body={t("servers.emptySelectionBody")}
-                title={t("servers.emptySelectionTitle")}
+          }
+          count={filteredServers.length}
+          search={
+            <IqujiInput
+              aria-label={t("servers.searchPlaceholder")}
+              onChange={(event) => setSearch(event.currentTarget.value)}
+              placeholder={t("servers.searchPlaceholder")}
+              value={search}
+            />
+          }
+          title={t("servers.title")}
+        >
+          {servers.isLoading ? <IqujiLoadingState label={t("common.loading")} /> : null}
+          {servers.data && filteredServers.length === 0 ? (
+            <IqujiEmptyState body={t("servers.emptyBody")} title={t("servers.emptyTitle")} />
+          ) : null}
+          {filteredServers.map((server) => {
+            const metrics = (server.health?.metrics ?? {}) as ServerRuntimeMetrics;
+            const membership = swarmMembership(metrics);
+            const connection = getSwarmConnectionFacts(metrics, t);
+            return (
+              <SelectionCard
+                active={server.id === selectedId}
+                description={
+                  membership === "manager" || membership === "worker"
+                    ? `Swarm ${connection.label}`
+                    : undefined
+                }
+                icon="server"
+                key={server.id}
+                meta={`${server.publicHost}${server.privateHost ? ` · ${server.privateHost}` : ""}`}
+                onClick={() => setSelectedId(server.id)}
+                status={server.status ?? t("state.ready")}
+                statusTone={
+                  server.status === "running" || server.status === "online" ? "success" : "neutral"
+                }
+                title={server.name}
+                trailing={
+                  <span className="ops-row">
+                    <OperationActivityDot scope={{ serverId: server.id }} />
+                    {metrics.frpsIdle ? <ServerFrpsIdleDot /> : null}
+                  </span>
+                }
               />
-            </div>
-          )
-        }
-        centerClassName="ops-workbench__center"
-        className="ops-inner-workbench"
-        defaultLeftWidth={280}
-        left={
-          <ScopeMasterPanel
-            action={
-              <IconButton
-                compact
-                icon={<IqujiIcon decorative name="plus" />}
-                data-ops-guide-open="server.create"
-                data-ops-tutorial="workspace.servers"
-                label={t("servers.newServer")}
-                onClick={() => setDialog("create")}
-                variant="ghost"
-              />
-            }
-            count={filteredServers.length}
-            search={
-              <IqujiInput
-                aria-label={t("servers.searchPlaceholder")}
-                onChange={(event) => setSearch(event.currentTarget.value)}
-                placeholder={t("servers.searchPlaceholder")}
-                value={search}
-              />
-            }
-            title={t("servers.title")}
-          >
-            {servers.isLoading ? <IqujiLoadingState label={t("common.loading")} /> : null}
-            {servers.data && filteredServers.length === 0 ? (
-              <IqujiEmptyState body={t("servers.emptyBody")} title={t("servers.emptyTitle")} />
-            ) : null}
-            {filteredServers.map((server) => {
-              const metrics = (server.health?.metrics ?? {}) as ServerRuntimeMetrics;
-              const membership = swarmMembership(metrics);
-              const connection = getSwarmConnectionFacts(metrics, t);
-              return (
-                <SelectionCard
-                  active={server.id === selectedId}
-                  description={
-                    membership === "manager" || membership === "worker"
-                      ? `Swarm ${connection.label}`
-                      : undefined
-                  }
-                  icon="server"
-                  key={server.id}
-                  meta={`${server.publicHost}${server.privateHost ? ` · ${server.privateHost}` : ""}`}
-                  onClick={() => setSelectedId(server.id)}
-                  status={server.status ?? t("state.ready")}
-                  statusTone={
-                    server.status === "running" || server.status === "online"
-                      ? "success"
-                      : "neutral"
-                  }
-                  title={server.name}
-                  trailing={
-                    <span className="ops-row">
-                      <OperationActivityDot scope={{ serverId: server.id }} />
-                      {metrics.frpsIdle ? <ServerFrpsIdleDot /> : null}
-                    </span>
-                  }
-                />
-              );
-            })}
-          </ScopeMasterPanel>
-        }
-        leftClassName="ops-inner-workbench__scope"
-        leftCollapsed={sidebarCollapsed}
-        leftMaxWidth={380}
-        leftMinWidth={240}
-        leftResizeLabel={t("projects.resizeLabel")}
-      />
+            );
+          })}
+        </ScopeMasterPanel>
+      </WorkspaceSidebar>
+      <div className="ops-workbench__center">
+        {selected ? (
+          <ServerDetail
+            key={selected.id}
+            onDelete={() => setPendingDelete(selected)}
+            onEdit={() => setDialog("edit")}
+            server={selected}
+          />
+        ) : (
+          <div className="ops-empty-surface">
+            <IqujiEmptyState
+              body={t("servers.emptySelectionBody")}
+              title={t("servers.emptySelectionTitle")}
+            />
+          </div>
+        )}
+      </div>
 
       <ServerDialog
         onOpenChange={(open) => {

@@ -10,6 +10,7 @@ import (
 )
 
 type State struct {
+	DeploymentDiscoveries        []Object       `json:"deploymentDiscoveries,omitempty"`
 	Servers                      []Object       `json:"servers"`
 	ServerRoles                  []Object       `json:"serverRoles"`
 	SecretAssets                 []Object       `json:"secretAssets"`

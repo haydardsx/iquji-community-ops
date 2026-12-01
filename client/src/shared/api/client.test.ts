@@ -1,7 +1,20 @@
+import { createTranslator } from "@iquji-community/web-i18n";
 import { describe, expect, it } from "vitest";
+import { opsCatalogs } from "@/shared/i18n";
 import { ApiError, errorMessage, operationErrorMessage } from "./client";
 
 describe("结构化操作阻断原因", () => {
+  it("用当前语言说明旧部署的版本与网关路由冲突", () => {
+    const english = createTranslator(opsCatalogs["en-US"]);
+    for (const [code, zh, en] of [
+      ["DEPLOYMENT_REVISION_CONFLICT", "远端部署版本", "remote deployment has changed"],
+      ["DEPLOYMENT_ROUTE_CONFLICT", "路由版本", "current route on the gateway"],
+    ]) {
+      const error = new ApiError({ status: 409, body: { errorCode: code }, fallbackMessage: code });
+      expect(errorMessage(error)).toContain(zh);
+      expect(errorMessage(error, english)).toContain(en);
+    }
+  });
   it("展示受影响的跳转规则并用 ID 标识缺失的名称", () => {
     const message = errorMessage(
       new ApiError({

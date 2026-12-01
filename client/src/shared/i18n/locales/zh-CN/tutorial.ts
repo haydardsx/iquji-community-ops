@@ -1,4 +1,8 @@
 export const zhCNTutorial = {
+  "tutorial.guide.server_deployments": "读取指定服务器最近一次盘点及待补齐项。",
+  "tutorial.guide.server_deployments_refresh": "读取受管服务与网关并更新本机项目清单。",
+  "tutorial.guide.server_deployment_adopt": "点击高亮的登记按钮，核对项目和应用后确认。",
+  "tutorial.guide.chooseDeployment": "在受管部署列表中找到要恢复的应用，点击它的「登记旧部署」。",
   "tutorial.guide.page": "已定位到指定页面或页签。",
   "tutorial.guide.control": "使用高亮控件调整此项。",
   "tutorial.guide.open": "点击高亮入口打开表单。",

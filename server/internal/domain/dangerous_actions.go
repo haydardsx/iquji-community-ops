@@ -39,6 +39,7 @@ var dangerousActions = map[TaskAction]struct{}{
 	TaskActionStopFrpTunnel:             {},
 	TaskActionDeleteFrpTunnel:           {},
 	"apply_route":                       {},
+	"adopt_server_deployment":           {},
 	TaskActionBindJenkinsAccess:         {},
 	TaskActionUnbindJenkinsAccess:       {},
 	"apply_domain_redirect":             {},

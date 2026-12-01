@@ -14,8 +14,11 @@ func (cmd Command) GuideField(field string) bool {
 	return ok && cmd.Guide && slices.Contains(cmd.Fields, field) && slices.Contains(guide.Fields, field)
 }
 
-// 引导仅保留定位所需参数。应用日志可先定位到服务选择器，再由用户选择槽位。
+// 引导允许用户在界面中选择日志槽位或待登记的应用。直接操作仍需完整业务参数。
 func (cmd Command) GuideRequired() []string {
+	if cmd.Name == "server_deployment_adopt" {
+		return []string{"action", "target"}
+	}
 	fields := []string{"action"}
 	for _, field := range cmd.Required {
 		if cmd.GuideField(field) && !(cmd.Name == "application_logs" && field == "slot") {
