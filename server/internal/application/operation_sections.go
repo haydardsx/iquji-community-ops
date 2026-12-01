@@ -20,7 +20,7 @@ func operationSection(targetKind, action string) string {
 		switch domain.TaskAction(action) {
 		case domain.TaskActionInstallDockerEngine, domain.TaskActionUninstallDockerEngine, domain.TaskActionInstallDockerSwarm, domain.TaskActionUninstallDockerSwarm,
 			domain.TaskActionReconfigureDockerSwarm, domain.TaskActionRebuildDockerSwarm, domain.TaskActionRecoverDockerSwarmRebuild,
-			domain.TaskActionInstallTraefikGateway, domain.TaskActionUninstallTraefikGateway, domain.TaskActionInstallFrps, domain.TaskActionUninstallFrps, domain.TaskActionInstallJenkins, domain.TaskActionUninstallJenkins, domain.TaskActionBindJenkinsAccess, domain.TaskActionUnbindJenkinsAccess,
+			"adopt_server_deployment", domain.TaskActionInstallTraefikGateway, domain.TaskActionUninstallTraefikGateway, domain.TaskActionInstallFrps, domain.TaskActionUninstallFrps, domain.TaskActionInstallJenkins, domain.TaskActionUninstallJenkins, domain.TaskActionBindJenkinsAccess, domain.TaskActionUnbindJenkinsAccess,
 			domain.TaskActionInstallMonitoringAgent, domain.TaskActionUninstallMonitoringAgent:
 			return "server-runtime"
 		}

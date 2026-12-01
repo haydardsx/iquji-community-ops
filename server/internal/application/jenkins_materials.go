@@ -21,7 +21,7 @@ func (r *Runtime) trustedJenkinsMaterials(ctx context.Context, state domain.Stat
 	if build == nil || manager == nil {
 		return nil, errors.New("JENKINS_DEPLOYMENT_SERVER_REQUIRED")
 	}
-	if jenkinsRuntimeBundleRevision(build) < 12 {
+	if jenkinsRuntimeBundleRevision(build) < 16 {
 		return nil, errors.New("JENKINS_APPLICATION_BUNDLE_UPDATE_REQUIRED")
 	}
 	if stringValue(source["registryMirrorUrl"]) != "" && jenkinsRuntimeBundleRevision(build) < 13 {
@@ -87,7 +87,24 @@ func (r *Runtime) trustedJenkinsMaterials(ctx context.Context, state domain.Stat
 		if frozen, ok := snapshot["slotPlatforms"]; ok && objectMapFromAny(frozen)[stringValue(configured["slotKey"])] != platform {
 			return nil, errors.New("JENKINS_IMAGE_PLATFORM_MISMATCH")
 		}
-		services = append(services, domain.Object{"slotKey": configured["slotKey"], "serviceName": configured["serviceName"], "serverId": serverID, "nodeId": nodeID, "replicas": max(1, int(numberValue(configured["replicas"]))), "publishedPort": published, "ports": configuredServicePorts(swarm, configured), "platform": platform, "environment": serviceEnv, "buildValues": slotBuildValues, "buildSecrets": slotBuildSecrets})
+		services = append(services, domain.Object{"slotKey": configured["slotKey"], "serviceName": configured["serviceName"], "serverId": serverID, "remoteServerId": remoteDeploymentServerID(server), "nodeId": nodeID, "replicas": max(1, int(numberValue(configured["replicas"]))), "publishedPort": published, "ports": configuredServicePorts(swarm, configured), "platform": platform, "environment": serviceEnv, "buildValues": slotBuildValues, "buildSecrets": slotBuildSecrets})
+	}
+	// broker 使用 Docker Engine 的版本参数更新已有服务，与成品镜像发布共用同一份服务合同。
+	if deploymentPlanLabel(plan) != "" {
+		for _, svc := range services {
+			configured := findObjectBy(objectSlice(swarm["services"]), "slotKey", stringValue(svc["slotKey"]))
+			env := map[string]string{}
+			for k, v := range objectMapFromAny(svc["environment"]) {
+				env[k] = stringValue(v)
+			}
+			network := firstNonEmptyString(stringValue(swarm["overlayNetwork"]), "iquops-public")
+			spec, err := containerServiceSpec(swarm, configured, stringValue(plan["applicationId"]), network, network, stringValue(svc["nodeId"]), domain.Object{"image": ""}, env, nil)
+			if err != nil {
+				return nil, err
+			}
+			spec["Labels"].(domain.Object)[deploymentLabel] = deploymentPlanLabel(plan)
+			svc["deploymentSpec"] = spec
+		}
 	}
 	for id := range servers {
 		server := findObject(state.Servers, id)
@@ -126,7 +143,7 @@ func (r *Runtime) trustedJenkinsMaterials(ctx context.Context, state domain.Stat
 			sensitiveValues = append(sensitiveValues, material)
 		}
 	}
-	return domain.Object{"registrySync": registry, "sensitiveValues": sensitiveValues, "volumes": swarm["volumes"], "command": swarm["command"], "shellEntrypoint": swarm["shellEntrypoint"], "initializeCommand": swarm["initializeCommand"], "healthCommand": swarm["healthCommand"], "buildOutputKeys": plan["buildOutputKeys"], "buildValues": buildValues, "buildSecrets": buildSecrets, "version": 1, "applicationId": plan["applicationId"], "releasePlanId": plan["id"], "source": source, "buildServerId": plan["buildServerId"], "buildHost": serverPublicHost(build), "registryMirrors": pull["mirrors"], "serverRegistryMirrors": pull["trustedMirrors"], "buildPull": pull, "gatewayPull": gatewayPull, "deploymentManagerServerId": managerID, "clusterId": cluster, "network": firstNonEmptyString(stringValue(swarm["overlayNetwork"]), "iquops-public"), "containerPort": int(numberOrDefault(swarm["containerPort"], 80)), "services": services, "targets": targets}, nil
+	return domain.Object{"claimedServiceVersions": plan["claimedServiceVersions"], "deploymentManifest": deploymentPlanLabel(plan), "deploymentPredecessor": stringValue(plan["deploymentPredecessor"]), "registrySync": registry, "sensitiveValues": sensitiveValues, "volumes": swarm["volumes"], "command": swarm["command"], "shellEntrypoint": swarm["shellEntrypoint"], "initializeCommand": swarm["initializeCommand"], "healthCommand": swarm["healthCommand"], "buildOutputKeys": plan["buildOutputKeys"], "buildValues": buildValues, "buildSecrets": buildSecrets, "version": 1, "applicationId": plan["applicationId"], "releasePlanId": plan["id"], "source": source, "buildServerId": plan["buildServerId"], "buildHost": serverPublicHost(build), "registryMirrors": pull["mirrors"], "serverRegistryMirrors": pull["trustedMirrors"], "buildPull": pull, "gatewayPull": gatewayPull, "deploymentManagerServerId": managerID, "clusterId": cluster, "network": firstNonEmptyString(stringValue(swarm["overlayNetwork"]), "iquops-public"), "containerPort": int(numberOrDefault(swarm["containerPort"], 80)), "services": services, "targets": targets}, nil
 }
 
 // 槽位覆盖可以改变同名输入的保密性，两张材料表必须采用相同的优先顺序。

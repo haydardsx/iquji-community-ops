@@ -8,7 +8,7 @@
 | --- | --- |
 | 共享 Web 控件、主题、图标、网络等 | 依赖锁文件固定的 [Community Web](https://github.com/haydardsx/iquji-community-web) npm 制品采用 MIT，分发时保留各包版权及 LICENSE |
 | Web 直接与传递依赖 | 版本由 `client/package.json`、`client/bun.lock` 确定；许可采用各发布包自带 LICENSE/NOTICE |
-| 交互终端 | `@xterm/xterm` 与 `@xterm/addon-fit` 采用 MIT，桌面包的 `client/third-party-notices.json` 按锁定版本收录各自许可。终端样式随 `@iquji-community/web-component` 提供，样式的上游版权与许可声明随该组件包一并收录 |
+| 交互终端 | `@xterm/xterm` 与 `@xterm/addon-fit` 采用 MIT，桌面包的 `client/third-party-notices.json` 按锁定版本收录各自许可。终端样式随 `@iquji-community/web-terminal` 提供，样式的上游版权与许可声明随该组件包一并收录 |
 | Go API/Worker 依赖 | 版本由 `server/go.mod`、`server/go.sum` 确定；许可采用各 Go 模块附带声明 |
 | Tauri、Rust 直接与传递依赖 | 版本由 `desktop/Cargo.toml`、`desktop/Cargo.lock` 确定；许可采用对应 crate 附带声明 |
 | frpc | [FRP v0.69.1](https://github.com/fatedier/frp/releases/tag/v0.69.1)，采用 Apache-2.0；桌面包的 `runtime/frpc-LICENSE` 保留随上游归档发布的许可证 |

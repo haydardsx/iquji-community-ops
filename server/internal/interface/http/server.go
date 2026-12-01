@@ -41,6 +41,8 @@ func (s *Server) Handler() http.Handler {
 }
 
 func (s *Server) routes() {
+	s.mux.HandleFunc("GET /desktop/preferences", s.desktopPreferences)
+	s.mux.HandleFunc("PUT /desktop/preferences", s.desktopPreferences)
 	s.mux.HandleFunc("POST /servers/terminal-tickets", s.handleTerminalTicket)
 	s.mux.HandleFunc("GET /servers/terminal-stream", s.handleTerminalStream)
 	s.mux.HandleFunc("/health", s.handleHealth)

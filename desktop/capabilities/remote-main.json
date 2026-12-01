@@ -1,12 +1,14 @@
 {
   "identifier": "remote-main-capability",
-  "description": "允许主窗口中的本机页面管理代理设置、打开外部链接和刷新当前页面。",
+  "description": "允许主窗口中的本机页面管理代理设置、打开外部链接、刷新当前页面及拖动标题栏。",
   "local": false,
   "remote": {
     "urls": ["http://127.0.0.1:*"]
   },
   "windows": ["main"],
   "permissions": [
+    "core:window:allow-start-dragging",
+    "core:window:allow-internal-toggle-maximize",
     "allow-automation-window",
     "allow-network-proxy-settings",
     "allow-save-network-proxy-settings",

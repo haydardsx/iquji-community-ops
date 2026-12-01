@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/haydardsx/iquji-community-ops/server/internal/automation"
+	"github.com/haydardsx/iquji-community-ops/server/internal/platform"
 )
 
 func main() {
@@ -73,13 +74,9 @@ func requestDesktop(ctx context.Context, endpoint string, body any) (json.RawMes
 	if token == "" {
 		return nil, errors.New("AUTOMATION_CLIENT_UNAUTHORIZED")
 	}
-	dir := os.Getenv("IQUOPS_STATE_DIR")
-	if dir == "" {
-		root, err := os.UserConfigDir()
-		if err != nil {
-			return nil, err
-		}
-		dir = filepath.Join(root, "IQuOps", "state")
+	dir, err := platform.MCPStateDirectory()
+	if err != nil {
+		return nil, err
 	}
 	data, err := os.ReadFile(filepath.Join(dir, "automation.port"))
 	if err != nil {

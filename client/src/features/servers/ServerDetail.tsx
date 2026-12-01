@@ -13,7 +13,7 @@ import type { Server, ServerRuntimeMetrics } from "@/contracts/types";
 import { MONITORING_REFRESH_MS } from "@/features/monitoring/api";
 import { fetchSecretAssets, SECRET_ASSETS_QUERY_KEY } from "@/features/secrets/api";
 import { errorMessage } from "@/shared/api/client";
-import { useAutomationScope } from "@/shared/desktop/automation-controls";
+import { useAutomationOpener, useAutomationScope } from "@/shared/desktop/automation-controls";
 import { useI18n } from "@/shared/i18n";
 import {
   OperationActivityDot,
@@ -26,6 +26,7 @@ import { runtimeCheckOutcome, runtimeComponentPresentation } from "./runtime-pre
 import { ServerConnectionDrawer } from "./ServerConnectionDrawer";
 import { ServerFrpsIdleDot } from "./ServerFrpsIdleDot";
 import { sshConnectCommand } from "./ssh-command";
+import { ServerDeploymentDiscovery } from "./tabs/ServerDeploymentDiscovery";
 import { ServerOverviewTab } from "./tabs/ServerOverviewTab";
 import { ServerRuntimeTab } from "./tabs/ServerRuntimeTab";
 
@@ -49,6 +50,9 @@ export function ServerDetail({
   const [copied, setCopied] = useState(false);
   const [showConnection, setShowConnection] = useState(false);
   const [showTerminal, setShowTerminal] = useState(false);
+  const [showDeployments, setShowDeployments] = useState(false);
+  const openDeployments = () => setShowDeployments(true);
+  useAutomationOpener(`server.deployments/${server.id}`, openDeployments);
   const notify = useIqujiNotification();
 
   const health = useQuery({
@@ -98,6 +102,8 @@ export function ServerDetail({
   );
 
   const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: ["server-deployments", server.id] });
+    void queryClient.invalidateQueries({ queryKey: ["projects"] });
     void queryClient.invalidateQueries({ queryKey: ["server-health", server.id] });
     void queryClient.invalidateQueries({ queryKey: ["server-resources", server.id] });
     for (const key of ["servers", ...SERVER_MONITORING_QUERY_FAMILIES]) {
@@ -192,6 +198,12 @@ export function ServerDetail({
               }
               items={[
                 {
+                  key: "deployments",
+                  label: t("servers.discovery"),
+                  icon: <IqujiIcon decorative name="boxes" size={16} />,
+                  onSelect: openDeployments,
+                },
+                {
                   key: "terminal",
                   label: t("terminal.server"),
                   icon: <IqujiIcon decorative name="terminal" size={16} />,
@@ -247,7 +259,13 @@ export function ServerDetail({
         </div>
       </div>
 
-      {/* 终端与连接代理抽屉 */}
+      {showDeployments && (
+        <ServerDeploymentDiscovery
+          server={server}
+          onClose={() => setShowDeployments(false)}
+          onChanged={refresh}
+        />
+      )}
       <TerminalDrawer
         open={showTerminal}
         onOpenChange={setShowTerminal}

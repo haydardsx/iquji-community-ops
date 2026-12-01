@@ -329,7 +329,7 @@ func executableFrpcPath(input FrpTunnelExecutionInput) (string, error) {
 
 func localFrpTunnelDir(input FrpTunnelExecutionInput) string {
 	runID := sanitizeRuntimeName(input.Run.ID)
-	stateDir := firstNonEmptyString(input.StateDir, filepath.Join(input.RepositoryRoot, ".local", "state", "iquops"))
+	stateDir := input.StateDir
 	if runID == "" || stateDir == "" {
 		return ""
 	}

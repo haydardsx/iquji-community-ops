@@ -207,7 +207,9 @@ export function OperationHistoryButton({
 
                     {rawSummary ? (
                       <div className="ops-log-card__callout" data-status={run.status}>
-                        <p className="ops-log-card__summary">{operationErrorMessage(rawSummary)}</p>
+                        <p className="ops-log-card__summary">
+                          {operationErrorMessage(rawSummary, undefined, t)}
+                        </p>
                         {code ? (
                           <div className="ops-log-card__code-row">
                             <code className="ops-log-card__code">{code}</code>

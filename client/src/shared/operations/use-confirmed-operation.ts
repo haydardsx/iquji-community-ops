@@ -36,7 +36,7 @@ export function useConfirmedOperation() {
     } catch (error) {
       notification.open({
         title: `${input.label} ${t("common.opFailed")}`,
-        description: errorMessage(error),
+        description: errorMessage(error, t),
         tone: "danger",
         duration: 0,
       });
@@ -55,7 +55,7 @@ export function useConfirmedOperation() {
     } catch (error) {
       notification.open({
         title: t("common.opFailed"),
-        description: errorMessage(error),
+        description: errorMessage(error, t),
         tone: "danger",
         duration: 0,
       });

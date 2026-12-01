@@ -16,9 +16,9 @@ type Args = Record<string, string>;
 type Editing = { client: string; read: unknown; target: string };
 type Located = { anchor: HTMLElement; hint: string };
 type Context = { a: Args; pages: PageCatalog; owner: string; editing?: Editing };
-const free = () => {
+const free = (except?: Element | null) => {
   if (tutorialActive()) throw Error("AUTOMATION_TUTORIAL_ACTIVE");
-  if (workspaceHasDrafts() || liveControls.forms.size || visibleDialog())
+  if (workspaceHasDrafts() || liveControls.forms.size || visibleDialog(except))
     throw Error("AUTOMATION_DRAFT_ACTIVE");
 };
 function visible(el: HTMLElement) {
@@ -166,7 +166,46 @@ async function appAction({ a, pages }: Context) {
   free();
   return result(tagged("data-ops-guide-action", a.action), a.action);
 }
+async function deploymentGuide({ a, pages }: Context) {
+  if (!deploymentControl(a.target, "server_deployments")) {
+    free();
+    if (liveControls.scopes.get("servers")?.().target !== a.target) {
+      await navigateAutomationPage({ page: "servers", target: a.target }, pages, free);
+    }
+    free();
+    const open = liveControls.openers.get(`server.deployments/${a.target}`);
+    if (!open) throw Error("AUTOMATION_TARGET_UNAVAILABLE");
+    open();
+  }
+  return locateDeploymentGuide(a);
+}
+
+function deploymentControl(server: string, action: string) {
+  return Array.from(document.querySelectorAll<HTMLElement>("[data-ops-guide-server]")).find(
+    (el) =>
+      el.getAttribute("data-ops-guide-server") === server &&
+      el.getAttribute("data-ops-guide-action") === action &&
+      visible(el),
+  );
+}
+
+export async function locateDeploymentGuide(a: Args) {
+  const list = () => deploymentControl(a.target, "server_deployments");
+  await awaitUI(() => Boolean(list()));
+  free(list()?.closest('[role="dialog"]'));
+  if (a.action === "server_deployments_refresh")
+    return result(deploymentControl(a.target, a.action), a.action);
+  if (a.action === "server_deployments") return result(list(), a.action);
+  if (!a.application) return result(list(), "chooseDeployment");
+  await awaitUI(() => list()?.getAttribute("aria-busy") !== "true");
+  free(list()?.closest('[role="dialog"]'));
+  const panel = list();
+  return result(panel && tagged("data-ops-guide-application", a.application, panel), a.action);
+}
 export const guideHandlers = {
+  server_deployments: deploymentGuide,
+  server_deployments_refresh: deploymentGuide,
+  server_deployment_adopt: deploymentGuide,
   page_open: pageOpen,
   page_control: pageControl,
   form_open: formOpen,

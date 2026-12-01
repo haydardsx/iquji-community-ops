@@ -16,11 +16,6 @@ pub struct Paths {
 impl Paths {
     pub fn resolve(app: &tauri::AppHandle) -> Result<Self, String> {
         let dev = tauri::is_dev();
-        let state_dir = std::env::var("IQUOPS_STATE_DIR")
-            .ok()
-            .map(PathBuf::from)
-            .or_else(|| dirs::config_dir().map(|directory| directory.join("IQuOps").join("state")))
-            .ok_or_else(|| "无法确定本机状态目录".to_string())?;
         let resource_root = if dev {
             development_root()?
         } else {
@@ -38,6 +33,29 @@ impl Paths {
                     resource_root.join("runtime")
                 }
             });
+        // 宿主与独立启动的 Go 进程共用同一个用户目录解析和迁移入口。
+        let prepared =
+            std::process::Command::new(runtime_dir.join(executable_name("iquops-server")))
+                .arg("--prepare-state")
+                .env("IQUOPS_REPOSITORY_ROOT", &resource_root)
+                .output()
+                .map_err(|error| format!("无法启动本机数据迁移：{error}"))?;
+        let state_dir = if prepared.status.success() {
+            serde_json::from_slice(&prepared.stdout)
+                .map_err(|error| format!("无法读取本机数据目录：{error}"))?
+        } else {
+            let error = String::from_utf8_lossy(&prepared.stderr).trim().to_owned();
+            if let Ok(directories) = serde_json::from_slice::<Vec<PathBuf>>(&prepared.stdout) {
+                choose_state_directory(&directories)?
+            } else {
+                rfd::MessageDialog::new()
+                    .set_level(rfd::MessageLevel::Error)
+                    .set_title("无法打开 Ops 数据目录")
+                    .set_description(&error)
+                    .show();
+                return Err(error);
+            }
+        };
         let frontend_dir = std::env::var("IQUOPS_FRONTEND_DIR")
             .ok()
             .map(PathBuf::from)
@@ -71,6 +89,39 @@ impl Paths {
     pub fn binary(&self, name: &str) -> PathBuf {
         self.runtime_dir.join(executable_name(name))
     }
+}
+
+fn choose_state_directory(directories: &[PathBuf]) -> Result<PathBuf, String> {
+    let mut choices = directories.iter().peekable();
+    while let Some(path) = choices.next() {
+        let buttons = if choices.peek().is_some() {
+            rfd::MessageButtons::YesNoCancel
+        } else {
+            rfd::MessageButtons::OkCancel
+        };
+        let description = if choices.peek().is_some() {
+            format!(
+                "发现多份本机数据。本次要使用下面的目录吗？\n\n{}\n\n选择“否”查看下一份，选择“取消”退出。",
+                path.display()
+            )
+        } else {
+            format!(
+                "本次使用下面的目录？\n\n{}\n\n选择“取消”退出。",
+                path.display()
+            )
+        };
+        match rfd::MessageDialog::new()
+            .set_title("选择 Ops 数据目录")
+            .set_description(description)
+            .set_buttons(buttons)
+            .show()
+        {
+            rfd::MessageDialogResult::Yes | rfd::MessageDialogResult::Ok => return Ok(path.clone()),
+            rfd::MessageDialogResult::No => continue,
+            _ => break,
+        }
+    }
+    Err("已取消选择本机数据目录".into())
 }
 
 fn development_root() -> Result<PathBuf, String> {

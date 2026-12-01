@@ -265,7 +265,7 @@ func installSwarmManager(ctx context.Context, client sshSessionClient, input Ser
 	if err != nil || !manager.Active || manager.Role != "manager" || manager.NodeID == "" {
 		return rollbackNewSwarmManager(ctx, client, input, initialized, errors.New("SWARM_MANAGER_POST_INIT_PROBE_FAILED"))
 	}
-	serverID := stringValue(input.Server["id"])
+	serverID := remoteDeploymentServerID(input.Server)
 	if serverID != "" {
 		if _, err := remoteOutput(ctx, client, swarmNodeLabelCommand(serverID, manager.NodeID)); err != nil {
 			return rollbackNewSwarmManager(ctx, client, input, initialized, errors.New("SWARM_NODE_LABEL_FAILED"))
@@ -374,7 +374,7 @@ func stableSwarmProbeError(err error) string {
 }
 
 func labelSwarmWorker(ctx context.Context, managerClient sshSessionClient, input ServerRuntimeExecutionInput, nodeID string) error {
-	serverID := stringValue(input.Server["id"])
+	serverID := remoteDeploymentServerID(input.Server)
 	if serverID == "" || strings.TrimSpace(nodeID) == "" {
 		return errors.New("SWARM_WORKER_IDENTITY_REQUIRED")
 	}

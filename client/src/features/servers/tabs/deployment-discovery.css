@@ -1,0 +1,102 @@
+.ops-deployment-toolbar,
+.ops-deployment-row__heading,
+.ops-deployment-row__title,
+.ops-deployment-form__target {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ops-deployment-toolbar > button {
+  margin-inline-start: auto;
+}
+.ops-deployment-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  border-top: 1px solid var(--iquji-color-border);
+}
+.ops-deployment-row {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--iquji-color-border);
+}
+.ops-deployment-row__heading {
+  justify-content: space-between;
+}
+.ops-deployment-row__title {
+  min-width: 0;
+}
+.ops-deployment-row__title svg,
+.ops-deployment-form__target svg {
+  flex: none;
+  color: var(--iquji-color-muted);
+}
+.ops-deployment-row__title strong,
+.ops-deployment-form__target strong {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.ops-deployment-row__meta,
+.ops-deployment-row__note {
+  margin: 0;
+  color: var(--iquji-color-muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.ops-deployment-row__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+.ops-deployment-details[open] {
+  flex-basis: 100%;
+}
+.ops-deployment-details summary {
+  width: fit-content;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  cursor: pointer;
+  font-size: 12px;
+}
+.ops-deployment-details summary::-webkit-details-marker {
+  display: none;
+}
+.ops-deployment-details[open] summary svg {
+  transform: rotate(90deg);
+}
+.ops-deployment-details dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px 16px;
+  margin: 4px 0;
+  padding: 10px 12px;
+  background: var(--iquji-color-surface-muted);
+  border-radius: 6px;
+  font-size: 12px;
+}
+.ops-deployment-details dt {
+  color: var(--iquji-color-muted);
+}
+.ops-deployment-details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.ops-deployment-form {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  min-width: 0;
+}
+.ops-deployment-form__target {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--iquji-color-border);
+}
+.ops-deployment-form > p {
+  margin: 0;
+  color: var(--iquji-color-muted);
+}

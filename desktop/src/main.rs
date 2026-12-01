@@ -133,17 +133,12 @@ fn main() {
     });
 
     app.run(|app, event| {
-        if let RunEvent::ExitRequested { api, .. } = event {
-            let handle = app.clone();
-            let state = handle.state::<Children>();
-            if state.shutting_down.swap(true, Ordering::SeqCst) {
-                return;
-            }
-            api.prevent_exit();
-            tauri::async_runtime::spawn(async move {
-                stop_runtime(&handle).await;
-                handle.exit(0);
-            });
+        if let RunEvent::Exit = event {
+            // macOS 的系统退出请求可直接进入 Exit，须在返回系统前等待侧车释放状态锁。
+            app.state::<Children>()
+                .shutting_down
+                .store(true, Ordering::SeqCst);
+            tauri::async_runtime::block_on(stop_runtime(app));
         }
     });
 }
@@ -263,12 +258,7 @@ fn install_signal_shutdown(handle: tauri::AppHandle) {
         {
             let _ = tokio::signal::ctrl_c().await;
         }
-        let state = handle.state::<Children>();
-        if state.shutting_down.swap(true, Ordering::SeqCst) {
-            return;
-        }
         emit("info", "shutdown", "已收到关闭信号", None);
-        stop_runtime(&handle).await;
         handle.exit(0);
     });
 }

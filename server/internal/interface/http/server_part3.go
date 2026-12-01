@@ -44,6 +44,8 @@ func (s *Server) handleServersNested(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch {
+	case rest == "deployments" || rest == "deployments/refresh" || rest == "deployments/adopt":
+		s.handleDeploymentDiscovery(w, r, id, rest)
 	case rest == "jenkins/access":
 		if r.Method == http.MethodGet {
 			value, err := s.runtime.JenkinsAccess(r.Context(), id)

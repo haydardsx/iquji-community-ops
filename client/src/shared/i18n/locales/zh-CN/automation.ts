@@ -1,4 +1,10 @@
 export const zhCNAutomation = {
+  "automation.label.server_deployments": "查看部署",
+  "automation.effect.server_deployments": "读取指定服务器最近一次盘点及待补齐项。",
+  "automation.label.server_deployments_refresh": "重新识别部署",
+  "automation.effect.server_deployments_refresh": "读取受管服务与网关并更新本机项目清单。",
+  "automation.label.server_deployment_adopt": "登记旧部署",
+  "automation.effect.server_deployment_adopt": "向指定服务器的旧服务写入经核验的项目和应用归属。",
   "automation.intro": "管理接入本地 MCP 服务的客户端与工具权限。",
   "automation.desktopTitle": "仅支持桌面窗口",
   "automation.newClient": "新建客户端",

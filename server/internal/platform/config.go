@@ -9,7 +9,7 @@ import (
 
 const DefaultTraefikCertResolver = "iquops-le"
 
-const ManagedJenkinsBundleVersion = "v15-jenkins-2.568.1"
+const ManagedJenkinsBundleVersion = "v16-jenkins-2.568.1"
 const ManagedJenkinsImage = "iquops-managed-jenkins:" + ManagedJenkinsBundleVersion
 
 type ProcessRole string
@@ -57,7 +57,7 @@ type Config struct {
 
 func Resolve(role ProcessRole) Config {
 	root := getenv("IQUOPS_REPOSITORY_ROOT", communitySourceRoot(mustGetwd()))
-	stateDir := getenv("IQUOPS_STATE_DIR", filepath.Join(root, ".local", "state", "iquops"))
+	stateDir, _ := StateDirectory()
 	databasePath := strings.TrimSpace(os.Getenv("IQUOPS_SQLITE_PATH"))
 	if databasePath == "" {
 		databasePath = filepath.Join(stateDir, "state.sqlite")

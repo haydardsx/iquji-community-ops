@@ -519,6 +519,9 @@ func (r *Runtime) ServerRuntimeProbe(ctx context.Context, serverID string) (doma
 	if err := r.applyServerRuntimeProbe(ctx, serverID, result); err != nil {
 		return nil, err
 	}
+	if stringValue(input.Server["sshHostFingerprint"]) != "" && objectMapFromAny(result["metrics"])["ssh"] == true {
+		r.discoverAfterConnection(ctx, serverID)
+	}
 	subject := resourceRef("server", serverID, stringValue(input.Server["name"]))
 	report := legacyRuntimeProcess(domain.CheckKindRuntimeProbe, subject, "probe", result)
 	return processResponse(report, "serverRuntime", payloadWithoutWorkflowFields(result)), nil

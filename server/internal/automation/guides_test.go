@@ -193,7 +193,7 @@ func TestDowngradeCancelsDirectConfirmationAndRetryNeedsNewPermission(t *testing
 
 func TestGuideRequiresOperationLocatorsBeforeWindowDispatch(t *testing.T) {
 	s := testService(t)
-	commands := []string{"form_fill", "page_control", "application_logs", "application_release", "application_log_configure", "page_open"}
+	commands := []string{"server_deployment_adopt", "form_fill", "page_control", "application_logs", "application_release", "application_log_configure", "page_open"}
 	permissions := []Permission{}
 	for _, command := range commands {
 		permissions = append(permissions, Permission{command, []string{}, ModeGuide})
@@ -208,6 +208,10 @@ func TestGuideRequiresOperationLocatorsBeforeWindowDispatch(t *testing.T) {
 		code   int
 		reason string
 	}{
+		{"server_deployment_adopt", nil, 400, "AUTOMATION_ARGUMENT_REQUIRED"},
+		{"server_deployment_adopt", map[string]string{"target": "server-one"}, 409, "AUTOMATION_WINDOW_OFFLINE"},
+		{"server_deployment_adopt", map[string]string{"target": "server-one", "application": "app-one"}, 409, "AUTOMATION_WINDOW_OFFLINE"},
+		{"server_deployment_adopt", map[string]string{"target": "server-one", "projectName": "Example"}, 400, "AUTOMATION_ARGUMENT_INVALID"},
 		{"application_release", nil, 400, "AUTOMATION_ARGUMENT_REQUIRED"},
 		{"application_log_configure", map[string]string{"target": " "}, 400, "AUTOMATION_ARGUMENT_REQUIRED"},
 		{"form_fill", map[string]string{"target": "project.edit/one"}, 400, "AUTOMATION_ARGUMENT_REQUIRED"},

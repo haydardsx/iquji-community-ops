@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { syncRegistryImages } from './broker-registry.mjs';
 import { pullImageReference, verifyDaemonMirrors } from './broker-isolation.mjs';
 import { declaredVolumes, ensureNodeVolumes, mountArguments } from './broker-volumes.mjs';
@@ -22,10 +23,10 @@ export const applicationLogPolicy = Object.freeze({ driver: 'json-file', maxSize
 function checkCancelled(run) { if (run.abort.signal.aborted) fail('JENKINS_RELEASE_CANCELLED'); }
 function deploymentCommands(run, ops) {
   const execute = ops.command || command;
-  async function remote(target, args, { code = 'JENKINS_DEPLOY_QUERY_FAILED', health = false, timeout = 180000 } = {}) {
+  async function remote(target, args, { code = 'JENKINS_DEPLOY_QUERY_FAILED', health = false, timeout = 180000, input } = {}) {
     checkCancelled(run);
     try {
-      const output = await execute('ssh', sshArguments(run, target, args.map(quote).join(' ')), { signal: run.abort.signal, timeout, code });
+      const output = await execute('ssh', sshArguments(run, target, args.map(quote).join(' ')), { signal: run.abort.signal, timeout, code, input });
       checkCancelled(run);
       return output;
     } catch (error) {
@@ -71,6 +72,7 @@ async function loadImage(run, target, file, local) {
 }
 export function serviceArgs(materials, service, variant, existing) {
   const labels = { 'iquops.owner': 'iquops', 'iquops.application-id': materials.applicationId, 'iquops.service-slot': service.slotKey, 'traefik.enable': 'true', 'traefik.swarm.network': materials.network, [`traefik.http.services.${service.serviceName}.loadbalancer.server.port`]: String(materials.containerPort) };
+  if (materials.deploymentManifest) labels['iquops.deployment.v1'] = materials.deploymentManifest;
   const ports = service.ports ?? [{name:'web', protocol:'http', targetPort:materials.containerPort, publishedPort:service.publishedPort}];
   const http = ports.find(port => port.protocol === 'http');
   if (http) labels[`traefik.http.services.${service.serviceName}.loadbalancer.server.port`] = String(http.targetPort);
@@ -179,6 +181,23 @@ async function verifyHealth(run, gateway, pipeline, remote, notify, ops) {
   }
   fail('JENKINS_DEPLOY_HEALTH_TIMEOUT');
 }
+async function submitVersionedSpec(remote, gateway, materials, service, variant, previous) {
+  const spec = structuredClone(service.deploymentSpec);
+  if (spec.Name !== service.serviceName || spec.Labels['iquops.deployment.v1'] !== materials.deploymentManifest) fail('JENKINS_DEPLOY_SERVICE_INVALID');
+  spec.TaskTemplate.ContainerSpec.Image = variant.image;
+  spec.TaskTemplate.Networks = [{ Target: materials.networkId }];
+  let endpoint = '/services/create';
+  if (previous) {
+    const version = previous.Version?.Index;
+    if (!/^[a-zA-Z0-9_-]+$/.test(previous.ID) || !Number.isSafeInteger(version) || version <= 0) fail('DEPLOYMENT_MANIFEST_CONFLICT');
+    spec.TaskTemplate.ForceUpdate = (previous.Spec.TaskTemplate.ForceUpdate || 0) + 1;
+    endpoint = `/services/${previous.ID}/update?version=${version}`;
+  }
+  await remote(gateway, ['curl', '--fail', '--silent', '--show-error', '--max-time', '30', '--unix-socket', '/var/run/docker.sock', '-H', 'Content-Type: application/json', '--data-binary', '@-', 'http://localhost' + endpoint], {
+    code: 'JENKINS_DEPLOY_SERVICE_FAILED', input: JSON.stringify(spec),
+  });
+}
+
 export async function deployImages(run, variants, pipeline, notify, ops = {}) {
   const materials = run.materials;
   const { remote, inspect } = deploymentCommands(run, ops);
@@ -205,12 +224,18 @@ export async function deployImages(run, variants, pipeline, notify, ops = {}) {
   const existingServices = new Map();
   for (const service of materials.services) {
     const nodes = await inspect(gateway, ['docker', 'node', 'inspect', service.nodeId]);
-    if (nodes[0]?.Status?.State !== 'ready' || nodes[0]?.Spec?.Labels?.['iquops.server-id'] !== service.serverId) fail('JENKINS_NODE_OWNERSHIP_MISMATCH');
+    if (nodes[0]?.Status?.State !== 'ready' || nodes[0]?.Spec?.Labels?.['iquops.server-id'] !== (service.remoteServerId || service.serverId)) fail('JENKINS_NODE_OWNERSHIP_MISMATCH');
     const names = await remote(gateway, ['docker', 'service', 'ls', '--filter', `name=${service.serviceName}`, '--format', '{{.Name}}']);
     if (names.split('\n').includes(service.serviceName)) {
       const existing = (await inspect(gateway, ['docker', 'service', 'inspect', service.serviceName]))[0];
       const labels = existing?.Spec?.Labels;
       if (labels?.['iquops.owner'] !== 'iquops' || labels?.['iquops.application-id'] !== materials.applicationId || labels?.['iquops.service-slot'] !== service.slotKey || !existing?.Spec?.Mode?.Replicated) fail('JENKINS_SERVICE_OWNERSHIP_MISMATCH');
+      if (materials.deploymentManifest) {
+        const previous = labels['iquops.deployment.v1'] || '';
+        const revision = previous ? createHash('sha256').update(previous).digest('hex').slice(0, 24) : '';
+        const claimed = !previous && existing.Version?.Index > 0 && materials.claimedServiceVersions?.[existing.ID] === existing.Version.Index;
+        if (!claimed && previous !== materials.deploymentManifest && revision !== (materials.deploymentPredecessor || '')) fail('DEPLOYMENT_MANIFEST_CONFLICT');
+      }
       existingServices.set(service.serviceName, existing);
     }
     const node = materials.targets.find(target => target.id === service.serverId);
@@ -253,7 +278,12 @@ export async function deployImages(run, variants, pipeline, notify, ops = {}) {
   run.stage = 'deploy';
   for (const service of materials.services) {
     const variant = bySlot.get(service.slotKey);
-    await remote(gateway, serviceArgs(materials, service, variant, existingServices.get(service.serviceName)), { code: 'JENKINS_DEPLOY_SERVICE_FAILED' });
+    const previous = existingServices.get(service.serviceName);
+    if (service.deploymentSpec) {
+      await submitVersionedSpec(remote, gateway, materials, service, variant, previous);
+    } else {
+      await remote(gateway, serviceArgs(materials, service, variant, previous), { code: 'JENKINS_DEPLOY_SERVICE_FAILED' });
+    }
   }
   run.stage = 'verify';
   for (let attempt = 0; attempt < 90; attempt++) {
@@ -261,6 +291,7 @@ export async function deployImages(run, variants, pipeline, notify, ops = {}) {
     for (const service of materials.services) {
       const current = (await inspect(gateway, ['docker', 'service', 'inspect', service.serviceName]))[0];
       if (!current?.Spec) fail('JENKINS_DEPLOY_INSPECT_INVALID');
+      if (materials.deploymentManifest && current.Spec.Labels?.['iquops.deployment.v1'] !== materials.deploymentManifest) fail('DEPLOYMENT_MANIFEST_CONFLICT');
       const logging = current.Spec.TaskTemplate?.LogDriver;
       if (logging?.Name !== applicationLogPolicy.driver || logging.Options?.['max-size'] !== applicationLogPolicy.maxSize || logging.Options?.['max-file'] !== applicationLogPolicy.maxFiles) fail('JENKINS_DEPLOY_LOGGING_MISMATCH');
       if (['paused', 'rollback_started', 'rollback_paused', 'rollback_completed'].includes(current.UpdateStatus?.State)) fail('JENKINS_DEPLOY_ROLLED_BACK');
