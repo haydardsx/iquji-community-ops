@@ -16,6 +16,13 @@ use tauri::{Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
 use tokio::process::Child;
 use tokio::sync::Mutex;
 
+// Unix 上 Go API 的正常关停期限为 10 秒，宿主另留退出与回收进程的时间。
+const API_STOP_GRACE: Duration = if cfg!(unix) {
+    Duration::from_secs(12)
+} else {
+    Duration::from_secs(5)
+};
+
 struct Children {
     api: Mutex<Option<Child>>,
     worker: Mutex<Option<Child>>,
@@ -198,7 +205,7 @@ async fn stop_runtime(handle: &tauri::AppHandle) {
     }
     {
         let mut api = state.api.lock().await;
-        runtime::stop(&mut api, "api", Duration::from_secs(5)).await;
+        runtime::stop(&mut api, "api", API_STOP_GRACE).await;
     }
     emit("info", "stopped", "桌面运行服务已停止", None);
 }
@@ -215,7 +222,7 @@ pub(crate) async fn restart_runtime(handle: &tauri::AppHandle) -> Result<(), Str
     }
     {
         let mut api = state.api.lock().await;
-        runtime::stop(&mut api, "api", Duration::from_secs(5)).await;
+        runtime::stop(&mut api, "api", API_STOP_GRACE).await;
     }
     let network_proxy = handle.state::<Arc<network_settings::NetworkProxy>>();
     let started = runtime::start(
