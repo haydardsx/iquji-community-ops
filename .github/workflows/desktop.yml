@@ -1,8 +1,10 @@
 name: Desktop
 on:
   pull_request:
+    branches: [main, 'release/**']
+    types: [opened, reopened, synchronize, edited, ready_for_review]
   push:
-    branches: [main]
+    branches: [main, 'release/**']
     tags: ['v*']
   workflow_dispatch:
 

@@ -72,7 +72,15 @@ def main():
         verify_provenance(file, digest_hex, run, attempt)
         artifacts.append(file)
         checksums.append(line)
-    notes = (
+    changelog = Path("CHANGELOG.md").read_text(encoding="utf-8")
+    heading = re.compile(rf"^## \[{re.escape(version)}\](?: - \d{{4}}-\d{{2}}-\d{{2}})?[ \t]*$", re.MULTILINE)
+    sections = list(heading.finditer(changelog))
+    if len(sections) != 1:
+        raise ValueError("Expected one changelog section for the released version")
+    changes = re.split(r"^## ", changelog[sections[0].end():], maxsplit=1, flags=re.MULTILINE)[0].strip()
+    if not changes:
+        raise ValueError("The version changelog is empty")
+    notes = changes + "\n\n" + (
         "iQuji Ops is **Source Available**. Individuals may use the unmodified software free of charge "
         "for personal, noncommercial purposes. Company, organization or team use, modification, "
         "redistribution and commercial use require separate permission.\n\n"
