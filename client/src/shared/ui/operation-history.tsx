@@ -1,5 +1,5 @@
 import {
-  IqujiAlert,
+  IconButton,
   IqujiBadge,
   IqujiButton,
   IqujiEmptyState,
@@ -19,8 +19,9 @@ import {
   type OperationScope,
   operationTone,
 } from "@/shared/operations/log-api";
+import { RequestErrorNotice } from "@/shared/ui/request-error-notice";
 import { InspectorDrawer } from "./inspector-drawer";
-import { useOpenOperationLog } from "./operation-log-drawer";
+import { useOpenOperationLog, useOperationLogOpen } from "./operation-log-drawer";
 import { RecordSnippet } from "./record-snippet";
 import "./operation-history.css";
 
@@ -40,10 +41,12 @@ function technicalErrorCode(value?: string) {
 export function OperationHistoryButton({
   scope,
   label,
+  iconOnly = false,
   renderActions,
 }: {
   scope: OperationScope;
   label?: string;
+  iconOnly?: boolean;
   renderActions?: (run: OperationRun, rows: OperationRun[], index: number) => ReactNode;
 }) {
   const { t, locale } = useI18n();
@@ -51,6 +54,7 @@ export function OperationHistoryButton({
   const [status, setStatus] = useState("");
   const [page, setPage] = useState(1);
   const openLog = useOpenOperationLog();
+  const logOpen = useOperationLogOpen();
   const title = label ?? t("operations.logs");
 
   const history = useQuery({
@@ -66,20 +70,37 @@ export function OperationHistoryButton({
 
   return (
     <>
-      <IqujiButton
-        compact
-        variant="secondary"
-        iconStart={<IqujiIcon decorative name="clock" />}
-        onClick={() => setOpen(true)}
-      >
-        {title}
-        <OperationActivityDot scope={scope} />
-      </IqujiButton>
+      {iconOnly ? (
+        <IconButton
+          compact
+          variant="ghost"
+          label={title}
+          icon={
+            <span className="ops-operation-history-icon">
+              <IqujiIcon decorative name="clock" size={16} />
+              <span>
+                <OperationActivityDot scope={scope} interactive={false} />
+              </span>
+            </span>
+          }
+          onClick={() => setOpen(true)}
+        />
+      ) : (
+        <IqujiButton
+          compact
+          variant="secondary"
+          iconStart={<IqujiIcon decorative name="clock" />}
+          onClick={() => setOpen(true)}
+        >
+          {title}
+          <OperationActivityDot scope={scope} interactive={false} />
+        </IqujiButton>
+      )}
       <InspectorDrawer
         actionBarLayout="full"
         bodyClassName="ops-log-drawer__body--list"
         className="ops-log-drawer"
-        open={open}
+        open={open && !logOpen}
         onClose={() => {
           setOpen(false);
         }}
@@ -145,9 +166,10 @@ export function OperationHistoryButton({
         <div className="ops-log-drawer__state">
           {history.isLoading ? <IqujiLoadingState label={t("common.loading")} /> : null}
           {history.isError ? (
-            <IqujiAlert tone="danger" title={t("operations.historyFailed")}>
-              {errorMessage(history.error)}
-            </IqujiAlert>
+            <RequestErrorNotice
+              title={t("operations.historyFailed")}
+              message={errorMessage(history.error)}
+            />
           ) : null}
           {history.isSuccess && !rows.length ? (
             <IqujiEmptyState

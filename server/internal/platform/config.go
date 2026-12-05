@@ -9,7 +9,7 @@ import (
 
 const DefaultTraefikCertResolver = "iquops-le"
 
-const ManagedJenkinsBundleVersion = "v16-jenkins-2.568.1"
+const ManagedJenkinsBundleVersion = "v17-jenkins-2.568.1"
 const ManagedJenkinsImage = "iquops-managed-jenkins:" + ManagedJenkinsBundleVersion
 
 type ProcessRole string

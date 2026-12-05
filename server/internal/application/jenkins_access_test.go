@@ -17,14 +17,16 @@ import (
 )
 
 func seedJenkinsAccessTest(s *domain.State) error {
+	instance := domain.Object{"id": "gateway_instance", "serverId": "build_demo", "pluginId": "iquops-tinyslb", "packageId": "iquops-tinyslb@1.0.0", "status": "running", "health": domain.Object{"status": "healthy"}}
+	s.PluginInstances = []domain.Object{instance}
 	s.Servers = []domain.Object{
-		{"id": "build_demo", "health": domain.Object{"metrics": domain.Object{"jenkins": true, "jenkinsVersion": "2.568.1", "jenkinsBundleVersion": "v13-jenkins-2.568.1"}}},
+		{"id": "build_demo", "tinyslbSocket": pluginRemoteRoot(instance) + "/rpc/plugin.sock", "health": domain.Object{"metrics": domain.Object{"ssh": true, "docker": true, "swarm": true, "swarmVerificationStatus": "verified", "jenkins": true, "jenkinsVersion": "2.568.1", "jenkinsBundleVersion": "v13-jenkins-2.568.1", "traefikHttpsPort": 8443}}},
 		{"id": "gateway_demo", "health": domain.Object{"metrics": domain.Object{"traefik": true, "traefikHttpsPort": 8443}}},
 	}
 	s.Domains = []domain.Object{{"id": "domain_demo", "name": "ci.example.test", "certificateId": "cert_demo"}}
 	s.Certificates = []domain.Object{{"id": "cert_demo", "domains": []string{"ci.example.test"}, "issuer": "lets_encrypt", "challengeType": "http-01", "resolverId": "resolver_demo"}}
 	s.Resolvers = []domain.Object{{"id": "resolver_demo", "ingressId": "ingress_demo"}}
-	s.Ingresses = []domain.Object{{"id": "ingress_demo", "serverIds": []string{"gateway_demo"}}}
+	s.Ingresses = []domain.Object{{"id": "ingress_demo", "serverIds": []string{"build_demo", "gateway_demo"}}}
 	return nil
 }
 
@@ -34,7 +36,7 @@ func TestJenkinsAccessChecksCertificateAndReservesHost(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	input := JenkinsAccessInput{DomainID: "domain_demo", GatewayServerID: "gateway_demo", ViewerPassword: strings.Repeat("x", 14)}
+	input := JenkinsAccessInput{DomainID: "domain_demo", GatewayServerID: "build_demo", ViewerPassword: strings.Repeat("x", 14)}
 	task, err := r.CreateJenkinsAccess(ctx, "build_demo", input, false)
 	if err != nil || task.Status != "pending_confirmation" {
 		t.Fatal("绑定未等待确认", err)
@@ -50,7 +52,7 @@ func TestJenkinsAccessChecksCertificateAndReservesHost(t *testing.T) {
 		t.Fatal("取消后保留暂存口令")
 	}
 	state, _ := store.LoadState(ctx)
-	snap, err := r.jenkinsAccessBinding(state, "build_demo", "domain_demo", "gateway_demo")
+	snap, err := r.jenkinsAccessBinding(state, "build_demo", "domain_demo", "build_demo")
 	if err != nil || snap["url"] != "https://ci.example.test:8443/" {
 		t.Fatal("未按实际端口生成 URL", err)
 	}
@@ -59,7 +61,7 @@ func TestJenkinsAccessChecksCertificateAndReservesHost(t *testing.T) {
 		t.Fatal("丢失候选入口对资产的占用")
 	}
 	state.Domains[0]["certificateId"] = ""
-	if _, err = r.jenkinsAccessBinding(state, "build_demo", "domain_demo", "gateway_demo"); err == nil {
+	if _, err = r.jenkinsAccessBinding(state, "build_demo", "domain_demo", "build_demo"); err == nil {
 		t.Fatal("允许明文域名")
 	}
 }
@@ -89,9 +91,9 @@ func TestJenkinsAccessForwardUsesMutualTLSAndHTTPSOnly(t *testing.T) {
 		}
 	}
 	route := RouteRuntimeInput{Route: domain.Object{"id": "jenkins_demo", "priority": 1001}, Domains: []domain.Object{{"name": "ci.example.test"}}}
-	content, err := jenkinsAccessRoute(route, "jenkins-demo", "192.0.2.8", 40000)
-	if err != nil || !strings.Contains(string(content), `"entryPoints":["websecure"]`) || !strings.Contains(string(content), `"priority":1001`) || !strings.Contains(string(content), `"url":"https://192.0.2.8:40000"`) {
-		t.Fatal("转发路由未限定 HTTPS / mTLS")
+	spec := jenkinsGatewaySpec(route, "jenkins-demo", "192.0.2.8", 40000)
+	if !spec.HTTPSOnly || !spec.Domains[0].TLS || spec.BackendTransport == nil || spec.BackendTransport.ServerName != "jenkins-forward.internal" || spec.BackendTransport.RootCA == "" || spec.BackendTransport.Certificate == "" || spec.BackendTransport.Key == "" || spec.Targets[0].Scheme != "https" || spec.Targets[0].Address != "192.0.2.8" || spec.Targets[0].Port != 40000 {
+		t.Fatal("转发声明未限定 HTTPS / mTLS")
 	}
 }
 

@@ -1,25 +1,36 @@
 import {
-  IqujiAlert,
+  type ColumnDef,
+  IqujiAsyncStateFrame,
   IqujiBadge,
   IqujiButton,
   IqujiConfirmDialog,
+  IqujiDataTable,
+  IqujiDiagnosticBanner,
   IqujiDropdownMenu,
-  IqujiLoadingState,
+  IqujiTag,
 } from "@iquji-community/web-component";
 import { IqujiIcon } from "@iquji-community/web-icons";
 import { useMemo, useState } from "react";
-import type { ApplicationRuntime, Server } from "@/contracts/types";
+import type { ApplicationRuntime, Server, SwarmServiceConfig } from "@/contracts/types";
 import { errorMessage, operationErrorMessage } from "@/shared/api/client";
 import { useI18n } from "@/shared/i18n";
 import { useConfirmedOperation } from "@/shared/operations/use-confirmed-operation";
-import { NoticeCarousel, type NoticeItem } from "@/shared/ui/notice-carousel";
+import { FieldHelp } from "@/shared/ui/field-help";
 import { RecordSnippet } from "@/shared/ui/record-snippet";
-import { SectionPanel } from "@/shared/ui/section-panel";
+import { SectionSkeleton } from "@/shared/ui/section-skeleton";
 import { runApplicationAction } from "./api";
 import { stateLabel, stateTone } from "./model";
 import "./ApplicationRuntimeSection.css";
 
 type Action = "start" | "stop" | "restart" | "uninstall";
+
+type RuntimeRow = {
+  slotKey: string;
+  serviceName: string;
+  serverId?: string;
+  configuredReplicas?: number;
+  live?: ApplicationRuntime["services"][number];
+};
 
 function computeServiceStatus(
   service: ApplicationRuntime["services"][0],
@@ -37,7 +48,7 @@ function computeServiceStatus(
   if (service.runningReplicas > 0) {
     return { label: t("state.degraded") || "部分就绪", tone: "warning" };
   }
-  if (service.tasks.some((t) => t.status === "failed" || t.status === "rejected")) {
+  if (service.tasks.some((item) => item.status === "failed" || item.status === "rejected")) {
     return { label: t("state.failed") || "执行失败", tone: "danger" };
   }
   return { label: t("state.starting") || "启动中", tone: "info" };
@@ -45,8 +56,10 @@ function computeServiceStatus(
 
 export function ApplicationRuntimeSection({
   applicationId,
+  selectedServiceSlotKey,
   runtime,
   servers = [],
+  configuredServices = [],
   loading,
   error,
   onChanged,
@@ -54,8 +67,10 @@ export function ApplicationRuntimeSection({
   hasActiveRoutes,
 }: {
   applicationId: string;
+  selectedServiceSlotKey?: string;
   runtime?: ApplicationRuntime;
   servers?: Server[];
+  configuredServices?: SwarmServiceConfig[];
   loading: boolean;
   error: unknown;
   onChanged: () => void;
@@ -80,6 +95,31 @@ export function ApplicationRuntimeSection({
     [t],
   );
 
+  const rows: RuntimeRow[] = useMemo(() => {
+    const liveList = available ? (runtime?.services ?? []) : [];
+    const bySlot = new Map(liveList.map((item) => [item.serviceSlotKey, item]));
+    const merged: RuntimeRow[] = configuredServices.map((item) => {
+      const live = bySlot.get(item.slotKey);
+      bySlot.delete(item.slotKey);
+      return {
+        slotKey: item.slotKey,
+        serviceName: live?.serviceName ?? item.serviceName,
+        serverId: live?.serverId || item.serverId,
+        configuredReplicas: item.replicas ?? 1,
+        live,
+      };
+    });
+    for (const extra of bySlot.values()) {
+      merged.push({
+        slotKey: extra.serviceSlotKey,
+        serviceName: extra.serviceName,
+        serverId: extra.serverId,
+        live: extra,
+      });
+    }
+    return merged;
+  }, [available, configuredServices, runtime?.services]);
+
   const choose = (name: Action) => {
     operation.reset();
     setRetryAction(name);
@@ -101,261 +141,260 @@ export function ApplicationRuntimeSection({
       /* 由统一操作反馈保留重试入口。 */
     }
   };
-  return (
-    <SectionPanel
-      icon="activity"
-      title={t("projects.actualRuntimeState")}
-      description={
-        t("projects.actualRuntimeStateDesc") || "查看应用的集群实例运行状态、健康状况与副本调度。"
-      }
-      actions={
-        <IqujiDropdownMenu
-          ariaLabel={t("projects.runOperations")}
-          trigger={
-            <IqujiButton
-              compact
-              variant="secondary"
-              data-ops-guide-action={
-                hasRunning && !operation.operationId ? "application_restart" : undefined
-              }
-              disabled={operation.isPending || (!operation.operationId && (!available || dirty))}
-            >
-              {t("projects.runOperations")}
-            </IqujiButton>
-          }
-          items={
-            operation.operationId
-              ? [
-                  {
-                    key: "retry",
-                    label: t("projects.retryLastRunOp"),
-                    onSelect: () => setAction(retryAction),
-                  },
-                ]
-              : [
-                  ...(hasStopped
-                    ? [
-                        {
-                          key: "start",
-                          label: t("projects.actionStart"),
-                          onSelect: () => choose("start"),
-                        },
-                      ]
-                    : []),
-                  ...(hasRunning
-                    ? [
-                        {
-                          key: "stop",
-                          label: t("projects.actionStop"),
-                          onSelect: () => choose("stop"),
-                        },
-                      ]
-                    : []),
-                  {
-                    key: "restart",
-                    label: t("projects.actionRestart"),
-                    disabled: !hasRunning,
-                    onSelect: () => choose("restart"),
-                  },
-                  { kind: "separator", key: "separator" },
-                  {
-                    key: "uninstall",
-                    label: hasActiveRoutes
-                      ? t("projects.uninstallServiceDisableRoutesFirst")
-                      : t("projects.actionUninstall"),
-                    disabled: hasActiveRoutes,
-                    tone: "danger",
-                    onSelect: () => choose("uninstall"),
-                  },
-                ]
-          }
-        />
-      }
-    >
-      {loading ? <IqujiLoadingState label={t("projects.checkingRemoteSwarm")} /> : null}
-      {error ? (
-        <IqujiAlert title={t("projects.readRuntimeStateFailed")} tone="danger">
-          {errorMessage(error)}
-        </IqujiAlert>
-      ) : null}
-      {runtime && !available ? (
-        <IqujiAlert
-          title={
-            runtime.availability === "not_deployed"
-              ? t("projects.serviceNotDeployed")
-              : t("projects.runtimeUnavailable")
-          }
-          tone="info"
+
+  const columns: ColumnDef<RuntimeRow>[] = [
+    {
+      id: "service",
+      header: t("projects.serviceRuntimeCol"),
+      cell: ({ row: { original } }) => (
+        <div
+          className="ops-table-cell-stack"
+          data-ops-selected-service={original.slotKey === selectedServiceSlotKey || undefined}
         >
-          {runtime.unavailableReason
-            ? operationErrorMessage(runtime.unavailableReason)
-            : t("projects.checkConfigPrompt")}
-        </IqujiAlert>
-      ) : null}
-      {available ? (
-        <>
-          <section className="ops-runtime-slots" aria-label={t("projects.actualServices")}>
-            {runtime.services.map((service) => {
-              const status = computeServiceStatus(service, t);
-              const serverName =
-                servers.find((server) => server.id === service.serverId)?.name || service.serverId;
-
-              return (
-                <section className="ops-runtime-slot" key={service.serviceSlotKey}>
-                  <div className="ops-runtime-slot__header">
-                    <div className="ops-runtime-slot__identity">
-                      <div className="ops-runtime-slot__icon">
-                        <IqujiIcon decorative name="boxes" size={16} />
-                      </div>
-                      <div className="ops-runtime-slot__title-col">
-                        <div className="ops-runtime-slot__headline">
-                          <h4 className="ops-runtime-slot__title">
-                            {t("projects.serviceSlot")} · {service.serviceSlotKey}
-                          </h4>
-                          <RecordSnippet
-                            value={service.serviceName}
-                            label={service.serviceName}
-                            truncateLength={24}
-                          />
-                        </div>
-                      </div>
-                    </div>
-                    <div className="ops-runtime-slot__status">
-                      <IqujiBadge tone={status.tone}>{status.label}</IqujiBadge>
-                    </div>
-                  </div>
-
-                  <div className="ops-runtime-meta-grid">
-                    <div className="ops-runtime-meta-item">
-                      <span className="ops-runtime-meta-label">
-                        <IqujiIcon decorative name="server" size={13} />
-                        {t("servers.title")}
-                      </span>
-                      <div className="ops-runtime-meta-value">
-                        <strong>{serverName}</strong>
-                      </div>
-                    </div>
-
-                    <div className="ops-runtime-meta-item">
-                      <span className="ops-runtime-meta-label">
-                        <IqujiIcon decorative name="boxes" size={13} />
-                        {t("projects.runningReplicasHeader")}
-                      </span>
-                      <div className="ops-runtime-meta-value">
-                        <span className="ops-runtime-replicas-count">
-                          <strong>{service.runningReplicas}</strong>
-                          <span className="ops-muted"> / </span>
-                          <span>{service.desiredReplicas}</span>
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="ops-runtime-meta-item">
-                      <span className="ops-runtime-meta-label">
-                        <IqujiIcon decorative name="activity" size={13} />
-                        {t("projects.taskStatusHeader")}
-                      </span>
-                      <div className="ops-runtime-meta-value">
-                        {service.tasks.length ? (
-                          <div className="ops-runtime-tasks">
-                            {service.tasks.map((task) => (
-                              <span key={task.id} className="ops-runtime-task-pill">
-                                <span
-                                  className="ops-runtime-task-dot"
-                                  data-tone={stateTone(task.status)}
-                                />
-                                <span>{stateLabel(task.status, t)}</span>
-                                {task.error ? (
-                                  <span className="ops-runtime-task-err"> · {task.error}</span>
-                                ) : null}
-                              </span>
-                            ))}
-                          </div>
-                        ) : (
-                          <span className="ops-muted">{t("projects.noTasks")}</span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  {service.ports?.length ? (
-                    <div className="ops-runtime-ports-section">
-                      <div className="ops-runtime-ports-section__head">
-                        <IqujiIcon decorative name="network" size={13} />
-                        <span className="ops-runtime-ports-section__title">
-                          {t("projects.ports")}
-                        </span>
-                      </div>
-                      <div className="ops-runtime-ports-grid">
-                        {service.ports.map((port) => (
-                          <div key={port.name} className="ops-runtime-port-chip">
-                            <strong className="ops-runtime-port__name">{port.name}</strong>
-                            <span className="ops-runtime-port__protocol">
-                              {port.protocol.toUpperCase()}
-                            </span>
-                            <span className="ops-runtime-port__divider">·</span>
-                            <span className="ops-runtime-port__container">
-                              {t("projects.runtimeContainerPort", { port: port.containerPort })}
-                            </span>
-                            <IqujiIcon
-                              decorative
-                              name="arrow-right"
-                              size={12}
-                              className="ops-runtime-port__arrow"
-                            />
-                            <span className="ops-runtime-port__published">
-                              {port.publishedPort
-                                ? t("projects.runtimePublishedPort", { port: port.publishedPort })
-                                : t("projects.runtimePortInternal")}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  ) : null}
-                </section>
-              );
-            })}
-          </section>
-          {(() => {
-            const noticeItems: NoticeItem[] = [
-              {
-                id: "check-time",
-                icon: "clock",
-                tone: "neutral",
-                content: t("projects.checkedAt", {
-                  time: new Date(runtime.checkedAt).toLocaleString(locale),
-                }),
-              },
-              ...(hasActiveRoutes
-                ? [
-                    {
-                      id: "active-routes",
-                      icon: "circle-info" as const,
-                      tone: "info" as const,
-                      content: t("projects.disableRoutesFirstPrompt"),
-                    },
-                  ]
-                : []),
-              ...(dirty
-                ? [
-                    {
-                      id: "dirty-config",
-                      icon: "circle-alert" as const,
-                      tone: "warning" as const,
-                      content: t("projects.saveFirstRunOpPrompt"),
-                    },
-                  ]
-                : []),
-            ];
-            return (
-              <div className="ops-runtime-footer">
-                <NoticeCarousel items={noticeItems} />
+          <span className="ops-table-primary-cell">{original.slotKey}</span>
+          <RecordSnippet
+            value={original.serviceName}
+            label={original.serviceName}
+            truncateLength={14}
+          />
+        </div>
+      ),
+    },
+    {
+      id: "server",
+      header: t("servers.title"),
+      cell: ({ row: { original } }) => {
+        if (!original.serverId) {
+          return <span className="ops-muted">{t("projects.serviceNotSelected")}</span>;
+        }
+        return servers.find((s) => s.id === original.serverId)?.name || original.serverId;
+      },
+    },
+    {
+      id: "status",
+      header: t("projects.serviceStatusCol"),
+      cell: ({ row: { original } }) => {
+        if (!original.live) {
+          return (
+            <div className="ops-runtime-status-cell">
+              <IqujiBadge tone="neutral">
+                {t(
+                  runtime?.availability === "unavailable" ? "state.unknown" : "state.not_deployed",
+                )}
+              </IqujiBadge>
+              <span className="ops-muted ops-runtime-replicas-count">
+                {original.configuredReplicas ?? 1}
+              </span>
+            </div>
+          );
+        }
+        const status = computeServiceStatus(original.live, t);
+        return (
+          <div className="ops-runtime-status-cell">
+            <IqujiBadge tone={status.tone}>{status.label}</IqujiBadge>
+            <span className="ops-runtime-replicas-count">
+              <strong>{original.live.runningReplicas}</strong>
+              <span className="ops-muted"> / </span>
+              <span>{original.live.desiredReplicas}</span>
+            </span>
+          </div>
+        );
+      },
+    },
+    {
+      id: "tasksAndPorts",
+      header: t("projects.serviceTasksCol"),
+      cell: ({ row: { original } }) => {
+        const live = original.live;
+        if (!live) return <span className="ops-muted">—</span>;
+        const abnormalTasks = live.tasks.filter(
+          (task) =>
+            Boolean(task.error) ||
+            task.status === "failed" ||
+            task.status === "rejected" ||
+            (live.runningReplicas < live.desiredReplicas && task.status !== "running"),
+        );
+        const ports = live.ports ?? [];
+        if (!abnormalTasks.length && !ports.length) {
+          return <span className="ops-muted">—</span>;
+        }
+        return (
+          <div className="ops-runtime-table-meta">
+            {abnormalTasks.length ? (
+              <div className="ops-runtime-tasks">
+                {abnormalTasks.map((task) => (
+                  <span key={task.id} className="ops-runtime-task-pill">
+                    <span className="ops-runtime-task-dot" data-tone={stateTone(task.status)} />
+                    <span>{stateLabel(task.status, t)}</span>
+                    {task.error ? (
+                      <span className="ops-runtime-task-err"> · {task.error}</span>
+                    ) : null}
+                  </span>
+                ))}
               </div>
-            );
-          })()}
-        </>
-      ) : null}
+            ) : null}
+            {ports.length ? (
+              <div className="ops-runtime-ports-wrap">
+                {ports.map((port) => (
+                  <IqujiTag key={`${port.name}:${port.containerPort}`} size="sm" tone="neutral">
+                    {port.name} · {port.protocol.toUpperCase()} {port.containerPort}
+                  </IqujiTag>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        );
+      },
+    },
+  ];
+
+  return (
+    <section className="iquji-settings-section" aria-label={t("projects.actualRuntimeState")}>
+      <header className="iquji-settings-section__header">
+        <div>
+          <h2 className="ops-label-with-help">
+            <span>{t("projects.actualRuntimeState")}</span>
+            <FieldHelp
+              label={t("projects.actualRuntimeState")}
+              help={t("projects.actualRuntimeStateDesc")}
+            />
+            {available && runtime?.checkedAt ? (
+              <span className="ops-section-inline-meta">
+                {t("projects.checkedAt", {
+                  time: new Date(runtime.checkedAt).toLocaleString(locale),
+                })}
+              </span>
+            ) : null}
+          </h2>
+        </div>
+        <div className="iquji-settings-section__actions">
+          <IqujiDropdownMenu
+            ariaLabel={t("projects.runOperations")}
+            trigger={
+              <IqujiButton
+                compact
+                variant="secondary"
+                iconStart={<IqujiIcon decorative name="sliders-horizontal" size={14} />}
+                data-ops-guide-action={
+                  hasRunning && !operation.operationId ? "application_restart" : undefined
+                }
+                disabled={operation.isPending || (!operation.operationId && (!available || dirty))}
+              >
+                {t("projects.runOperations")}
+              </IqujiButton>
+            }
+            items={
+              operation.operationId
+                ? [
+                    {
+                      key: "retry",
+                      label: t("projects.retryLastRunOp"),
+                      onSelect: () => setAction(retryAction),
+                    },
+                  ]
+                : [
+                    ...(hasStopped
+                      ? [
+                          {
+                            key: "start",
+                            label: t("projects.actionStart"),
+                            onSelect: () => choose("start"),
+                          },
+                        ]
+                      : []),
+                    ...(hasRunning
+                      ? [
+                          {
+                            key: "stop",
+                            label: t("projects.actionStop"),
+                            onSelect: () => choose("stop"),
+                          },
+                        ]
+                      : []),
+                    {
+                      key: "restart",
+                      label: t("projects.actionRestart"),
+                      disabled: !hasRunning,
+                      onSelect: () => choose("restart"),
+                    },
+                    { kind: "separator", key: "separator" },
+                    {
+                      key: "uninstall",
+                      label: hasActiveRoutes
+                        ? t("projects.uninstallServiceDisableRoutesFirst")
+                        : t("projects.actionUninstall"),
+                      disabled: hasActiveRoutes,
+                      tone: "danger",
+                      onSelect: () => choose("uninstall"),
+                    },
+                  ]
+            }
+          />
+        </div>
+      </header>
+
+      <div className="ops-stack">
+        {loading && !runtime ? (
+          <SectionSkeleton label={t("projects.checkingRemoteSwarm")} columns={4} />
+        ) : null}
+        {error ? (
+          <IqujiDiagnosticBanner
+            title={t("projects.readRuntimeStateFailed")}
+            description={errorMessage(error)}
+            tone="danger"
+          />
+        ) : null}
+        {runtime && !available ? (
+          <IqujiDiagnosticBanner
+            compact
+            title={
+              runtime.availability === "not_deployed"
+                ? t("projects.serviceNotDeployed")
+                : t("projects.runtimeUnavailable")
+            }
+            description={
+              runtime.unavailableReason
+                ? operationErrorMessage(runtime.unavailableReason)
+                : t("projects.checkConfigPrompt")
+            }
+            tone="info"
+          />
+        ) : null}
+        {available && dirty ? (
+          <IqujiDiagnosticBanner
+            compact
+            tone="warning"
+            title={t("projects.saveFirstRunOpPrompt")}
+          />
+        ) : null}
+
+        {runtime && (rows.length > 0 || available) ? (
+          <IqujiAsyncStateFrame
+            className="ops-runtime-table"
+            state={loading ? "refreshing" : "ready"}
+            refreshLabel={t("projects.checkingRemoteSwarm")}
+          >
+            <IqujiDataTable
+              columns={columns}
+              data={
+                selectedServiceSlotKey
+                  ? [...rows].sort(
+                      (a, b) =>
+                        Number(b.slotKey === selectedServiceSlotKey) -
+                        Number(a.slotKey === selectedServiceSlotKey),
+                    )
+                  : rows
+              }
+              label={t("projects.serviceTableLabel")}
+              rowKey={(row) => row.slotKey}
+              busy={loading}
+              emptyTitle={t("projects.emptyServices")}
+              emptyBody={t("projects.emptyServicesDesc")}
+            />
+          </IqujiAsyncStateFrame>
+        ) : null}
+      </div>
+
       <IqujiConfirmDialog
         open={action !== null}
         closeLabel={t("projects.closeRunOpConfirm")}
@@ -393,6 +432,6 @@ export function ApplicationRuntimeSection({
           if (!open) setAction(null);
         }}
       />
-    </SectionPanel>
+    </section>
   );
 }

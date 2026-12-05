@@ -1,10 +1,52 @@
 package application
 
 import (
+	"reflect"
 	"testing"
 
 	"github.com/haydardsx/iquji-community-ops/server/internal/domain"
 )
+
+func TestManagedEntryRenameKeepsIdentityAndProtectsBindings(t *testing.T) {
+	runtime, store, ctx := newFrpRuntime(t)
+	if err := store.MutateState(ctx, func(state *domain.State) error {
+		state.Servers = []domain.Object{{"id": "gateway"}, {"id": "other"}}
+		state.Ingresses = []domain.Object{{"id": "ingress", "name": managedIngressName, "serverIds": []string{"gateway"}}}
+		state.Resolvers = []domain.Object{{"id": "resolver", "name": managedResolverName, "ingressId": "ingress"}}
+		state.Certificates = []domain.Object{{"id": "certificate", "name": "证书", "resolverId": "resolver", "issuer": "lets_encrypt", "challengeType": "http-01", "domains": []string{"app.example.test"}, "status": "valid"}}
+		state.Domains = []domain.Object{{"id": "domain", "name": "app.example.test", "certificateId": "certificate"}}
+		state.Routes = []domain.Object{{"id": "route", "lastApplied": domain.Object{"domains": []domain.Object{{"id": "domain", "certificateId": "certificate"}}}}}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	before, _ := store.LoadState(ctx)
+	for _, item := range []struct{ collection, id, name string }{{"ingresses", "ingress", "应用入口 · 主网关"}, {"resolvers", "resolver", "HTTP-01 签发 · 主网关"}} {
+		if _, err := runtime.UpdateObject(ctx, item.collection, item.id, domain.Object{"name": item.name}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	after, _ := store.LoadState(ctx)
+	if !reflect.DeepEqual(before.Certificates, after.Certificates) || !reflect.DeepEqual(before.Routes, after.Routes) || after.Ingresses[0]["managedVerificationEntry"] != true {
+		t.Fatal("改名改变证书/路由或丢失受管身份")
+	}
+	ingress, resolver, err := ensureManagedVerificationEntry(&after, []string{"gateway"})
+	if err != nil || ingress["id"] != "ingress" || resolver["id"] != "resolver" || len(after.Ingresses) != 1 {
+		t.Fatal("改名后重复创建入口")
+	}
+	for _, change := range []struct {
+		collection, id string
+		input          domain.Object
+	}{
+		{"ingresses", "ingress", domain.Object{"serverIds": []string{"other"}}},
+		{"ingresses", "ingress", domain.Object{"managedVerificationEntry": false}},
+		{"domains", "domain", domain.Object{"name": "other.example.test"}},
+	} {
+		if _, err := runtime.UpdateObject(ctx, change.collection, change.id, change.input); err == nil {
+			t.Fatal("改名例外放开了真实绑定修改")
+		}
+	}
+}
 
 func TestCreateCertificateDerivesSingleManagedVerificationEntry(t *testing.T) {
 	runtime, store, ctx := newFrpRuntime(t)

@@ -12,8 +12,10 @@ import { operationErrorMessage } from "@/shared/api/client";
 import { useI18n } from "@/shared/i18n";
 import { useConfirmedOperation } from "@/shared/operations/use-confirmed-operation";
 import { InspectorDrawer } from "@/shared/ui/inspector-drawer";
+import { useOperationLogOpen } from "@/shared/ui/operation-log-drawer";
 import { useOperationError, useOperationNotice } from "@/shared/ui/use-operation-feedback";
 import { runDomainRedirect, saveDomainRedirect } from "./api";
+import { useEntityEditorGuard } from "./use-entity-editor-guard";
 
 export function DomainRedirectDrawer({
   source,
@@ -29,6 +31,7 @@ export function DomainRedirectDrawer({
   onSaved: () => Promise<unknown>;
 }) {
   const { t } = useI18n();
+  const logOpen = useOperationLogOpen();
   const notice = useOperationNotice();
   const [draft, setDraft] = useState<DomainRedirect>(
     () =>
@@ -40,6 +43,7 @@ export function DomainRedirectDrawer({
       },
   );
   const [action, setAction] = useState<"apply" | "remove" | null>(null);
+  const [initial] = useState(draft);
   const confirmed = useConfirmedOperation();
   const save = useMutation({
     mutationFn: () => saveDomainRedirect(source.id, draft),
@@ -78,11 +82,18 @@ export function DomainRedirectDrawer({
     (draft.targetDomainId !== source.id ||
       (draft.scheme === "https" && Boolean(source.certificateId)));
   const busy = save.isPending || run.isPending;
+  const guard = useEntityEditorGuard({
+    open: true,
+    allowLogNavigation: true,
+    dirty: JSON.stringify(draft) !== JSON.stringify(source.redirect ?? initial),
+    pending: busy,
+    onClose,
+  });
   return (
     <>
       <InspectorDrawer
-        open
-        onClose={onClose}
+        open={!logOpen}
+        onClose={guard.close}
         size="md"
         title={t("domains.redirect")}
         description={source.name}
@@ -107,7 +118,7 @@ export function DomainRedirectDrawer({
           </>
         }
       >
-        <div className="ops-form-stack">
+        <div className="ops-form-stack ops-form-reading">
           <IqujiField label={t("domains.redirectTarget")} required>
             <IqujiSelect
               value={draft.targetDomainId}
@@ -168,8 +179,9 @@ export function DomainRedirectDrawer({
           ) : null}
         </div>
       </InspectorDrawer>
+      {guard.confirmation}
       <IqujiConfirmDialog
-        open={action !== null}
+        open={action !== null && !logOpen}
         closeLabel={t("common.close")}
         onOpenChange={(open) => {
           if (!open) setAction(null);

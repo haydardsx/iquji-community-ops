@@ -46,3 +46,31 @@ func TestShellProbeFollowsContainerExecutionSemantics(t *testing.T) {
 		})
 	}
 }
+
+func TestContainerReleasePreservesInitializationAndProbeArguments(t *testing.T) {
+	var initialized, probed atomic.Bool
+	client, _, _ := runtimeProbeSSH(t, func(cmd string) (string, uint32) {
+		switch {
+		case strings.HasPrefix(cmd, "docker service inspect "):
+			return "created\ntask-one", 0
+		case strings.HasPrefix(cmd, "docker inspect --type task "):
+			return `[{"Spec":{"ForceUpdate":2},"Status":{"State":"running","ContainerStatus":{"ContainerID":"container-one"}},"NodeID":"node-one"}]`, 0
+		case strings.HasPrefix(cmd, "docker container inspect "):
+			return "sha256:example|healthy", 0
+		case cmd == "docker exec 'container-one' '/initialize' '--set' 'same' '--set' 'same' >/dev/null 2>&1":
+			initialized.Store(true)
+			return "", 0
+		case cmd == "docker exec 'container-one' '/probe' '--header' 'A: same' '--header' 'B: same' >/dev/null 2>&1":
+			probed.Store(true)
+			return "", 0
+		default:
+			return "", 1
+		}
+	})
+	peer := containerPeer{client: client, nodeID: "node-one"}
+	swarm := domain.Object{"initializeCommand": []string{"/initialize", "--set", "same", "--set", "same"}, "healthCommand": []string{"/probe", "--header", "A: same", "--header", "B: same"}}
+	err := verifyContainerRelease(context.Background(), peer, peer, domain.Object{"serviceName": "example", "replicas": 1}, swarm, "sha256:example", 2)
+	if err != nil || !initialized.Load() || !probed.Load() {
+		t.Fatal("远端初始化与健康命令不得丢失重复参数", err)
+	}
+}

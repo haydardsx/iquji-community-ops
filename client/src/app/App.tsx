@@ -7,15 +7,18 @@ import type { ReactNode } from "react";
 import { IqujiLocaleProvider, opsCatalogs, useI18n } from "@/shared/i18n";
 import { OperationActivityProvider } from "@/shared/operations/activity";
 import { OperationTrackerProvider } from "@/shared/operations/operation-tracker";
+import { RequestErrorProvider } from "@/shared/ui/request-error-notice";
 import { router } from "./router";
 import { WorkspaceInteractions } from "./WorkspaceInteractions";
 
 function LocalizedNotificationProvider({ children }: { children: ReactNode }) {
   const { t } = useI18n();
   return (
-    <IqujiNotificationProvider closeLabel={t("common.closeNotification")}>
+    <IqujiNotificationProvider closeLabel={t("common.closeNotification")} placement="topRight">
       <OperationActivityProvider>
-        <OperationTrackerProvider>{children}</OperationTrackerProvider>
+        <OperationTrackerProvider>
+          <RequestErrorProvider>{children}</RequestErrorProvider>
+        </OperationTrackerProvider>
       </OperationActivityProvider>
     </IqujiNotificationProvider>
   );

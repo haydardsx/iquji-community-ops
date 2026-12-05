@@ -1,11 +1,14 @@
 import { IqujiBadge, useIqujiNotification } from "@iquji-community/web-component";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "@tanstack/react-router";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef } from "react";
 import type { OperationRun } from "@/contracts/types";
 import { errorMessage, fetchJson } from "@/shared/api/client";
 import { useI18n } from "@/shared/i18n";
 import { useOperationError } from "@/shared/ui/use-operation-feedback";
+import { isPluginInfrastructureActivity, operationActivityLocation } from "./activity-location";
 import { operationActivityChanges } from "./activity-state";
+import "./activity.css";
 
 export type OperationScope = {
   section?: "server-runtime" | "application-routes";
@@ -14,10 +17,23 @@ export type OperationScope = {
   targetId?: string;
   projectId?: string;
   applicationId?: string;
+  assetApplicationId?: string;
+  certificateId?: string;
+  domainId?: string;
   serverId?: string;
   tunnelId?: string;
   category?: string;
-  navigation?: "projects" | "servers" | "tunnels" | "settings";
+  navigation?:
+    | "projects"
+    | "servers"
+    | "plugins"
+    | "tunnels"
+    | "settings"
+    | "domains"
+    | "secrets"
+    | "application-templates";
+  pluginId?: string;
+  instanceId?: string;
 };
 
 export type OperationActivityItem = OperationRun & {
@@ -46,8 +62,14 @@ const ActivityContext = createContext<ActivityValue>({
 export const OPERATION_ACTIVITY_QUERY_KEY = ["operation-activity"] as const;
 
 export function matchesOperationScope(item: OperationActivityItem, scope: OperationScope) {
-  // 服务器入口只通往自有运行操作日志，关联构建仍由项目入口引导。
-  if ((scope.serverId || scope.navigation === "servers") && item.scope.section !== "server-runtime")
+  // 服务器入口只通往自有运行操作日志，关联构建由项目部署插件引导。
+  if (scope.navigation === "servers" && item.scope.navigation !== "servers") return false;
+  if (
+    scope.serverId &&
+    !scope.pluginId &&
+    !scope.navigation &&
+    (item.scope.section !== "server-runtime" || item.scope.navigation !== "servers")
+  )
     return false;
   return Object.entries(scope).every(([key, value]) => {
     if (!value) return true;
@@ -55,6 +77,29 @@ export function matchesOperationScope(item: OperationActivityItem, scope: Operat
     if (key === "serverId") return item.scope.serverIds.includes(value);
     return item.scope[key as keyof typeof item.scope] === value;
   });
+}
+
+/** 点击聚合提醒时沿颜色优先级打开最新的一项，读取后其余未读继续保留。 */
+export function selectOperationActivity(
+  items: OperationActivityItem[],
+  scopes: OperationScope[] = [{}],
+  operationId?: string,
+) {
+  const rank = { danger: 0, info: 1, success: 2 };
+  return items
+    .filter(
+      (item) =>
+        operationActivityTone(item) &&
+        (!operationId || item.id === operationId) &&
+        scopes.some((scope) => matchesOperationScope(item, scope)),
+    )
+    .sort(
+      (left, right) =>
+        rank[operationActivityTone(left) ?? "success"] -
+          rank[operationActivityTone(right) ?? "success"] ||
+        right.updatedAt.localeCompare(left.updatedAt) ||
+        left.id.localeCompare(right.id),
+    )[0];
 }
 
 export function operationActivityTone(item: OperationActivityItem) {
@@ -122,6 +167,8 @@ export function operationQueryFamilies(item: OperationActivityItem): string[] {
       "projects",
       "project-workspace",
       "project-applications",
+      "deployments",
+      "deployment-workspace",
       "application-runtime",
       "application-builds",
       "deployment-eligibility",
@@ -138,8 +185,10 @@ export function operationQueryFamilies(item: OperationActivityItem): string[] {
     );
   if (scope.tunnelId) families.push("tunnels", "tunnel-detail", "tunnel-runs", "tunnel-probes");
   if (scope.category === "secrets") families.push("secrets");
-  if (scope.category === "domain-certificates")
-    families.push("domains", "certificates", "resolvers", "ingresses");
+  if (scope.pluginId || scope.category === "plugins" || scope.category === "application-templates")
+    families.push("plugins");
+  if (scope.category === "domain-certificates" || scope.category === "domains")
+    families.push("domains", "certificates", "certificate-accounts", "resolvers", "ingresses");
   return families;
 }
 
@@ -211,15 +260,53 @@ export function OperationActivityDot({
   scope = {},
   scopes,
   operationId,
+  interactive = false,
+  infrastructure = false,
 }: {
   scope?: OperationScope;
   scopes?: OperationScope[];
   operationId?: string;
+  interactive?: boolean;
+  infrastructure?: boolean;
 }) {
   const { items } = useOperationActivity();
+  const router = useRouter({ warn: false });
   const { t } = useI18n();
-  const summary = summarizeOperationActivity(items, scopes ?? [scope], operationId);
+  const eligible = infrastructure ? items.filter(isPluginInfrastructureActivity) : items;
+  const summary = summarizeOperationActivity(eligible, scopes ?? [scope], operationId);
   if (!summary.tone) return null;
-  const label = t("activity.description", summary);
-  return <IqujiBadge variant="dot" tone={summary.tone} aria-label={label} title={label} />;
+  const label = [
+    summary.failed ? t("activity.failedUnread", { count: summary.failed }) : "",
+    summary.active ? t("activity.inProgress", { count: summary.active }) : "",
+    summary.succeeded ? t("activity.succeededUnread", { count: summary.succeeded }) : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const badge = <IqujiBadge variant="dot" tone={summary.tone} aria-label={label} title={label} />;
+  const target = selectOperationActivity(eligible, scopes ?? [scope], operationId);
+  if (!interactive || !router || !target) return badge;
+  const location = operationActivityLocation(target);
+  const open = () => void router.navigate(location);
+  return (
+    <a
+      href={`${location.to}?${new URLSearchParams(location.search)}`}
+      className="ops-activity-link"
+      aria-label={`${label} · ${t("operations.viewLogs")}`}
+      title={`${label} · ${t("operations.viewLogs")}`}
+      onClick={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        open();
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          event.stopPropagation();
+          open();
+        }
+      }}
+    >
+      {badge}
+    </a>
+  );
 }

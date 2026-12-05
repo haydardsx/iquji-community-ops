@@ -1,24 +1,20 @@
-import {
-  IqujiAlert,
-  IqujiBadge,
-  IqujiButton,
-  IqujiField,
-  IqujiInput,
-  IqujiSelect,
-} from "@iquji-community/web-component";
+import { IqujiButton, IqujiField, IqujiInput, IqujiSelect } from "@iquji-community/web-component";
 import { IqujiIcon } from "@iquji-community/web-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import type { FrpTunnel, Server } from "@/contracts/types";
+import type { FrpTunnel, Server, ServerRuntimeMetrics } from "@/contracts/types";
 import { fetchDomains } from "@/features/domains/api";
+import { fetchPluginInstances, pluginQueryKey } from "@/features/plugins/api";
+import { PluginInstallDrawer } from "@/features/plugins/PluginInstallDrawer";
+import { SharedEnvironmentDrawer } from "@/features/servers/SharedEnvironmentDrawer";
 import { errorMessage } from "@/shared/api/client";
 import { useAutomationForm } from "@/shared/desktop/automation-controls";
 import { useI18n } from "@/shared/i18n";
 import { toOperationRun } from "@/shared/operations/task-response";
 import { useConfirmedOperation } from "@/shared/operations/use-confirmed-operation";
 import { ActionGuideCard } from "@/shared/tutorial/ActionGuideOverlay";
-import { FieldWithHelp } from "@/shared/ui/field-help";
 import { InspectorDrawer } from "@/shared/ui/inspector-drawer";
+import { RequestErrorNotice } from "@/shared/ui/request-error-notice";
 import { createTunnel, previewTunnel, updateTunnel } from "./api";
 import {
   applyEntrypoint,
@@ -28,21 +24,15 @@ import {
   mappingToInput,
   tunnelServerBlockReason,
   tunnelServerLabel,
+  tunnelServerNeedsPreparation,
 } from "./mappings";
+import { TunnelGatewayDependency } from "./TunnelGatewayDependency";
 import { TunnelMappingFields } from "./TunnelMappingFields";
+import { TunnelWorkflowReview } from "./TunnelWorkflowReview";
 import type { FrpTunnelDetail, FrpTunnelMapping, TunnelDraft, TunnelMappingInput } from "./types";
-import { tunnelBlockReasonLabel } from "./utils";
+import { useTunnelCertificateFlow } from "./use-tunnel-certificate-flow";
 
 type MappingRow = { id: string; value: TunnelMappingInput };
-
-const PREFLIGHT_CAPABILITIES: Record<string, string> = {
-  frpc: "frpc",
-  ssh: "SSH",
-  docker: "Docker",
-  swarm: "Swarm",
-  frps: "frps",
-  traefik: "Traefik",
-};
 
 export function TunnelDialog({
   activeServerIds,
@@ -71,6 +61,10 @@ export function TunnelDialog({
       return { id: `mapping-${sequence.current}`, value };
     });
   const [name, setName] = useState("");
+  const [step, setStep] = useState(0);
+  const [prepareFrps, setPrepareFrps] = useState(false);
+  const [dependencyOpen, setDependencyOpen] = useState<"gateway" | "environment" | null>(null);
+  const [gatewayServerId, setGatewayServerId] = useState("");
   const [serverId, setServerId] = useState("");
   const [frpsBindPort, setFrpsBindPort] = useState(7000);
   const [rows, setRows] = useState<MappingRow[]>(() => [
@@ -78,6 +72,18 @@ export function TunnelDialog({
   ]);
   const domains = useQuery({ enabled: open, queryFn: fetchDomains, queryKey: ["domains"] });
   const domainNames = domains.data?.items.map((domain) => domain.name).sort() ?? [];
+  const certificates = useTunnelCertificateFlow(
+    open,
+    domains.data?.items ?? [],
+    servers,
+    gatewayServerId || serverId,
+  );
+  const plugins = useQuery({
+    queryKey: [...pluginQueryKey, "instances"],
+    queryFn: () => fetchPluginInstances(),
+    enabled: open,
+  });
+  const mainVisible = open && !dependencyOpen && !certificates.overlayOpen;
   const updateMutation = useMutation({
     mutationFn: ({ id, draft }: { id: string; draft: TunnelDraft }) => updateTunnel(id, draft),
     onSuccess: (updated) => {
@@ -86,7 +92,16 @@ export function TunnelDialog({
     },
   });
   const mappings = rows.map((row) => row.value);
-  const draft = { frpsBindPort, mappings, name: name.trim(), serverId };
+  const draft: TunnelDraft = {
+    frpsBindPort,
+    mappings,
+    name: name.trim(),
+    serverId,
+    ...(!isEdit && prepareFrps ? { prepareFrps: true } : {}),
+    ...(mappings.some((item) => item.publicDomain)
+      ? { gatewayServerId: gatewayServerId || serverId }
+      : {}),
+  };
   const refreshServerStatus = (id: string) =>
     Promise.all([
       queryClient.invalidateQueries({ queryKey: ["servers"] }),
@@ -97,12 +112,20 @@ export function TunnelDialog({
     onSuccess: (_, request) => refreshServerStatus(request.serverId),
   });
 
+  const instanceAbsent = (id: string) =>
+    plugins.isSuccess &&
+    !plugins.data.items.some((item) => item.pluginId === "iquops-frps" && item.serverId === id);
   const serverOptions = servers.map((server) => {
-    const reason = tunnelServerBlockReason(server, activeServerIds);
+    const absent = instanceAbsent(server.id);
+    const reason = tunnelServerBlockReason(server, activeServerIds, !isEdit, absent);
     const label = tunnelServerLabel(server, t);
     return {
       disabled: Boolean(reason),
-      label: reason ? `${label} · ${t(reason)}` : label,
+      label: reason
+        ? `${label} · ${t(reason)}`
+        : tunnelServerNeedsPreparation(server, absent)
+          ? `${label} · ${t("tunnels.prepareAvailable")}`
+          : label,
       value: server.id,
     };
   });
@@ -116,6 +139,10 @@ export function TunnelDialog({
   // biome-ignore lint/correctness/useExhaustiveDependencies: 依赖刻意收窄
   useEffect(() => {
     if (!open) return;
+    setStep(0);
+    setPrepareFrps(false);
+    setGatewayServerId(tunnel?.gatewayServerId ?? "");
+    setDependencyOpen(null);
     previewMutation.reset();
     resetOperation();
     updateMutation.reset();
@@ -140,10 +167,45 @@ export function TunnelDialog({
   }, [open, tunnel, firstAvailableServerId]);
   const preview = previewMutation.data;
 
-  const blockedByPreview = preview?.process?.decision?.allowed === false;
-  const capabilityChecks = (preview?.process?.checks ?? []).filter(
-    (check) => check.details?.capability && PREFLIGHT_CAPABILITIES[check.details.capability],
-  );
+  const selectedServerAsset = servers.find((item) => item.id === serverId);
+  const serverMetrics = selectedServerAsset?.health?.metrics as ServerRuntimeMetrics | undefined;
+  const needsFrps =
+    tunnelServerNeedsPreparation(selectedServerAsset, instanceAbsent(serverId)) ||
+    preview?.tunnelPreview?.prepareFrps === true;
+  const hasDomain = mappings.some((mapping) => Boolean(mapping.publicDomain));
+  const selectedGateway = servers.find((item) => item.id === (gatewayServerId || serverId));
+  const gatewayOptions = servers
+    .filter(
+      (item) =>
+        item.id === serverId ||
+        plugins.data?.items.some(
+          (instance) =>
+            instance.pluginId === "iquops-tinyslb" &&
+            instance.serverId === item.id &&
+            instance.status === "running",
+        ),
+    )
+    .map((item) => {
+      const metrics = item.health?.metrics as ServerRuntimeMetrics | undefined;
+      const differentCluster =
+        item.id !== serverId &&
+        (!serverMetrics?.swarmClusterId ||
+          metrics?.swarmClusterId !== serverMetrics.swarmClusterId);
+      return {
+        value: item.id,
+        label: differentCluster
+          ? `${item.name} · ${t("tunnels.gatewayDifferentCluster")}`
+          : item.name,
+        disabled: differentCluster,
+      };
+    });
+  const targetReady =
+    name.trim().length > 0 &&
+    (serverEligible || keepsBinding) &&
+    mappings.every(
+      (mapping) =>
+        mapping.name.trim() && (mapping.targetType === "http_probe" || mapping.localPort > 0),
+    );
   const canSubmit =
     name.trim().length > 0 &&
     (serverEligible || keepsBinding) &&
@@ -157,7 +219,11 @@ export function TunnelDialog({
           ? domainNames.includes(mapping.publicDomain)
           : mapping.publicScheme !== "https"),
     ) &&
-    !blockedByPreview;
+    (isEdit || !needsFrps || prepareFrps) &&
+    (isEdit ||
+      mappings.every(
+        (mapping) => mapping.publicScheme !== "https" || certificates.ready(mapping.publicDomain),
+      ));
 
   const save = async () => {
     if (isEdit && tunnel) {
@@ -165,7 +231,7 @@ export function TunnelDialog({
       return;
     }
     let createdID: string | undefined;
-    await operation
+    return operation
       .submit({
         action: "start_frp_tunnel",
         targetKind: "frp_tunnel_run",
@@ -176,9 +242,10 @@ export function TunnelDialog({
           return toOperationRun(created.task);
         },
       })
-      .then(() => {
+      .then((run) => {
         onSaved(createdID);
         onOpenChange(false);
+        return run;
       });
   };
 
@@ -200,15 +267,29 @@ export function TunnelDialog({
 
   useAutomationForm(
     isEdit ? "tunnel.edit" : "tunnel.create",
-    open,
+    mainVisible && plugins.isSuccess,
     tunnel?.id ?? serverId,
-    { name, serverId, frpsBindPort: String(frpsBindPort) },
+    {
+      name,
+      serverId,
+      gatewayServerId: gatewayServerId || serverId,
+      frpsBindPort: String(frpsBindPort),
+    },
     {
       name: setName,
       serverId: (value) => {
         if (!serverOptions.some((row) => row.value === value && !row.disabled))
           throw Error("AUTOMATION_OBJECT_UNAVAILABLE");
         setServerId(value);
+        setGatewayServerId("");
+        setPrepareFrps(false);
+        clearPreview();
+      },
+      gatewayServerId: (value) => {
+        if (!gatewayOptions.some((item) => item.value === value && !item.disabled))
+          throw Error("AUTOMATION_OBJECT_UNAVAILABLE");
+        setGatewayServerId(value);
+        clearPreview();
       },
       frpsBindPort: (value) => {
         const port = Number(value);
@@ -220,207 +301,284 @@ export function TunnelDialog({
     () => onOpenChange(false),
     async () => {
       if (!canSubmit || saving) throw Error("AUTOMATION_FORM_INVALID");
-      await save();
+      if (step < 2) {
+        setStep(2);
+        throw Error("AUTOMATION_FORM_INVALID");
+      }
+      if (isEdit) return save();
+      const checked = await previewMutation.mutateAsync(draft);
+      if (checked.process?.decision?.allowed === false) throw Error("AUTOMATION_FORM_INVALID");
+      return save();
     },
   );
   return (
-    <InspectorDrawer
-      description={isEdit ? t("tunnels.dialogEditHint") : t("tunnels.dialogCreateHint")}
-      footer={
-        <>
-          <IqujiButton
-            data-ops-guide-command="close"
-            variant="secondary"
-            disabled={saving}
-            onClick={() => onOpenChange(false)}
-          >
-            {t("common.cancel")}
-          </IqujiButton>
-          <IqujiButton
-            disabled={saving || !serverEligible}
-            onClick={() => void previewMutation.mutate(draft)}
-            variant="secondary"
-          >
-            {t("tunnels.btnPreflight")}
-          </IqujiButton>
-          <IqujiButton
-            data-ops-guide-command="submit"
-            disabled={!canSubmit || saving}
-            loading={saving}
-            onClick={() => void save().catch(() => refreshServerStatus(serverId))}
-          >
-            {isEdit ? t("tunnels.btnSave") : t("tunnels.btnSaveAndStart")}
-          </IqujiButton>
-        </>
-      }
-      onClose={() => {
-        if (operation.isPending || updateMutation.isPending) return;
-        onOpenChange(false);
-      }}
-      open={open}
-      size="xl"
-      title={
-        isEdit ? t("tunnels.dialogEditNamed", { name: tunnel?.name ?? "" }) : t("tunnels.newTunnel")
-      }
-    >
-      <div
-        data-ops-guide-form={tunnel ? "tunnel.edit" : "tunnel.create"}
-        className="ops-form-stack"
-      >
-        {open && <ActionGuideCard form={tunnel ? "tunnel.edit" : "tunnel.create"} />}
-        <div className="ops-form-grid">
-          <IqujiField label={t("tunnels.fieldTunnelName")} required>
-            <IqujiInput
-              onChange={(event) => {
-                clearPreview();
-                setName(event.currentTarget.value);
-              }}
-              placeholder={t("tunnels.fieldTunnelPlaceholder")}
-              data-ops-guide-field="name"
-              value={name}
-            />
-          </IqujiField>
-          <FieldWithHelp
-            help={
-              servers.length > 0 && (!firstAvailableServerId || selectedServer?.disabled)
-                ? t("tunnels.serverFrpsCheckHint")
-                : undefined
-            }
-            label={t("tunnels.fieldServer")}
-            required
-          >
-            <IqujiSelect
+    <>
+      <InspectorDrawer
+        description={isEdit ? t("tunnels.dialogEditHint") : undefined}
+        footer={
+          <>
+            <IqujiButton
+              data-ops-guide-command="close"
+              variant="secondary"
               disabled={saving}
-              onValueChange={(value) => {
-                if (!serverOptions.some((option) => option.value === value && !option.disabled))
-                  return;
-                clearPreview();
-                setServerId(value ?? "");
-              }}
-              options={serverOptions}
-              placeholder={t("tunnels.selectReadyServer")}
-              data-ops-guide-field="serverId"
-              value={serverEligible || keepsBinding ? serverId : null}
-            />
-          </FieldWithHelp>
-          <IqujiField label={t("tunnels.fieldFrpsPort")}>
-            <IqujiInput
-              min={1024}
-              onChange={(event) => {
-                clearPreview();
-                setFrpsBindPort(Number(event.currentTarget.value) || 0);
-              }}
-              type="number"
-              data-ops-guide-field="frpsBindPort"
-              value={frpsBindPort}
-            />
-          </IqujiField>
-        </div>
-
-        <section className="ops-form-section">
-          <div className="ops-tunnel-mapping-form__head">
-            <h2 className="ops-form-section__title">
-              {t("tunnels.sectionMappings", { count: mappings.length })}
-            </h2>
-            <div className="ops-tunnel-mapping__actions">
-              <IqujiButton
-                compact
-                disabled={mappings.length >= MAPPING_LIMIT}
-                onClick={() => addRow(createDefaultMapping)}
-                variant="secondary"
-              >
-                <IqujiIcon decorative name="plus" />
-                {t("tunnels.typeLocalService")}
+              onClick={() => onOpenChange(false)}
+            >
+              {t("common.cancel")}
+            </IqujiButton>
+            {step > 0 ? (
+              <IqujiButton variant="secondary" disabled={saving} onClick={() => setStep(step - 1)}>
+                {t("tunnels.previousStep")}
               </IqujiButton>
-              <IqujiButton
-                compact
-                disabled={mappings.length >= MAPPING_LIMIT}
-                onClick={() => addRow(createProbeMapping)}
-                variant="secondary"
-              >
-                <IqujiIcon decorative name="radar" />
-                {t("tunnels.typeHttpProbe")}
-              </IqujiButton>
-            </div>
-          </div>
-          {domains.isError ? (
-            <IqujiAlert title={t("tunnels.domainAssetsLoadFailed")} tone="danger">
-              {errorMessage(domains.error)}
-            </IqujiAlert>
-          ) : null}
-          {rows.map((row, index) => (
-            <TunnelMappingFields
-              domainNames={domainNames}
-              domainsLoading={domains.isPending}
-              index={index}
-              key={row.id}
-              mapping={row.value}
-              onChange={(next) => updateRow(row.id, next)}
-              onEntrypointChange={(next) => updateRow(row.id, applyEntrypoint(row.value, next))}
-              onRemove={
-                rows.length > 1
-                  ? () => {
-                      clearPreview();
-                      setRows((current) => current.filter((item) => item.id !== row.id));
-                    }
-                  : undefined
-              }
-            />
-          ))}
-        </section>
-
-        {preview ? (
-          <div className="ops-tunnel-preflight">
-            {capabilityChecks.length > 0 ? (
-              <ul className="ops-tunnel-preflight" aria-label={t("tunnels.preflightChecks")}>
-                {capabilityChecks.map((check) => (
-                  <li key={check.id}>
-                    {PREFLIGHT_CAPABILITIES[check.details?.capability ?? ""]}{" "}
-                    <IqujiBadge tone={check.outcome === "passed" ? "success" : "danger"}>
-                      {t(
-                        check.outcome === "passed"
-                          ? "tunnels.preflightCheckPassed"
-                          : "tunnels.preflightCheckBlocked",
-                      )}
-                    </IqujiBadge>
-                  </li>
-                ))}
-              </ul>
             ) : null}
-            {preview.tunnelPreview?.endpoints?.length
-              ? preview.tunnelPreview.endpoints.map((endpoint) => (
-                  <code className="ops-tunnel-preflight__endpoint" key={endpoint}>
-                    {endpoint}
-                  </code>
-                ))
-              : null}
-            {blockedByPreview ? (
-              <IqujiAlert title={t("tunnels.preflightFailed")} tone="danger">
-                <ul className="ops-tunnel-preflight">
-                  {(preview.process?.decision?.blockers ?? []).map((code) => (
-                    <li key={code}>{tunnelBlockReasonLabel(code)}</li>
-                  ))}
-                </ul>
-              </IqujiAlert>
+            {step < 2 ? (
+              <IqujiButton disabled={saving || !targetReady} onClick={() => setStep(step + 1)}>
+                {t("tunnels.nextStep")}
+              </IqujiButton>
             ) : (
-              <IqujiAlert title={t("tunnels.preflightPassed")} tone="success">
-                {t("tunnels.preflightPassedDesc")}
-              </IqujiAlert>
+              <>
+                <IqujiButton
+                  disabled={
+                    saving ||
+                    !(serverEligible || keepsBinding) ||
+                    (needsFrps && !prepareFrps && !isEdit)
+                  }
+                  onClick={() => previewMutation.mutate(draft)}
+                  variant="secondary"
+                >
+                  {t("tunnels.btnPreflight")}
+                </IqujiButton>
+                <IqujiButton
+                  data-ops-guide-command="submit"
+                  disabled={!canSubmit || saving}
+                  loading={saving}
+                  onClick={async () => {
+                    try {
+                      if (isEdit) {
+                        await save();
+                        return;
+                      }
+                      const result = await previewMutation.mutateAsync(draft);
+                      if (result.process?.decision?.allowed === false) return;
+                      await save();
+                    } catch {
+                      void refreshServerStatus(serverId);
+                    }
+                  }}
+                >
+                  {isEdit ? t("tunnels.btnSave") : t("tunnels.btnSaveAndStart")}
+                </IqujiButton>
+              </>
             )}
-          </div>
-        ) : null}
+          </>
+        }
+        onClose={() => {
+          if (operation.isPending || updateMutation.isPending) return;
+          onOpenChange(false);
+        }}
+        open={mainVisible}
+        size="md"
+        title={
+          isEdit
+            ? t("tunnels.dialogEditNamed", { name: tunnel?.name ?? "" })
+            : t("tunnels.newTunnel")
+        }
+      >
+        <div
+          data-ops-guide-form={tunnel ? "tunnel.edit" : "tunnel.create"}
+          className="ops-form-stack"
+        >
+          <ol className="ops-tunnel-steps" aria-label={t("tunnels.createSteps")}>
+            {["tunnels.stepTarget", "tunnels.stepAccess", "tunnels.stepConfirm"].map(
+              (key, index) => (
+                <li key={key} aria-current={index === step ? "step" : undefined}>
+                  <span>{index + 1}</span>
+                  {t(key as "tunnels.stepTarget")}
+                </li>
+              ),
+            )}
+          </ol>
+          {open && <ActionGuideCard form={tunnel ? "tunnel.edit" : "tunnel.create"} />}
+          {step === 0 ? (
+            <div className="ops-form-grid">
+              <IqujiField className="ops-col-span-2" label={t("tunnels.fieldTunnelName")} required>
+                <IqujiInput
+                  autoFocus
+                  onChange={(event) => {
+                    clearPreview();
+                    setName(event.currentTarget.value);
+                  }}
+                  placeholder={t("tunnels.fieldTunnelPlaceholder")}
+                  data-ops-guide-field="name"
+                  value={name}
+                />
+              </IqujiField>
+              <IqujiField
+                description={
+                  servers.length > 0 && (!firstAvailableServerId || selectedServer?.disabled)
+                    ? t("tunnels.serverPluginCheckHint")
+                    : undefined
+                }
+                label={t("tunnels.fieldServer")}
+                required
+              >
+                <IqujiSelect
+                  disabled={saving}
+                  onValueChange={(value) => {
+                    if (!serverOptions.some((option) => option.value === value && !option.disabled))
+                      return;
+                    clearPreview();
+                    setServerId(value ?? "");
+                    setGatewayServerId("");
+                    setPrepareFrps(false);
+                  }}
+                  options={serverOptions}
+                  placeholder={t("tunnels.selectReadyServer")}
+                  data-ops-guide-field="serverId"
+                  value={serverEligible || keepsBinding ? serverId : null}
+                />
+              </IqujiField>
+              <IqujiField label={t("tunnels.fieldFrpsPort")}>
+                <IqujiInput
+                  min={1024}
+                  onChange={(event) => {
+                    clearPreview();
+                    setFrpsBindPort(Number(event.currentTarget.value) || 0);
+                  }}
+                  type="number"
+                  data-ops-guide-field="frpsBindPort"
+                  value={frpsBindPort}
+                />
+              </IqujiField>
+            </div>
+          ) : null}
 
-        {previewMutation.isError ? (
-          <IqujiAlert title={t("tunnels.preflightError")} tone="danger">
-            {errorMessage(previewMutation.error)}
-          </IqujiAlert>
-        ) : null}
-        {updateMutation.isError ? (
-          <IqujiAlert title={t("tunnels.saveFailed")} tone="danger">
-            {errorMessage(updateMutation.error)}
-          </IqujiAlert>
-        ) : null}
-      </div>
-    </InspectorDrawer>
+          {step < 2 ? (
+            <section className="ops-form-section">
+              <div className="ops-tunnel-mapping-form__head">
+                <h2 className="ops-form-section__title">
+                  {t("tunnels.sectionMappings", { count: mappings.length })}
+                </h2>
+                <div className="ops-tunnel-mapping__actions">
+                  <IqujiButton
+                    compact
+                    disabled={mappings.length >= MAPPING_LIMIT}
+                    onClick={() => addRow(createDefaultMapping)}
+                    variant="secondary"
+                  >
+                    <IqujiIcon decorative name="plus" />
+                    {t("tunnels.typeLocalService")}
+                  </IqujiButton>
+                  <IqujiButton
+                    compact
+                    disabled={mappings.length >= MAPPING_LIMIT}
+                    onClick={() => addRow(createProbeMapping)}
+                    variant="secondary"
+                  >
+                    <IqujiIcon decorative name="radar" />
+                    {t("tunnels.typeHttpProbe")}
+                  </IqujiButton>
+                </div>
+              </div>
+              {domains.isError ? (
+                <RequestErrorNotice
+                  title={t("tunnels.domainAssetsLoadFailed")}
+                  message={errorMessage(domains.error)}
+                />
+              ) : null}
+              <div className="ops-tunnel-mapping-list">
+                {rows.map((row, index) => (
+                  <TunnelMappingFields
+                    section={step === 0 ? "target" : "access"}
+                    certificateField={certificates.field(row.value.publicDomain)}
+                    domainNames={domainNames}
+                    domainsLoading={domains.isPending}
+                    index={index}
+                    key={row.id}
+                    mapping={row.value}
+                    onChange={(next) => updateRow(row.id, next)}
+                    onEntrypointChange={(next) =>
+                      updateRow(row.id, applyEntrypoint(row.value, next))
+                    }
+                    onRemove={
+                      rows.length > 1
+                        ? () => {
+                            clearPreview();
+                            setRows((current) => current.filter((item) => item.id !== row.id));
+                          }
+                        : undefined
+                    }
+                  />
+                ))}
+              </div>
+            </section>
+          ) : null}
+          {step === 1 && hasDomain ? (
+            <div className="ops-form-stack">
+              <IqujiField label={t("tunnels.gatewayServer")}>
+                <IqujiSelect
+                  value={gatewayServerId || serverId}
+                  options={gatewayOptions}
+                  data-ops-guide-field="gatewayServerId"
+                  onValueChange={(value) => {
+                    setGatewayServerId(value ?? "");
+                    clearPreview();
+                  }}
+                />
+              </IqujiField>
+              <TunnelGatewayDependency
+                server={selectedGateway}
+                onConfigure={() => setDependencyOpen("gateway")}
+              />
+            </div>
+          ) : null}
+
+          {step === 2 ? (
+            <TunnelWorkflowReview
+              draft={draft}
+              server={selectedServerAsset}
+              gateway={hasDomain ? selectedGateway : undefined}
+              preview={preview}
+              needsFrps={needsFrps}
+              editing={isEdit}
+              onEnvironment={() => setDependencyOpen("environment")}
+              onPrepare={(value) => {
+                setPrepareFrps(value);
+                clearPreview();
+              }}
+            />
+          ) : null}
+
+          {previewMutation.isError ? (
+            <RequestErrorNotice
+              title={t("tunnels.preflightError")}
+              message={errorMessage(previewMutation.error)}
+            />
+          ) : null}
+          {updateMutation.isError ? (
+            <RequestErrorNotice
+              title={t("tunnels.saveFailed")}
+              message={errorMessage(updateMutation.error)}
+            />
+          ) : null}
+        </div>
+      </InspectorDrawer>
+      {certificates.editor}
+      {dependencyOpen === "gateway" ? (
+        <PluginInstallDrawer
+          open
+          pluginId="iquops-tinyslb"
+          serverId={gatewayServerId || serverId}
+          onClose={() => {
+            setDependencyOpen(null);
+            void refreshServerStatus(serverId);
+          }}
+        />
+      ) : null}
+      <SharedEnvironmentDrawer
+        serverId={serverId}
+        open={dependencyOpen === "environment"}
+        onClose={() => setDependencyOpen(null)}
+      />
+    </>
   );
 }

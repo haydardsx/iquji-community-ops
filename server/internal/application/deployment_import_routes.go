@@ -55,6 +55,7 @@ func importDeploymentRoute(state *domain.State, app, observed domain.Object, clu
 		}
 		if seen["tls"] == true {
 			importDeploymentCertificate(state, asset, seen, gateway, localResolver)
+			importInventoryUpgrade(asset, seen, observed, gateway, cluster, findObject(state.Servers, gateway))
 		}
 		entry := boundRouteDomain(asset)
 		entry["tls"] = seen["tls"] == true
@@ -67,8 +68,17 @@ func importDeploymentRoute(state *domain.State, app, observed domain.Object, clu
 		return true
 	}
 	rules, services := objectSlice(observed["rules"]), objectSlice(observed["services"])
-	snap := domain.Object{"gatewayServerId": gateway, "revision": observed["revision"], "domains": domains, "services": services, "rules": rules, "clusterId": cluster}
-	for _, key := range []string{"network", "httpPort", "httpsPort"} {
+	physical := make([]domain.Object, 0, len(services))
+	for _, service := range services {
+		copy := cloneObject(service)
+		if name := stringValue(copy["physicalServiceName"]); name != "" {
+			copy["logicalServiceName"], copy["serviceName"] = copy["serviceName"], name
+			delete(copy, "physicalServiceName")
+		}
+		physical = append(physical, copy)
+	}
+	snap := domain.Object{"gatewayServerId": gateway, "revision": observed["revision"], "domains": domains, "services": physical, "rules": rules, "clusterId": cluster}
+	for _, key := range []string{"network", "httpPort", "httpsPort", "provider", "generation"} {
 		if v, ok := observed[key]; ok {
 			snap[key] = v
 		}
@@ -83,11 +93,13 @@ func importDeploymentRoute(state *domain.State, app, observed domain.Object, clu
 	return true
 }
 
-func discoveryBindingsAfterSave(app, config domain.Object) {
+func discoveryBindingsAfterSave(app, config, changes domain.Object) {
 	missing := objectStringSlice(app["discoveryMissingBindings"])
 	var stillMissing []string
 	for _, field := range missing {
-		if !discoveryBindingProvided(config, field) {
+		// 盘点中的空占位不代表用户确认过材料；只解除本次显式补全的字段。
+		_, supplied := changes[strings.SplitN(field, ".", 2)[0]]
+		if !supplied || !discoveryBindingProvided(config, field) {
 			stillMissing = append(stillMissing, field)
 		}
 	}

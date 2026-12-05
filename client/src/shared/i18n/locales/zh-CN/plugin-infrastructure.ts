@@ -1,0 +1,26 @@
+export const zhCNPluginInfrastructure = {
+  "pluginInfrastructure.title": "服务器与实例",
+  "pluginInfrastructure.description": "选择服务器，安装和管理插件实例及其运行环境。",
+  "pluginInfrastructure.allServers": "全部服务器",
+  "pluginInfrastructure.instance": "插件实例",
+  "pluginInfrastructure.driver": "网关驱动",
+  "pluginInfrastructure.manage": "查看实例",
+  "pluginInfrastructure.notInstalled": "尚未安装",
+  "pluginInfrastructure.installInstance": "安装实例",
+  "pluginInfrastructure.installRuntime": "安装运行实例",
+  "pluginInfrastructure.installBuild": "安装构建实例",
+  "pluginInfrastructure.installDriver": "安装驱动",
+  "pluginInfrastructure.manageDriver": "查看驱动",
+  "pluginInfrastructure.runtimeInstance": "运行实例",
+  "pluginInfrastructure.buildInstance": "构建实例 · 含运行能力",
+  "pluginInfrastructure.runtimeHint":
+    "运行实例管理应用运行能力，并在需要时安装 Docker。已有 Docker 会直接复用。",
+  "pluginInfrastructure.buildHint":
+    "构建实例包含运行能力，并准备 Jenkins 构建环境。已有运行实例会就地启用构建能力。",
+  "pluginInfrastructure.runtimeEnvironment": "运行环境",
+  "pluginInfrastructure.targetVersion": "目标版本",
+  "pluginInfrastructure.instanceConfig": "配置与权限",
+  "pluginInfrastructure.checkedAt": "状态更新于 {time}",
+  "pluginInfrastructure.permissionCount": "{count} 项授权",
+  "pluginInfrastructure.configKeysCount": "{count} 项配置",
+};

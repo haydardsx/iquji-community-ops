@@ -1,7 +1,5 @@
 import type { SecretAsset, Server } from "@/contracts/types";
 
-export type SecretTab = "all" | "git" | "ssh" | "application" | "registry";
-
 export type SecretDeletePreview = {
   usage: {
     servers: string[];
@@ -11,48 +9,6 @@ export type SecretDeletePreview = {
   };
   blocked: boolean;
 };
-
-/** 凭据类型与用途由类型派生，界面不再单独暴露用途选择。 */
-export function derivePurpose(assetType: string): string {
-  if (assetType === "registry_secret") return "registry_push";
-  return assetType === "application_secret"
-    ? "application_variables"
-    : assetType === "git_token"
-      ? "git_auth"
-      : "deployment_server";
-}
-
-export function assetTypeLabel(assetType: string, t?: (key: any) => string): string {
-  if (assetType === "registry_secret") return t ? t("secrets.typeRegistrySecret") : "镜像仓库凭据";
-  if (assetType === "git_token") return t ? t("secrets.typeGitToken") : "Git 凭据";
-  if (assetType === "application_secret")
-    return t ? t("secrets.typeApplicationSecret") : "应用凭据";
-  return t ? t("secrets.typeSshKey") : "SSH 私钥";
-}
-
-export function assetTypeTone(assetType: string): "info" | "success" | "warning" {
-  if (assetType === "git_token") return "info";
-  if (assetType === "application_secret") return "warning";
-  return "success";
-}
-
-export function purposeLabel(
-  assetType: string,
-  purpose?: string,
-  t?: (key: any) => string,
-): string {
-  if (assetType === "registry_secret") return t ? t("secrets.registryPurpose") : "镜像仓库推送认证";
-  if (assetType === "git_token") return t ? t("secrets.purposeGit") : "代码仓库拉取认证";
-  if (assetType === "application_secret")
-    return t ? t("secrets.purposeApplicationSecret") : "应用变量引用";
-  return purpose === "git_auth"
-    ? t
-      ? t("secrets.purposeGitSsh")
-      : "Git over SSH 认证"
-    : t
-      ? t("secrets.purposeSsh")
-      : "服务器登录与部署";
-}
 
 export function materialLabel(materialStatus?: string, t?: (key: any) => string): string {
   if (materialStatus === "pending") return t ? t("secrets.materialPending") : "等待执行";
@@ -76,20 +32,13 @@ export function linkedServers(assetId: string, servers: Server[]): string[] {
     .map((server) => server.name);
 }
 
-/** 可作为部署服务器 SSH 凭据绑定的资产：SSH 私钥 + 材料就绪。 */
-export function bindableSshAssets(assets: SecretAsset[]): SecretAsset[] {
+/** 只新增绑定可用 SSH 材料；已绑定的缺失材料仍展示，允许主动解除。 */
+export function bindableSshAssets(assets: SecretAsset[], boundIds: string[] = []): SecretAsset[] {
   return assets.filter(
-    (asset) => asset.assetType === "ssh_key" && asset.materialStatus !== "pending",
+    (asset) =>
+      secretSupports(asset, "ssh_key") &&
+      (asset.materialStatus === "available" || boundIds.includes(asset.id)),
   );
-}
-
-export function filterByTab(assets: SecretAsset[], tab: SecretTab): SecretAsset[] {
-  if (tab === "all") return assets;
-  if (tab === "registry") return assets.filter((asset) => asset.assetType === "registry_secret");
-  if (tab === "application")
-    return assets.filter((asset) => asset.assetType === "application_secret");
-  const target = tab === "git" ? "git_token" : "ssh_key";
-  return assets.filter((asset) => asset.assetType === target);
 }
 
 export function filterByQuery(
@@ -111,16 +60,6 @@ export function filterByQuery(
       .toLowerCase();
     return haystack.includes(keyword);
   });
-}
-
-export function countByTab(assets: SecretAsset[]): Record<SecretTab, number> {
-  return {
-    all: assets.length,
-    registry: assets.filter((asset) => asset.assetType === "registry_secret").length,
-    git: assets.filter((asset) => asset.assetType === "git_token").length,
-    ssh: assets.filter((asset) => asset.assetType === "ssh_key").length,
-    application: assets.filter((asset) => asset.assetType === "application_secret").length,
-  };
 }
 
 /**
@@ -179,4 +118,14 @@ export function describeDeleteImpact(
       ? t("secrets.deleteImpactDesc", { name })
       : `删除「${name}」后不可恢复，受控存储中的密钥材料会同步清除。`;
   return [head, ...lines].join("\n");
+}
+
+/** 标签只用于组织；使用位置按材料格式提供候选。 */
+export function secretSupports(
+  asset: SecretAsset,
+  use: "ssh_key" | "git_token" | "registry_secret" | "application_secret",
+) {
+  const ssh = asset.assetType === "ssh_key" || asset.materialKind === "ssh_private_key";
+  if (use === "ssh_key") return ssh;
+  return use === "application_secret" || !ssh;
 }

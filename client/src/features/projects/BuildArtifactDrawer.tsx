@@ -1,12 +1,13 @@
-import { IqujiAlert, IqujiLoadingState, IqujiLogViewer } from "@iquji-community/web-component";
+import { IqujiLoadingState, IqujiLogViewer } from "@iquji-community/web-component";
 import { useQuery } from "@tanstack/react-query";
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useRef } from "react";
 import type { OperationRun } from "@/contracts/types";
 import { errorMessage, fetchJson } from "@/shared/api/client";
 import { useI18n } from "@/shared/i18n";
 import { isFinishedOperation } from "@/shared/operations/log-api";
 import { useOperationLogRead } from "@/shared/operations/use-operation-log-read";
 import { InspectorDrawer } from "@/shared/ui/inspector-drawer";
+import { RequestErrorNotice } from "@/shared/ui/request-error-notice";
 import "@/shared/ui/operation-history.css";
 import { type BuildArtifactKind, fetchBuildArtifact } from "./build-api";
 
@@ -42,7 +43,16 @@ export function BuildArtifactDrawer({
       !isFinishedOperation(query.state.data?.run.status ?? "") ? 2000 : false,
     staleTime: 0,
   });
-  useOperationLogRead(query.data?.run, artifact.kind === "console" && query.isSuccess);
+  const body = useRef<HTMLDivElement>(null);
+  useOperationLogRead(
+    query.data?.run,
+    artifact.kind === "console" &&
+      query.isSuccess &&
+      query.data?.run.id === artifact.operationId &&
+      String(query.data?.content ?? "").trim().length > 0,
+    query.dataUpdatedAt,
+    body,
+  );
   return (
     <InspectorDrawer
       bodyClassName="ops-log-drawer__body--fill"
@@ -54,13 +64,14 @@ export function BuildArtifactDrawer({
     >
       {query.isLoading ? <IqujiLoadingState label={t("projects.readingBuildDetail")} /> : null}
       {query.error ? (
-        <IqujiAlert title={t("projects.readBuildDetailFailed")} tone="danger">
-          {errorMessage(query.error)}
-        </IqujiAlert>
+        <RequestErrorNotice
+          title={t("projects.readBuildDetailFailed")}
+          message={errorMessage(query.error)}
+        />
       ) : null}
       {query.data !== undefined ? (
         artifact.kind === "console" ? (
-          <div className="ops-log-drawer__fill">
+          <div className="ops-log-drawer__fill" ref={body}>
             <IqujiLogViewer
               fill
               label={artifact.label}

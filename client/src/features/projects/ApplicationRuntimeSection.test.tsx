@@ -1,67 +1,179 @@
-import { IqujiOverlayProvider } from "@iquji-community/web-component";
+import { IqujiNotificationProvider, IqujiOverlayProvider } from "@iquji-community/web-component";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
-import { fetchJson } from "@/shared/api/client";
+import type { ApplicationRuntime } from "@/contracts/types";
 import { renderToStaticMarkup } from "@/test/render";
 import { ApplicationRuntimeSection } from "./ApplicationRuntimeSection";
-import { fetchApplicationRuntime } from "./api";
 
-vi.mock("@/shared/api/client", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/shared/api/client")>()),
-  fetchJson: vi.fn(),
-}));
 vi.mock("@/shared/operations/use-confirmed-operation", () => ({
-  useConfirmedOperation: () => ({ isPending: false }),
+  useConfirmedOperation: () => ({
+    isPending: false,
+    submit: vi.fn(),
+    cancelPending: vi.fn(),
+    reset: vi.fn(),
+  }),
 }));
 
-describe("运行服务端口", () => {
-  it("保留运行态里已发布和仅在集群内可见的端口", async () => {
-    const ports = [
+vi.mock("@/shared/operations/operation-tracker", () => ({
+  useOperationTracker: () => vi.fn(),
+}));
+
+describe("ApplicationRuntimeSection 实际运行状态", () => {
+  const baseRuntime: ApplicationRuntime = {
+    availability: "available",
+    status: "running",
+    checkedAt: "2026-12-04T03:34:25Z",
+    services: [
       {
-        name: "web",
-        protocol: "http",
-        containerPort: 3000,
-        publishedPort: 8080,
-        publishedHost: "example.test",
-        publishedVerified: true,
+        serviceSlotKey: "main",
+        serviceId: "svc_1",
+        serviceName: "app-0f42e0aa1f9d7d7c00000000d603",
+        serverId: "server_1",
+        expectedReplicas: 1,
+        desiredReplicas: 1,
+        runningReplicas: 1,
+        ports: [
+          { name: "imaps", protocol: "tcp", containerPort: 993 },
+          { name: "pop3s", protocol: "tcp", containerPort: 995 },
+          { name: "smtp", protocol: "tcp", containerPort: 25 },
+          { name: "smtps", protocol: "tcp", containerPort: 465 },
+          { name: "submission", protocol: "tcp", containerPort: 587 },
+        ],
+        tasks: [{ id: "task_1", nodeId: "node_1", status: "running" }],
       },
-      { name: "ssh", protocol: "tcp", containerPort: 22, internalVerified: true },
-    ];
-    vi.mocked(fetchJson).mockResolvedValueOnce({
-      status: "running",
-      availability: "available",
-      checkedAt: "2026-01-01T00:00:00Z",
-      services: [
-        {
-          serviceSlotKey: "main",
-          serviceId: "svc_demo",
-          serviceName: "demo",
-          serverId: "host_demo",
-          expectedReplicas: 1,
-          desiredReplicas: 1,
-          runningReplicas: 1,
-          tasks: [],
-          ports,
-        },
-      ],
-    });
-    const runtime = await fetchApplicationRuntime("app_example");
-    expect(runtime.services[0].ports).toEqual(ports);
-    const markup = renderToStaticMarkup(
-      <IqujiOverlayProvider>
-        <ApplicationRuntimeSection
-          applicationId="app_example"
-          runtime={runtime}
-          loading={false}
-          error={null}
-          onChanged={() => {}}
-          dirty={false}
-          hasActiveRoutes={false}
-        />
-      </IqujiOverlayProvider>,
+    ],
+  };
+
+  const renderState = (runtime: ApplicationRuntime | undefined, loading: boolean) =>
+    renderToStaticMarkup(
+      <QueryClientProvider client={new QueryClient()}>
+        <IqujiOverlayProvider>
+          <IqujiNotificationProvider closeLabel="关闭">
+            <ApplicationRuntimeSection
+              applicationId="app_1"
+              configuredServices={[{ slotKey: "main", serviceName: "example-service" }]}
+              dirty={false}
+              hasActiveRoutes={false}
+              loading={loading}
+              error={undefined}
+              onChanged={vi.fn()}
+              runtime={runtime}
+            />
+          </IqujiNotificationProvider>
+        </IqujiOverlayProvider>
+      </QueryClientProvider>,
     );
-    for (const text of ["main", "host_demo"]) expect(markup).toContain(text);
-    expect(markup).not.toContain("<table");
-    for (const text of ["web", "HTTP", "容器 3000", "发布 8080", "ssh", "TCP", "容器 22", "未发布"])
-      expect(markup).toContain(text);
+
+  it("初次读取未返回时不把已配置服务误报为未部署", () => {
+    const html = renderState(undefined, true);
+    expect(html).toContain('aria-label="正在检查远端 Swarm 服务"');
+    expect(html).not.toContain("未部署");
+    expect(html).not.toContain("example-service");
+  });
+
+  it("后台刷新保留已读取的服务和运行状态", () => {
+    const html = renderState(baseRuntime, true);
+    expect(html).toContain(baseRuntime.services[0].serviceName);
+    expect(html).toContain("运行中");
+    expect(html).not.toContain("未部署");
+  });
+
+  it("远端无法读取时区分未知与明确未部署", () => {
+    const unavailable = renderState(
+      { ...baseRuntime, availability: "unavailable", services: [] },
+      false,
+    );
+    expect(unavailable).toContain("无法读取");
+    expect(unavailable).not.toContain("未部署");
+    const missing = renderState(
+      { ...baseRuntime, availability: "not_deployed", services: [] },
+      false,
+    );
+    expect(missing).toContain("未部署");
+  });
+
+  it("合并状态与副本列、省略健康冗余任务点并使用可换行端口容器，且不平铺静态规则提示", () => {
+    const client = new QueryClient();
+    const html = renderToStaticMarkup(
+      <QueryClientProvider client={client}>
+        <IqujiOverlayProvider>
+          <IqujiNotificationProvider closeLabel="关闭">
+            <ApplicationRuntimeSection
+              applicationId="app_1"
+              dirty={false}
+              hasActiveRoutes
+              loading={false}
+              error={undefined}
+              onChanged={vi.fn()}
+              runtime={baseRuntime}
+              servers={[
+                {
+                  id: "server_1",
+                  name: "lol 服务器",
+                  publicHost: "192.0.2.10",
+                  port: 22,
+                  sshUser: "root",
+                  status: "healthy",
+                  createdAt: "2026-01-01T00:00:00Z",
+                  updatedAt: "2026-01-01T00:00:00Z",
+                },
+              ]}
+            />
+          </IqujiNotificationProvider>
+        </IqujiOverlayProvider>
+      </QueryClientProvider>,
+    );
+
+    expect(html).toContain("ops-runtime-table");
+    expect(html).toContain("状态与副本");
+    expect(html).toContain("lol 服务器");
+    expect(html).toContain("ops-runtime-ports-wrap");
+    expect(html).toContain("submission · TCP 587");
+    expect(html).toContain("ops-field-help-trigger");
+    expect(html).toContain("ops-section-inline-meta");
+    expect(html).not.toContain("ops-runtime-task-pill");
+    expect(html).not.toContain("卸载运行服务前，请先在访问入口中停用已生效的规则。");
+  });
+
+  it("存在失败任务与错误信息时显式渲染任务异常标签", () => {
+    const client = new QueryClient();
+    const html = renderToStaticMarkup(
+      <QueryClientProvider client={client}>
+        <IqujiOverlayProvider>
+          <IqujiNotificationProvider closeLabel="关闭">
+            <ApplicationRuntimeSection
+              applicationId="app_1"
+              dirty={false}
+              hasActiveRoutes={false}
+              loading={false}
+              error={undefined}
+              onChanged={vi.fn()}
+              runtime={{
+                ...baseRuntime,
+                status: "degraded",
+                services: [
+                  {
+                    ...baseRuntime.services[0],
+                    runningReplicas: 0,
+                    tasks: [
+                      {
+                        id: "task_err",
+                        nodeId: "node_1",
+                        status: "failed",
+                        error: "exit 1",
+                      },
+                    ],
+                  },
+                ],
+              }}
+              servers={[]}
+            />
+          </IqujiNotificationProvider>
+        </IqujiOverlayProvider>
+      </QueryClientProvider>,
+    );
+
+    expect(html).toContain("ops-runtime-task-pill");
+    expect(html).toContain("exit 1");
   });
 });

@@ -31,7 +31,7 @@ it("启用认证时拒绝单独的用户名", () => {
   expect(applicationFormSchema.safeParse(draft).success).toBe(false);
 });
 
-it("旧推送引用保留为不可用选项，选择仓库专用凭据后恢复发布", () => {
+it("文本密钥可供仓库与应用引用，仍校验完整认证配置", () => {
   const registrySync = {
     enabled: true,
     imageRepository: "registry.example.org/team/app",
@@ -61,11 +61,12 @@ it("旧推送引用保留为不可用选项，选择仓库专用凭据后恢复�
   expect(applicationFormSchema.safeParse(draft).success).toBe(false);
   const options = applicationCredentialOptions(assets, "registry_secret");
   expect(variableReferenceOptions(options, draft.registry.secretRef, "不可用")).toEqual([
+    { value: "old-variable", label: "示例应用凭据" },
     { value: "new-push", label: "示例仓库凭据" },
-    { value: "old-variable", label: "不可用", disabled: true },
   ]);
   expect(applicationCredentialOptions(assets)).toEqual([
     { value: "old-variable", label: "示例应用凭据" },
+    { value: "new-push", label: "示例仓库凭据" },
   ]);
   draft.registry.username = "demo";
   draft.registry.secretRef = "new-push";

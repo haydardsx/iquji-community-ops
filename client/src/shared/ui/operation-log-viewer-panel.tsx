@@ -5,7 +5,7 @@ import {
   IqujiLogViewer,
 } from "@iquji-community/web-component";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { OperationRun } from "@/contracts/types";
 import { errorMessage, fetchJson, operationErrorMessage } from "@/shared/api/client";
 import { useI18n } from "@/shared/i18n";
@@ -63,8 +63,6 @@ export function useOperationLogState(operationId: string | undefined, active: bo
   });
 
   useOperationError(cancellation.error, t("operations.cancelFailed"));
-  useOperationLogRead(run.data, active && logs.isSuccess);
-
   const entries = orderedLogEntries(logs.data?.pages);
 
   const fault = run.error || logs.error;
@@ -128,10 +126,23 @@ export function OperationLogViewerPanel({
     run,
     setConfirmCancel,
   } = state;
+  const body = useRef<HTMLDivElement>(null);
+  // 只有正文组件真正展示当前操作版本的内容才确认已读；查询成功本身不代表用户看过。
+  useOperationLogRead(
+    run.data,
+    active &&
+      run.isSuccess &&
+      logs.isSuccess &&
+      !fault &&
+      run.data?.id === operationId &&
+      entries.length > 0,
+    logs.dataUpdatedAt,
+    body,
+  );
 
   return (
     <>
-      <div className="ops-log-drawer__fill">
+      <div className="ops-log-drawer__fill" ref={body}>
         {showMetaBar && operationId ? (
           <div className="ops-log-inline-meta">
             {run.data ? (

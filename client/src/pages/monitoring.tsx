@@ -1,4 +1,4 @@
-import { IqujiAlert, IqujiButton, IqujiInput } from "@iquji-community/web-component";
+import { IqujiButton, IqujiInput } from "@iquji-community/web-component";
 import { IqujiIcon } from "@iquji-community/web-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
@@ -28,6 +28,7 @@ import { errorMessage } from "@/shared/api/client";
 import { useAutomationScope } from "@/shared/desktop/automation-controls";
 import { useI18n } from "@/shared/i18n";
 import { AdminPageFrame } from "@/shared/ui/admin-page-frame";
+import { RequestErrorNotice } from "@/shared/ui/request-error-notice";
 
 export function MonitoringPage() {
   const queryClient = useQueryClient();
@@ -161,9 +162,10 @@ export function MonitoringPage() {
       title={t("monitoring.title")}
     >
       {projects.isError || servers.isError || swarm.isError || agents.isError ? (
-        <IqujiAlert title={t("monitoring.alertTitle")} tone="danger">
-          {errorMessage(projects.error ?? servers.error ?? swarm.error ?? agents.error)}
-        </IqujiAlert>
+        <RequestErrorNotice
+          title={t("monitoring.alertTitle")}
+          message={errorMessage(projects.error ?? servers.error ?? swarm.error ?? agents.error)}
+        />
       ) : null}
 
       <MonitoringStatCards activeTab={tab} onSelectTab={handleSelectTab} summary={summary} />

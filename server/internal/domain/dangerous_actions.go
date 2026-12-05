@@ -3,6 +3,23 @@ package domain
 import "strings"
 
 var dangerousActions = map[TaskAction]struct{}{
+	"handover_gateway_certificates": {},
+	TaskActionRebindMonitoringAgent: {},
+	"install_application_template":  {},
+	"save_certificate_account":      {},
+	"delete_certificate_account":    {},
+	"import_plugin_package":         {},
+	"remove_plugin_package":         {},
+	"install_plugin":                {},
+	"configure_plugin":              {},
+	"start_plugin":                  {},
+	"stop_plugin":                   {},
+	"upgrade_plugin":                {},
+	"uninstall_plugin":              {},
+	"invoke_plugin_action":          {},
+
+	"recover_application_generation":    {},
+	"cleanup_application_generation":    {},
 	"delete_server":                     {},
 	"unbind_server":                     {},
 	"update_credential":                 {},
@@ -55,6 +72,8 @@ var dangerousActions = map[TaskAction]struct{}{
 	"delete_resolver":                   {},
 	"delete_ingress":                    {},
 	"delete_secret_asset":               {},
+	TaskActionSaveSecretTag:             {},
+	TaskActionDeleteSecretTag:           {},
 	TaskActionCreateSecretAsset:         {},
 	"update_secret_asset":               {},
 	TaskActionRotateSecretAsset:         {},

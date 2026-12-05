@@ -15,6 +15,7 @@ import { useState } from "react";
 import { errorMessage, fetchJson } from "@/shared/api/client";
 import { useI18n } from "@/shared/i18n";
 import { fetchLocalConfig } from "./api";
+import { ReleaseUpdateRow } from "./ReleaseUpdateRow";
 
 /** 控制面信息行内可复制值展示组件 */
 function CopyableSettingValue({
@@ -139,6 +140,7 @@ export function GeneralSettingsSection() {
             />
           </>
         ) : null}
+        <ReleaseUpdateRow />
       </IqujiSettingsSection>
 
       <IqujiSettingsSection title={t("runtime.panelTitle")}>

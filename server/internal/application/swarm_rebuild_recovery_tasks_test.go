@@ -170,7 +170,7 @@ func TestSwarmRebuildRecoveryRetryUsesLatestOriginalCheckpointAndFinishesCancell
 	if err != nil || findTask(state.Tasks, second.ID).Status != "cancelled" || objectMapFromAny(findTask(state.Tasks, original.ID).Payload["swarmRebuildCheckpoint"])["phase"] != "recovered" {
 		t.Fatalf("取消恢复未同步原始检查点：%v", err)
 	}
-	if _, err := runtime.CreateTask(ctx, "install_traefik_gateway", "server", "srv_gateway", "示例网关", nil); err != nil {
+	if _, err := runtime.CreateTask(ctx, "install_docker_swarm", "server", "srv_gateway", "示例网关", nil); err != nil {
 		t.Fatalf("旧失败恢复记录在原备份恢复后仍错误持有锁：%v", err)
 	}
 }

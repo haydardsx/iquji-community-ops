@@ -30,7 +30,7 @@ func TestGitSnapshotMaterialChecksAssetPurposeAtBothBoundaries(t *testing.T) {
 	build := domain.Object{"buildServerId": "node", "sourceSnapshot": source}
 	plan := domain.Object{"buildServerId": "node", "deploymentManagerServerId": "node", "buildSnapshot": build}
 	run := domain.Object{"materialsSnapshot": build}
-	for _, test := range []struct{ label, mode, ref string }{{"部署密钥误作 Git token", "git_token", stringValue(ssh["secretRef"])}, {"应用凭据误作 Git token", "git_token", stringValue(app["secretRef"])}, {"历史 SSH 模式", "ssh_key", stringValue(ssh["secretRef"])}, {"跳过鉴权的引用", "none", stringValue(git["secretRef"])}} {
+	for _, test := range []struct{ label, mode, ref string }{{"部署密钥误作 Git token", "git_token", stringValue(ssh["secretRef"])}, {"历史 SSH 模式", "ssh_key", stringValue(ssh["secretRef"])}, {"跳过鉴权的引用", "none", stringValue(git["secretRef"])}} {
 		t.Run(test.label, func(t *testing.T) {
 			source["authMode"], source["authSecretRef"] = test.mode, test.ref
 			if value, err := r.JenkinsGitCredentialMaterial(ctx, run); err == nil || value != nil {
@@ -40,6 +40,10 @@ func TestGitSnapshotMaterialChecksAssetPurposeAtBothBoundaries(t *testing.T) {
 				t.Fatal("受信执行材料通道接受了错误用途的材料")
 			}
 		})
+	}
+	source["authMode"], source["authSecretRef"] = "git_token", app["secretRef"]
+	if v, err := r.JenkinsGitCredentialMaterial(ctx, run); err != nil || v["token"] != "example-application-material" {
+		t.Fatal("文本通用密钥应可用于 Git", err)
 	}
 	source["authMode"], source["authSecretRef"] = "git_token", git["secretRef"]
 	v, err := r.JenkinsGitCredentialMaterial(ctx, run)

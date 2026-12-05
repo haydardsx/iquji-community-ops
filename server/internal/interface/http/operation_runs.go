@@ -31,6 +31,8 @@ func (s *Server) handleOperationRuns(w http.ResponseWriter, r *http.Request) {
 		Target: r.URL.Query().Get("target"), TargetKind: r.URL.Query().Get("targetKind"),
 		TargetID: r.URL.Query().Get("targetId"), Page: page, PageSize: pageSize,
 		ProjectID: r.URL.Query().Get("projectId"), ApplicationID: r.URL.Query().Get("applicationId"),
+		AssetApplicationID: r.URL.Query().Get("assetApplicationId"), CertificateID: r.URL.Query().Get("certificateId"), DomainID: r.URL.Query().Get("domainId"),
+		PluginID: r.URL.Query().Get("pluginId"), InstanceID: r.URL.Query().Get("instanceId"),
 		ServerID: r.URL.Query().Get("serverId"),
 		TunnelID: r.URL.Query().Get("tunnelId"), Category: r.URL.Query().Get("category"),
 		Navigation: r.URL.Query().Get("navigation"),
@@ -90,6 +92,8 @@ func (s *Server) handleOperationActivity(w http.ResponseWriter, r *http.Request)
 	value, err := s.runtime.OperationActivity(r.Context(), application.TaskQuery{
 		Section: section, TargetKind: query.Get("targetKind"), TargetID: query.Get("targetId"),
 		ProjectID: query.Get("projectId"), ApplicationID: query.Get("applicationId"),
+		AssetApplicationID: query.Get("assetApplicationId"), CertificateID: query.Get("certificateId"), DomainID: query.Get("domainId"),
+		PluginID: query.Get("pluginId"), InstanceID: query.Get("instanceId"),
 		ServerID: query.Get("serverId"),
 		TunnelID: query.Get("tunnelId"), Category: query.Get("category"), Navigation: query.Get("navigation"),
 	})
@@ -114,6 +118,8 @@ func (s *Server) handleOperationLogs(w http.ResponseWriter, r *http.Request) {
 		Action: query.Get("action"), Status: query.Get("status"),
 		TargetKind: query.Get("targetKind"), TargetID: query.Get("targetId"),
 		ProjectID: query.Get("projectId"), ApplicationID: query.Get("applicationId"),
+		AssetApplicationID: query.Get("assetApplicationId"), CertificateID: query.Get("certificateId"), DomainID: query.Get("domainId"),
+		PluginID: query.Get("pluginId"), InstanceID: query.Get("instanceId"),
 		ServerID: query.Get("serverId"),
 		TunnelID: query.Get("tunnelId"), Category: query.Get("category"),
 		Navigation: query.Get("navigation"), Page: page, PageSize: pageSize,

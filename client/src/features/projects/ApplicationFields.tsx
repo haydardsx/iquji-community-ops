@@ -7,6 +7,7 @@ export function FormText({
   form,
   disabled,
   name,
+  className,
   label,
   help,
   placeholder,
@@ -14,6 +15,7 @@ export function FormText({
   required = false,
 }: {
   name: Path<ApplicationForm>;
+  className?: string;
   label: string;
   help?: string;
   placeholder?: string;
@@ -22,7 +24,13 @@ export function FormText({
 } & ConfigFormProps) {
   const error = form.getFieldState(name, form.formState).error;
   return (
-    <FieldWithHelp label={label} help={help} error={error?.message} required={required}>
+    <FieldWithHelp
+      className={className}
+      label={label}
+      help={help}
+      error={error?.message}
+      required={required}
+    >
       <IqujiInput
         data-ops-guide-field={name}
         {...form.register(
@@ -42,6 +50,7 @@ export function FormSelect({
   form,
   disabled,
   name,
+  className,
   label,
   options,
   help,
@@ -49,6 +58,7 @@ export function FormSelect({
 }: {
   guideOpen?: string;
   name: Path<ApplicationForm>;
+  className?: string;
   label: string;
   help?: string;
   options: Array<{ label: string; value: string; disabled?: boolean }>;
@@ -58,7 +68,12 @@ export function FormSelect({
       control={form.control}
       name={name}
       render={({ field, fieldState }) => (
-        <FieldWithHelp label={label} help={help} error={fieldState.error?.message}>
+        <FieldWithHelp
+          className={className}
+          label={label}
+          help={help}
+          error={fieldState.error?.message}
+        >
           <IqujiSelect
             data-ops-guide-open={guideOpen}
             data-ops-guide-field={name}

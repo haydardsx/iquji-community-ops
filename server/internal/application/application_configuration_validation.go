@@ -11,6 +11,25 @@ import (
 
 var applicationResourceName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]*$`)
 
+// 接管中未知的来源统一省略；非空或错误类型仍交给正式来源校验拒绝。
+func normalizeMissingApplicationSource(config domain.Object) bool {
+	switch source := config["sourceConfig"].(type) {
+	case nil:
+	case domain.Object:
+		if len(source) != 0 {
+			return false
+		}
+	case map[string]any:
+		if len(source) != 0 {
+			return false
+		}
+	default:
+		return false
+	}
+	delete(config, "sourceConfig")
+	return true
+}
+
 func normalizeApplicationConfiguration(state domain.State, application, config domain.Object, allowUnboundCredentials bool) error {
 	if raw, exists := config["sourceConfig"]; exists {
 		source, err := validateApplicationSourceConfig(objectMapFromAny(raw))
@@ -97,7 +116,7 @@ func normalizeApplicationConfiguration(state domain.State, application, config d
 }
 
 func normalizeApplicationSwarm(state domain.State, projectID string, swarm domain.Object) error {
-	if !objectOnlyContainsKeys(swarm, "containerPort", "publishedPort", "overlayNetwork", "services", "ports", "volumes", "command", "shellEntrypoint", "initializeCommand", "healthCommand", "logCommand", "updateConfig", "rollbackConfig") {
+	if !objectOnlyContainsKeys(swarm, "containerPort", "publishedPort", "overlayNetwork", "services", "ports", "volumes", "command", "shellEntrypoint", "initializeCommand", "healthCommand", "logCommand", "updateConfig", "rollbackConfig", "releaseStrategy", "readiness", "coexistenceConfirmed") {
 		return errors.New("APPLICATION_SWARM_CONFIG_INVALID")
 	}
 	if err := validateContainerRuntime(swarm); err != nil {

@@ -1,6 +1,24 @@
 import type { zhCNTutorial } from "../zh-CN/tutorial";
 
 export const enUSTutorial: Record<keyof typeof zhCNTutorial, string> = {
+  "tutorial.workspace.domains.title": "Manage domain assets",
+  "tutorial.workspace.domains.description":
+    "Browse domain assets in a hierarchy. Manage access routes and certificates in their plugins.",
+  "tutorial.workspace.secrets.title": "Manage shared secrets",
+  "tutorial.workspace.secrets.description":
+    "Create generic secrets, organize them with tags, and securely reference them from resources.",
+  "tutorial.workspace.application-templates.title": "Compose application templates",
+  "tutorial.workspace.application-templates.description":
+    "Combine applications with plugin dependencies, install on selected servers, and import or export reusable templates.",
+
+  "tutorial.guide.pluginOperation":
+    "Review or operate the selected plugin here; execution requires your confirmation.",
+
+  "tutorial.guide.application_generation_recover":
+    "Select the pending generation and confirm recovery.",
+  "tutorial.guide.application_generations": "View the active and retained generations.",
+  "tutorial.guide.application_generation_cleanup":
+    "Select retained services and confirm the risk of interrupting connections before cleanup.",
   "tutorial.guide.server_deployments":
     "Read the selected server’s last inventory and missing bindings.",
   "tutorial.guide.server_deployments_refresh":
@@ -45,13 +63,13 @@ export const enUSTutorial: Record<keyof typeof zhCNTutorial, string> = {
     "Use the create button to organize applications, or select an existing project from the sidebar.",
   "tutorial.workspace.servers.title": "Register a server",
   "tutorial.workspace.servers.description":
-    "Add a server here, then check Docker, Swarm and Jenkins in its details.",
+    "Add a server here, then manage its SSH connection and Docker environment.",
   "tutorial.workspace.tunnels.title": "Configure tunnels",
   "tutorial.workspace.tunnels.description":
     "Use the create button to select a proxy server and set forwarding rules.",
   "tutorial.workspace.settings.title": "Find workspace settings",
   "tutorial.workspace.settings.description":
-    "Search for settings such as templates, credentials or automation access. Select General to view the control plane version and location.",
+    "Manage appearance, proxy, backups and automation access. Select General to view the control plane version and location.",
   "tutorial.project-create.open.title": "Open the new project form",
   "tutorial.project-create.open.description":
     "Click the highlighted create button to open the form. The tutorial will move to the name field.",

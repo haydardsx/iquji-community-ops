@@ -77,6 +77,11 @@ func buildServiceEndpoints(swarm, svc, labels domain.Object) []domain.Object {
 func containerServiceSpec(swarm, svc domain.Object, appID, nid, network, node string, artifact domain.Object, variables map[string]string, existing domain.Object) (domain.Object, error) {
 	labels := domain.Object{"iquops.owner": "iquops", "iquops.application-id": appID, "iquops.service-slot": svc["slotKey"], "traefik.swarm.network": network}
 	ports := buildServiceEndpoints(swarm, svc, labels)
+	if swarm["releaseStrategy"] == "continuous" {
+		// 代际服务只接受 Tiny SLB 已核验的目标流量。
+		labels["traefik.enable"] = "false"
+		labels["iquops.logical-service"] = svc["logicalServiceName"]
+	}
 	mounts := []domain.Object{}
 	for _, v := range objectSlice(swarm["volumes"]) {
 		mounts = append(mounts, domain.Object{"Type": "volume", "Source": physicalVolumeName(appID, stringValue(v["name"])), "Target": v["target"], "VolumeOptions": domain.Object{"Labels": domain.Object{"iquops.owner": "iquops", "iquops.application-id": appID}}})
@@ -195,11 +200,11 @@ func verifyContainerRelease(ctx context.Context, gateway, node containerPeer, sv
 	}
 	if init, ok := stringArguments(swarm["initializeCommand"]); ok {
 		for _, id := range ids {
-			if _, err := node.call(verifyCtx, "docker exec "+shellQuote(id)+" "+shellQuotedWords(init)+" >/dev/null 2>&1", nil, "APPLICATION_INITIALIZATION_FAILED"); err != nil {
+			if _, err := node.call(verifyCtx, "docker exec "+shellQuote(id)+" "+shellQuotedArguments(init)+" >/dev/null 2>&1", nil, "APPLICATION_INITIALIZATION_FAILED"); err != nil {
 				return err
 			}
 			if probe, ok := stringArguments(swarm["healthCommand"]); ok {
-				if _, err := node.call(verifyCtx, "docker exec "+shellQuote(id)+" "+shellQuotedWords(probe)+" >/dev/null 2>&1", nil, "APPLICATION_RELEASE_HEALTH_FAILED"); err != nil {
+				if _, err := node.call(verifyCtx, "docker exec "+shellQuote(id)+" "+shellQuotedArguments(probe)+" >/dev/null 2>&1", nil, "APPLICATION_RELEASE_HEALTH_FAILED"); err != nil {
 					return err
 				}
 			}

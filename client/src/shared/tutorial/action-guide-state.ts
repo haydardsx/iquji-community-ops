@@ -60,7 +60,12 @@ export function endActionGuide(located = false) {
 }
 // 只有用户点击当前指引的入口，才把随后实际挂载的表单交给该客户端继续定位。
 export function noteGuideFormOpen(id: string) {
-  if (current?.action !== "form_open" || current.target !== id) return;
+  const form = current?.action === "form_open" && current.target === id;
+  const template =
+    current &&
+    ["template_install", "template_install_preview"].includes(current.action) &&
+    id === `template.install/${current.target}`;
+  if (!current || (!form && !template)) return;
   const request = { id, owner: current.owner };
   opening = request;
   setTimeout(() => {

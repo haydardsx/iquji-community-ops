@@ -179,7 +179,7 @@ func TestSwarmRebuildCheckpointRejectsSecretsAndBackupReplacement(t *testing.T) 
 	if _, err := runtime.CreateSwarmRebuildOperation(ctx, "srv_gateway", "public", "192.0.2.10"); err == nil || err.Error() != "SWARM_REBUILD_RECOVERY_REQUIRED" {
 		t.Fatal("未恢复备份被新重建基线覆盖")
 	}
-	queued, err := runtime.CreateTask(ctx, "uninstall_traefik_gateway", "server", "srv_gateway", "网关", nil)
+	queued, err := runtime.CreateTask(ctx, "install_docker_swarm", "server", "srv_gateway", "网关", nil)
 	if err != nil {
 		t.Fatalf("未恢复备份期间应接受排队: %v", err)
 	}

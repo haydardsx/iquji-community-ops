@@ -16,6 +16,7 @@ import { useI18n } from "@/shared/i18n";
 import { toOperationRun } from "@/shared/operations/task-response";
 import { useConfirmedOperation } from "@/shared/operations/use-confirmed-operation";
 import { OperationHistoryButton } from "@/shared/ui/operation-history";
+import { RequestErrorNotice } from "@/shared/ui/request-error-notice";
 import { fetchTunnel, fetchTunnelProbeHits, previewTunnel, startTunnel, stopTunnel } from "./api";
 import { mappingToInput, serverTraefikPorts } from "./mappings";
 import { TunnelHistoryTab } from "./TunnelHistoryTab";
@@ -42,10 +43,12 @@ export function TunnelDetail({
   onDelete,
   onEdit,
   server,
+  gateway,
   tunnel,
 }: {
   tunnel: FrpTunnel;
   server?: Server;
+  gateway?: Server;
   onChanged: () => void;
   onDelete: () => void;
   onEdit: () => void;
@@ -91,6 +94,8 @@ export function TunnelDetail({
     status: currentStatus,
     lastRunAt: detailQuery.data?.lastRunAt ?? tunnel.lastRunAt,
     server: detailQuery.data?.server,
+    gatewayServerId: detailQuery.data?.gatewayServerId ?? tunnel.gatewayServerId,
+    gatewayServer: detailQuery.data?.gatewayServer,
     latestRun: detailQuery.data?.latestRun,
   };
 
@@ -103,7 +108,18 @@ export function TunnelDetail({
   const serverName = server?.name || detail.server?.name || t("tunnels.noAssociatedServer");
   const serverHost =
     server?.publicHost || detail.server?.publicHost || t("tunnels.unfilledAddress");
-  const ports = serverTraefikPorts(server);
+  const gatewayId = detail.gatewayServerId || detail.serverId;
+  const ports = serverTraefikPorts(
+    gateway?.id === gatewayId
+      ? gateway
+      : gatewayId === server?.id
+        ? server
+        : detail.gatewayServer?.id === gatewayId
+          ? detail.gatewayServer
+          : gatewayId === detail.server?.id
+            ? detail.server
+            : undefined,
+  );
 
   const refresh = async () => {
     await Promise.all([
@@ -127,6 +143,7 @@ export function TunnelDetail({
             mappings: detail.mappings.map(mappingToInput),
             name: detail.name,
             serverId: detail.serverId,
+            gatewayServerId: detail.gatewayServerId,
             frpsBindPort: detail.frpsBindPort,
           },
           detail.id,
@@ -225,6 +242,12 @@ export function TunnelDetail({
           <span className="ops-tunnel-meta__divider">
             {t("tunnels.metaFrpsPort", { port: detail.frpsBindPort })}
           </span>
+          {detail.gatewayServerId && detail.gatewayServerId !== detail.serverId ? (
+            <span className="ops-tunnel-meta__divider">
+              {t("tunnels.gatewayServer")} ·{" "}
+              {gateway?.name || detail.gatewayServer?.name || detail.gatewayServerId}
+            </span>
+          ) : null}
           <span className="ops-tunnel-meta__divider">
             {t("tunnels.metaMappingsCount", { count: detail.mappings.length })}
           </span>
@@ -242,9 +265,10 @@ export function TunnelDetail({
           <p className="ops-tunnel-config-note">{t("tunnels.runningLockNotice")}</p>
         ) : null}
         {detailQuery.isError ? (
-          <IqujiAlert title={t("tunnels.statusLoadFailed")} tone="danger">
-            {errorMessage(detailQuery.error)}
-          </IqujiAlert>
+          <RequestErrorNotice
+            title={t("tunnels.statusLoadFailed")}
+            message={errorMessage(detailQuery.error)}
+          />
         ) : null}
       </header>
 

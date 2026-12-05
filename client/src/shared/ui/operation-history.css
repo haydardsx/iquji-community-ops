@@ -399,3 +399,12 @@
     animation: none;
   }
 }
+.ops-operation-history-icon {
+  display: inline-flex;
+  position: relative;
+}
+.ops-operation-history-icon > span {
+  position: absolute;
+  top: -3px;
+  right: -4px;
+}

@@ -10,14 +10,20 @@ import (
 )
 
 type State struct {
+	ApplicationAssets            []Object       `json:"applicationAssets"`
+	PluginPackages               []Object       `json:"pluginPackages"`
+	PluginInstances              []Object       `json:"pluginInstances"`
 	DeploymentDiscoveries        []Object       `json:"deploymentDiscoveries,omitempty"`
 	Servers                      []Object       `json:"servers"`
 	ServerRoles                  []Object       `json:"serverRoles"`
 	SecretAssets                 []Object       `json:"secretAssets"`
+	SecretTags                   []Object       `json:"secretTags"`
+	SecretTagsVersion            int            `json:"secretTagsVersion"`
 	FrpTunnels                   []FrpTunnel    `json:"frpTunnels"`
 	FrpTunnelRuns                []FrpTunnelRun `json:"frpTunnelRuns"`
 	LegacyFrpTunnelSessions      []Object       `json:"frpTunnelSessions,omitempty"`
 	Domains                      []Object       `json:"domains"`
+	CertificateAccounts          []Object       `json:"certificateAccounts"`
 	Certificates                 []Object       `json:"certificates"`
 	Resolvers                    []Object       `json:"resolvers"`
 	Ingresses                    []Object       `json:"ingresses"`
@@ -83,13 +89,17 @@ type Confirmation struct {
 }
 
 func EmptyState() State {
-	return State{
+	state := State{
+		ApplicationAssets:            []Object{},
+		PluginPackages:               []Object{},
+		PluginInstances:              []Object{},
 		Servers:                      []Object{},
 		ServerRoles:                  []Object{},
 		SecretAssets:                 []Object{},
 		FrpTunnels:                   []FrpTunnel{},
 		FrpTunnelRuns:                []FrpTunnelRun{},
 		Domains:                      []Object{},
+		CertificateAccounts:          []Object{},
 		Certificates:                 []Object{},
 		Resolvers:                    []Object{},
 		Ingresses:                    []Object{},
@@ -117,6 +127,8 @@ func EmptyState() State {
 
 		ApplicationTemplateSeedVersion: applicationTemplateSeedVersion,
 	}
+	NormalizeSecretTags(&state)
+	return state
 }
 
 func NormalizeState(data []byte) (State, error) {
@@ -139,6 +151,7 @@ func NormalizeState(data []byte) (State, error) {
 	MigrateDomainRedirects(&state)
 	MigrateApplicationLogConfiguration(&state)
 	MigrateApplicationDeploymentLocations(&state)
+	MigrateApplicationAssets(&state)
 	state.StripUserReferences()
 	return state, nil
 }
@@ -195,6 +208,19 @@ func normalizeManagedJenkinsPipeline(delivery Object) {
 }
 
 func (state *State) EnsureCollections() {
+	if state.CertificateAccounts == nil {
+		state.CertificateAccounts = []Object{}
+	}
+	NormalizeSecretTags(state)
+	if state.ApplicationAssets == nil {
+		state.ApplicationAssets = []Object{}
+	}
+	if state.PluginPackages == nil {
+		state.PluginPackages = []Object{}
+	}
+	if state.PluginInstances == nil {
+		state.PluginInstances = []Object{}
+	}
 	if state.Servers == nil {
 		state.Servers = []Object{}
 	}
@@ -290,6 +316,7 @@ func (state *State) EnsureCollections() {
 }
 
 func (state *State) StripUserReferences() {
+	stripObjectSlice(state.ApplicationAssets)
 	stripObjectSlice(state.Servers)
 	stripObjectSlice(state.ServerRoles)
 	stripObjectSlice(state.SecretAssets)

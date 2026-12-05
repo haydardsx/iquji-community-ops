@@ -28,15 +28,22 @@ func TestAuthorizedReleaseCanBeTrackedAndRetried(t *testing.T) {
 		"deploymentManagerServerId": serverID,
 		"swarmRuntime":              domain.Object{"services": []domain.Object{{"serverId": serverID, "slotKey": "main", "serviceName": "sample-main", "replicas": 1}}},
 	}
-	if _, err := s.runtime.UpsertApplicationConfig(ctx, id, config); err != nil {
-		t.Fatal(err)
-	}
 	permissions := []Permission{{"application_release", []string{id}, ModeDirect}, {"operation_get", []string{}, ModeDirect}}
 	_, token, err := s.grants.Add("发布客户端", permissions, []Rule{{"application_release", id}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	call := Call{"application_release", map[string]string{"target": id, "requestKey": "one"}}
+	if code, raw := request(s, "/call", token, call); code != 409 {
+		t.Fatalf("缺少配置的发布未拒绝：%d %s", code, raw)
+	}
+	before, err := s.runtime.Store.LoadState(ctx)
+	if err != nil || len(before.Tasks) != 0 {
+		t.Fatal("失败的发布创建了任务", err)
+	}
+	if _, err := s.runtime.UpsertApplicationConfig(ctx, id, config); err != nil {
+		t.Fatal(err)
+	}
 	for range 2 {
 		if code, out := request(s, "/call", token, call); code != 200 {
 			t.Fatalf("发布未能排队：%d %s", code, out)

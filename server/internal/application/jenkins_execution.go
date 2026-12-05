@@ -55,8 +55,14 @@ func (r *Runtime) executeManagedJenkinsRelease(ctx context.Context, task domain.
 	if plan == nil {
 		return "发布快照不存在", errors.New("RELEASE_PLAN_NOT_FOUND")
 	}
+	if err := deploymentPluginGuard(state, releasePlanRuntimeConfig(plan)); err != nil {
+		return "", err
+	}
 	if !runtimeReadinessAllPassed(deploymentRuntimeReadiness(state, releasePlanRuntimeConfig(plan))) {
 		return "发布节点未就绪", errors.New("JENKINS_RUNTIME_NOT_READY")
+	}
+	if err := r.beginGeneration(ctx, plan); err != nil {
+		return "", err
 	}
 	materials, err := r.trustedJenkinsMaterials(ctx, state, plan)
 	if err != nil {
@@ -243,5 +249,18 @@ func (r *Runtime) finalizeJenkinsFromBroker(ctx context.Context, runID string, f
 		return findObject(state.ReleasePlans, stringValue(run["releasePlanId"])), nil
 	}
 	status := stringValue(facts["status"])
+	if status == "succeeded" {
+		plan := findObject(state.ReleasePlans, stringValue(run["releasePlanId"]))
+		var task domain.Task
+		for _, candidate := range state.Tasks {
+			if candidate.ID == run["operationRunId"] {
+				task = candidate
+				break
+			}
+		}
+		if err := r.completeGeneration(ctx, task, plan); err != nil {
+			return nil, err
+		}
+	}
 	return r.RecordJenkinsReleaseCallback(ctx, domain.Object{"runId": runID, "releasePlanId": run["releasePlanId"], "applicationId": run["applicationId"], "status": status, "outputValues": facts["outputValues"], "artifacts": facts["artifacts"], "summary": facts["summary"], "commitSha": facts["commitSha"], "imageDigest": facts["imageDigest"], "jenkinsRun": domain.Object{"runId": runID, "status": status, "runNumber": facts["buildNumber"]}})
 }

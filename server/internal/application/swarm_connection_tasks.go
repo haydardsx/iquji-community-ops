@@ -134,16 +134,6 @@ func swarmServersRelated(state domain.State, left, right string) bool {
 	return cluster != "" && cluster == stringValue(serverRuntimeMetrics(findObject(state.Servers, right))["swarmClusterId"])
 }
 
-func activeSwarmMaintenanceForTask(state domain.State, task domain.Task) *domain.Task {
-	for _, existing := range state.Tasks {
-		if existing.ID != task.ID && swarmMaintenanceBlocksTask(existing) && swarmTaskTouchesServer(state, task, existing.TargetID) {
-			copy := existing
-			return &copy
-		}
-	}
-	return nil
-}
-
 func (r *Runtime) swarmConnectionExecutionContext(ctx context.Context, taskID string) (context.Context, func()) {
 	executionCtx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})

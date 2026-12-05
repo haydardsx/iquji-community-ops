@@ -34,7 +34,26 @@ func (r *Runtime) redirectRuntimeInput(ctx context.Context, state domain.State, 
 			r.appendRuntimeMessage(task, source, phase, level, message)
 		},
 	}
+	// 发现恢复的独立跳转沿用原文件标识，后续发布或移除才能核验同一份配置。
+	for _, field := range []string{"lastApplied", "pendingRemote"} {
+		previous := objectMapFromAny(objectMapFromAny(source["redirectRuntime"])[field])
+		if previous["gatewayServerId"] == gatewayID {
+			input.Route[field] = previous
+			if marker := stringValue(previous["remoteRouteMarker"]); deploymentRevisionPattern.MatchString(marker) {
+				if existing := stringValue(input.Route["remoteRouteMarker"]); existing != "" && existing != marker {
+					return RouteRuntimeInput{}, errors.New("DEPLOYMENT_ROUTE_CONFLICT")
+				}
+				input.Route["remoteRouteMarker"] = marker
+			}
+		}
+	}
 	if len(snapshot) > 0 {
+		if marker := stringValue(snapshot["remoteRouteMarker"]); deploymentRevisionPattern.MatchString(marker) {
+			if existing := stringValue(input.Route["remoteRouteMarker"]); existing != "" && existing != marker {
+				return RouteRuntimeInput{}, errors.New("DEPLOYMENT_ROUTE_CONFLICT")
+			}
+			input.Route["remoteRouteMarker"] = marker
+		}
 		input.Domains, input.Redirect = objectSlice(snapshot["domains"]), objectMapFromAny(snapshot["redirect"])
 		input.ClusterID, input.Network = stringValue(snapshot["clusterId"]), stringValue(snapshot["network"])
 		input.HTTPPort, input.HTTPSPort = numberValue(snapshot["httpPort"]), numberValue(snapshot["httpsPort"])

@@ -1,5 +1,6 @@
 import { createTranslator } from "@iquji-community/web-i18n";
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 import { opsCatalogs } from "@/shared/i18n";
 import { ApiError, errorMessage, operationErrorMessage } from "./client";
 
@@ -220,4 +221,13 @@ describe("结构化操作阻断原因", () => {
     expect(operationErrorMessage("RESTORE_CONFLICTS_PRESENT")).toContain("冲突");
     expect(operationErrorMessage("DATA_MAINTENANCE_ACTIVE_TASK")).toContain("操作任务");
   });
+});
+
+it("数据契约错误展示当前语言说明，不泄露校验 JSON", () => {
+  const result = z.object({ config: z.record(z.unknown()) }).safeParse({ config: null });
+  if (result.success) throw new Error("应拒绝 null");
+  expect(errorMessage(result.error)).toBe("返回的数据格式有误，请刷新后重试。");
+  expect(errorMessage(result.error, createTranslator(opsCatalogs["en-US"]))).toContain(
+    "unexpected format",
+  );
 });

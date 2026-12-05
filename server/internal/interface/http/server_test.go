@@ -142,6 +142,12 @@ func newTestAPI(t *testing.T) *testAPI {
 
 func TestManagedReleaseEndpointsRejectUnknownNestedFieldsAndTrailingJSON(t *testing.T) {
 	api := newTestAPI(t)
+	if err := api.store.MutateState(context.Background(), func(state *domain.State) error {
+		state.Applications = append(state.Applications, domain.Object{"id": "app_one", "projectId": domain.BuiltinProjectID, "name": "示例"})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
 	tests := []struct {
 		path string
 		body string
@@ -363,7 +369,7 @@ func TestReleaseConfirmationPolicyIgnoresLegacyFlagAndAcceptsQueuedRebuild(t *te
 	api := newTestAPI(t)
 	if err := api.store.MutateState(context.Background(), func(state *domain.State) error {
 		state.Applications = []domain.Object{{"id": "app_release", "name": "发布测试"}}
-		state.Servers = []domain.Object{{"id": "srv_release", "health": domain.Object{"metrics": domain.Object{"ssh": true, "docker": true, "jenkins": true, "jenkinsBundleVersion": "v16-jenkins-2.568.1", "swarm": true, "swarmRole": "manager", "swarmVerificationStatus": "verified", "swarmClusterId": "cluster_one", "traefik": true}}}}
+		state.Servers = []domain.Object{{"id": "srv_release", "health": domain.Object{"metrics": domain.Object{"ssh": true, "docker": true, "jenkins": true, "jenkinsBundleVersion": "v17-jenkins-2.568.1", "swarm": true, "swarmRole": "manager", "swarmVerificationStatus": "verified", "swarmClusterId": "cluster_one", "traefik": true}}}}
 		state.ApplicationDeploymentConfigs = []domain.Object{{"applicationId": "app_release", "buildServerId": "srv_release", "deploymentManagerServerId": "srv_release", "sourceConfig": domain.Object{"provider": "git", "repositoryUrl": "https://example.com/demo.git", "ref": "main", "refType": "branch", "sourcePath": ".", "jenkinsfilePath": "Jenkinsfile"}, "swarmRuntime": domain.Object{"services": []domain.Object{{"serverId": "srv_release", "slotKey": "web", "serviceName": "app-web"}}}}}
 		return nil
 	}); err != nil {

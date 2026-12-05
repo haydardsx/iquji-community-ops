@@ -81,11 +81,12 @@ def main():
     if not changes:
         raise ValueError("The version changelog is empty")
     notes = changes + "\n\n" + (
-        "iQuji Ops is **Source Available**. Individuals may use the unmodified software free of charge "
-        "for personal, noncommercial purposes. Company, organization or team use, modification, "
-        "redistribution and commercial use require separate permission.\n\n"
-        "iQuji Ops 采用**源码可见许可**。个人可免费原样使用本软件，用于个人非商业用途。"
-        "公司、组织或团队使用，以及修改、再分发和商业使用，均须取得单独许可。"
+        "iQuji Ops original content is licensed under **CC BY-NC-ND 4.0**. "
+        "Share unadapted material for noncommercial purposes with attribution; "
+        "commercial use and sharing adapted material require separate permission. "
+        "Third-party licenses and earlier grants remain in effect.\n\n"
+        "iQuji Ops 自有内容采用 **CC BY-NC-ND 4.0**。可在署名后非商业性分享未经演绎的内容；"
+        "商业使用或分享演绎内容须另行取得授权。第三方许可及既有授权继续有效。"
         f"[License／许可正文](https://github.com/{os.environ['GITHUB_REPOSITORY']}/blob/{tag}/LICENSE)\n\n"
         "Download the installer for your operating system and architecture.\n\n"
         "- macOS: choose the arm64 DMG for Apple silicon or the x64 DMG for Intel. "

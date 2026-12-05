@@ -32,6 +32,9 @@ func normalizeDomainAsset(collection string, input domain.Object, state domain.S
 		return input, nil
 	}
 	result := cloneObject(input)
+	if err := validateCertificateOwnerEntryChange(state, collection, existing, result); err != nil {
+		return nil, err
+	}
 	name := strings.TrimSpace(stringValue(result["name"]))
 	if name == "" {
 		return nil, errors.New("DOMAIN_ASSET_NAME_REQUIRED")
@@ -59,15 +62,20 @@ func normalizeDomainAsset(collection string, input domain.Object, state domain.S
 		}
 		if id := stringValue(result["certificateId"]); id != "" {
 			certificate := findObject(state.Certificates, id)
-			if certificate == nil || stringValue(certificate["issuer"]) != "lets_encrypt" || !containsString(objectStringSlice(certificate["domains"]), name) {
+			if !supportedManagedCertificate(certificate) || stringValue(certificate["signingReleasedAt"]) != "" || !containsString(objectStringSlice(certificate["domains"]), name) {
 				return nil, errors.New("DOMAIN_CERTIFICATE_INVALID")
 			}
 		}
 	case "certificates":
-		if stringValue(result["issuer"]) != "lets_encrypt" || stringValue(result["challengeType"]) != "http-01" {
+		if existing != nil {
+			if err := certificateAssetOperationActive(state, stringValue(existing["id"])); err != nil {
+				return nil, err
+			}
+		}
+		if !supportedManagedCertificate(result) {
 			return nil, errors.New("CERTIFICATE_ISSUER_UNSUPPORTED")
 		}
-		for _, key := range []string{"certificatePem", "privateKeyPem", "crtSecretRef", "keySecretRef"} {
+		for _, key := range []string{"certificatePem", "privateKeyPem", "crtSecretRef", "keySecretRef", "certPEM", "keyPEM", "certificatePEM", "privateKeyPEM"} {
 			if _, exists := result[key]; exists {
 				return nil, errors.New("CERTIFICATE_UPLOAD_UNSUPPORTED")
 			}
@@ -90,11 +98,28 @@ func normalizeDomainAsset(collection string, input domain.Object, state domain.S
 			return nil, errors.New("CERTIFICATE_RESOLVER_REQUIRED")
 		}
 		result["domains"], result["status"], result["renewalStatus"] = domains, "pending", "managed"
+		if err := validateCertificatePluginOwner(state, result, existing); err != nil {
+			return nil, err
+		}
+		if existing != nil && (stringValue(result["signingPluginInstanceId"]) != "" || stringValue(existing["signingReleasedAt"]) != "") {
+			for _, key := range []string{"status", "renewalStatus", "expiresAt", "fingerprint"} {
+				if value, ok := existing[key]; ok {
+					result[key] = value
+				}
+			}
+		}
 	case "resolvers":
 		if findObject(state.Ingresses, stringValue(result["ingressId"])) == nil {
 			return nil, errors.New("RESOLVER_INGRESS_REQUIRED")
 		}
 	case "ingresses":
+		// 入口显示名可以整理，自动派生身份不能随名称丢失或由调用方伪造。
+		if routeRevision(existing["managedVerificationEntry"]) != routeRevision(result["managedVerificationEntry"]) {
+			return nil, errors.New("DOMAIN_ASSET_MANAGED_IDENTITY_READ_ONLY")
+		}
+		if isManagedVerificationIngress(existing) {
+			result["managedVerificationEntry"] = true
+		}
 		ids := objectStringSlice(result["serverIds"])
 		if len(ids) == 0 {
 			return nil, errors.New("INGRESS_SERVER_REQUIRED")
@@ -113,6 +138,9 @@ func normalizeDomainAsset(collection string, input domain.Object, state domain.S
 	}
 	if existing != nil && domainAssetHasActiveRoute(state, collection, stringValue(existing["id"])) {
 		for _, key := range []string{"name", "certificateId", "issuer", "challengeType", "domains", "resolverId", "ingressId", "serverIds"} {
+			if key == "name" && (collection == "ingresses" || collection == "resolvers") {
+				continue
+			}
 			if routeRevision(existing[key]) != routeRevision(result[key]) {
 				return nil, errors.New("DOMAIN_ASSET_HAS_ACTIVE_ROUTE")
 			}
@@ -186,6 +214,12 @@ func validateDomainAssetDeletion(state domain.State, collection, id string) erro
 			}
 		}
 	case "certificates":
+		if err := certificateAssetOperationActive(state, id); err != nil {
+			return err
+		}
+		if stringValue(findObject(state.Certificates, id)["signingOwnerId"]) != "" {
+			return errors.New("CERTIFICATE_REMOTE_OWNER_ACTIVE")
+		}
 		if findObjectBy(state.Domains, "certificateId", id) != nil {
 			return errors.New("CERTIFICATE_HAS_DOMAIN")
 		}

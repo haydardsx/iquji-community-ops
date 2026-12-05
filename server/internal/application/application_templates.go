@@ -14,15 +14,18 @@ var templateIDPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,79}$`)
 
 func (r *Runtime) ApplicationTemplates(ctx context.Context) (domain.Object, error) {
 	state, err := r.Store.LoadState(ctx)
-	return domain.Object{"version": 1, "items": state.ApplicationTemplates}, err
+	return domain.Object{"version": 2, "items": state.ApplicationTemplates}, err
 }
 
 func validateApplicationTemplate(item domain.Object) error {
 	id, _ := item["id"].(string)
 	name, _ := item["name"].(string)
 	description, described := item["description"].(string)
-	if !objectOnlyContainsKeys(item, "id", "name", "description", "config") || !templateIDPattern.MatchString(id) || id == "import" || strings.TrimSpace(name) == "" || len(name) > 240 || !described || len(description) > 4000 {
+	if !objectOnlyContainsKeys(item, "id", "name", "description", "config", "plugins") || !templateIDPattern.MatchString(id) || id == "import" || strings.TrimSpace(name) == "" || len(name) > 240 || !described || len(description) > 4000 {
 		return errors.New("APPLICATION_TEMPLATE_INVALID")
+	}
+	if err := validateTemplatePlugins(item["plugins"]); err != nil {
+		return err
 	}
 	cfg := objectMapFromAny(item["config"])
 	if !objectOnlyContainsKeys(cfg, "sourceConfig", "swarmRuntime", "environmentVariables", "outputVariables") {

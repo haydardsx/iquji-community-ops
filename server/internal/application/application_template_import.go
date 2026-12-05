@@ -24,7 +24,7 @@ type TemplateImport struct {
 
 func (r *Runtime) ImportApplicationTemplates(ctx context.Context, input TemplateImport, preview bool) (domain.Object, error) {
 	doc := input.Document
-	if !objectOnlyContainsKeys(doc, "version", "items") || !integerInRange(doc["version"], 1, 1) || !applicationObjectArray(doc["items"]) {
+	if !objectOnlyContainsKeys(doc, "version", "items") || !integerInRange(doc["version"], 1, 2) || !applicationObjectArray(doc["items"]) {
 		return nil, errors.New("APPLICATION_TEMPLATE_DOCUMENT_INVALID")
 	}
 	items := objectSlice(doc["items"])

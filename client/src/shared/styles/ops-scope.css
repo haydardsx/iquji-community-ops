@@ -63,6 +63,17 @@
 }
 
 /* 左侧主卡片。 */
+.ops-selection-card-container {
+  position: relative;
+  min-width: 0;
+}
+.ops-selection-card__trailing {
+  position: absolute;
+  top: var(--iquji-space-3);
+  right: var(--iquji-space-3);
+  display: flex;
+  align-items: center;
+}
 .ops-selection-card {
   align-items: stretch;
   background: var(--iquji-color-surface);
@@ -115,6 +126,10 @@
   gap: var(--iquji-space-2);
   justify-content: space-between;
   width: 100%;
+}
+.ops-selection-card-container[data-trailing="true"] .ops-selection-card__top-row {
+  padding-right: 22px;
+  box-sizing: border-box;
 }
 
 .ops-selection-card__title-group {

@@ -43,15 +43,24 @@ func readInventoryRoutes(ctx context.Context, client *ssh.Client, apps []domain.
 	if len(apps) == 0 {
 		return nil
 	}
+	provider, hasProvider, err := readInventoryGateway(ctx, client)
+	if err != nil {
+		return err
+	}
+	migrated := map[string]bool{}
+	if hasProvider {
+		migrated = appendGatewayInventoryRoutes(apps, provider, gateway)
+	}
 	dir := traefikRemoteRoot + "/dynamic"
 	cmd := "if [ -d " + shellQuote(dir) + " ]; then for f in " + shellQuote(dir) + "/route-*.yml; do [ -f \"$f\" ] && [ ! -L \"$f\" ] && printf '%s\\n' \"${f##*/}\"; done; fi; printf '\\n__IQUOPS_OK__'"
 	names, err := inventoryCommand(ctx, client, cmd, 65536)
 	if err != nil {
 		return err
 	}
+	upgrades := []domain.Object{}
 	for _, name := range strings.Fields(names) {
 		marker := strings.TrimSuffix(strings.TrimPrefix(name, "route-"), ".yml")
-		if !deploymentRevisionPattern.MatchString(marker) || name != "route-"+marker+".yml" {
+		if migrated[marker] || !deploymentRevisionPattern.MatchString(marker) || name != "route-"+marker+".yml" {
 			continue
 		}
 		path := shellQuote(dir + "/" + name)
@@ -63,8 +72,11 @@ func readInventoryRoutes(ctx context.Context, client *ssh.Client, apps []domain.
 		if app != nil && route != nil {
 			route["gatewayServerId"] = gateway
 			app["routes"] = append(objectSlice(app["routes"]), route)
+		} else if upgrade := parseInventoryUpgrade(marker, raw); upgrade != nil {
+			upgrades = append(upgrades, upgrade)
 		}
 	}
+	attachInventoryUpgrades(apps, upgrades, gateway)
 	return nil
 }
 func parseInventoryRoute(marker, raw string, apps []domain.Object) (domain.Object, domain.Object) {
@@ -204,9 +216,15 @@ func parseInventoryRoute(marker, raw string, apps []domain.Object) (domain.Objec
 
 // 锁由同一条 SSH 会话持有，发布、核验和失败回滚之间其他电脑不能替换同一文件。
 func lockDeploymentRoute(ctx context.Context, client *ssh.Client, input RouteRuntimeInput) (func(), error) {
-	if input.ApplicationID == "" {
-		return func() {}, nil
-	}
+	return lockRemoteGatewayFile(ctx, client, "route-"+deploymentRouteMarker(input.Route)+".lock")
+}
+
+// 同一网关的路由变更和旧代清理共享锁，防止另一客户端把待清理服务重新接流。
+func lockGatewayMutation(ctx context.Context, client *ssh.Client) (func(), error) {
+	return lockRemoteGatewayFile(ctx, client, "gateway-mutations.lock")
+}
+
+func lockRemoteGatewayFile(ctx context.Context, client *ssh.Client, filename string) (func(), error) {
 	session, err := client.NewSession()
 	if err != nil {
 		return nil, err
@@ -222,7 +240,7 @@ func lockDeploymentRoute(ctx context.Context, client *ssh.Client, input RouteRun
 		return nil, err
 	}
 	dir := traefikRemoteRoot + "/route-backups"
-	lock := dir + "/route-" + deploymentRouteMarker(input.Route) + ".lock"
+	lock := dir + "/" + filename
 	// 在当前会话的文件描述符上持锁，兼容 BusyBox 和 util-linux 的 flock。
 	command := "set -eu; mkdir -p " + shellQuote(dir) + "; exec 9>" + shellQuote(lock) +
 		"; i=0; until flock -n 9; do i=$((i+1)); [ \"$i\" -lt 40 ] || exit 1; sleep 1; done; printf 'locked\\n'; exec cat >/dev/null"
@@ -251,7 +269,11 @@ func lockDeploymentRoute(ctx context.Context, client *ssh.Client, input RouteRun
 
 // 对已接管的旧文件校验现有标记，防止对同一入口提交过期的路由草稿。
 func checkRecoveredRoute(ctx context.Context, client *ssh.Client, input RouteRuntimeInput, removing bool) error {
-	if input.ApplicationID == "" {
+	_, _, backup := deploymentRoutePaths(input.Route)
+	if err := remoteRun(ctx, client, "test ! -e "+shellQuote(backup+".provider")); err != nil {
+		return errors.New("ROUTE_GATEWAY_PROVIDER_REQUIRED")
+	}
+	if input.ApplicationID == "" && len(possibleRouteSnapshots(input.Route)) == 0 && stringValue(input.Route["remoteRouteMarker"]) == "" {
 		return nil
 	}
 	path, _, _ := deploymentRoutePaths(input.Route)
@@ -285,7 +307,7 @@ func checkRecoveredRoute(ctx context.Context, client *ssh.Client, input RouteRun
 		return nil
 	}
 	for _, snap := range possibleRouteSnapshots(input.Route) {
-		if snap["revision"] == actual {
+		if snap["gatewayServerId"] == input.Gateway["id"] && snap["revision"] == actual {
 			return nil
 		}
 	}

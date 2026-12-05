@@ -141,6 +141,9 @@ func (r *Runtime) RecordJenkinsReleaseCallback(ctx context.Context, input domain
 				return errors.New("JENKINS_CALLBACK_RUN_MISMATCH")
 			}
 			if status == "succeeded" {
+				if generation := objectMapFromAny(next["generation"]); len(generation) > 0 && generation["phase"] != "switched" {
+					return errors.New("APPLICATION_GENERATION_CUTOVER_REQUIRED")
+				}
 				if raw := input["artifacts"]; raw != nil || registrySyncConfig(objectMapFromAny(next["buildSnapshot"]))["enabled"] == true {
 					facts, err := verifiedGitArtifactFacts(raw, next, runID)
 					if err != nil {
@@ -264,9 +267,9 @@ func (r *Runtime) ProjectApplications(ctx context.Context, projectID string) (ma
 	if err != nil {
 		return nil, err
 	}
-	items := filterObjectsBy(state.Applications, "projectId", projectID)
+	items := filterObjectsBy(state.ApplicationAssets, "projectId", projectID)
 	for index, app := range items {
-		items[index] = applicationWithInputStatus(state, app)
+		items[index] = applicationAssetView(state, app)
 	}
 	return map[string]any{"items": items}, nil
 }

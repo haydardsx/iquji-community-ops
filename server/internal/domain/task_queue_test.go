@@ -58,3 +58,19 @@ func TestJenkinsAccessResourcesIncludeInterruptedRemoteChanges(t *testing.T) {
 		}
 	}
 }
+
+func TestTunnelGatewayLocksFollowRunAndCertificateReferences(t *testing.T) {
+	state := EmptyState()
+	state.Servers = []Object{{"id": "frps"}, {"id": "gateway", "secretAssetIds": []string{"gateway-key"}}}
+	state.Domains = []Object{{"id": "domain-example", "name": "app.example.test", "certificateId": "certificate-example"}}
+	state.FrpTunnelRuns = []FrpTunnelRun{{ID: "run-example", ServerID: "frps", GatewayServerID: "gateway", Mappings: []FrpTunnelMapping{{PublicDomain: "app.example.test"}}}}
+	locks := CurrentTaskResources(state, Task{TargetKind: "frp_tunnel_run", TargetID: "run-example", Payload: Object{"serverId": "stale", "gatewayServerId": "stale"}})
+	for _, key := range []string{"server:frps", "server:gateway", "secret_asset:gateway-key", "domain:domain-example", "certificate:certificate-example"} {
+		if !TaskLocksConflict(locks, []TaskResourceLock{{Key: key, Exclusive: true}}) {
+			t.Fatal("固定运行引用未参与维护互斥", key)
+		}
+	}
+	if TaskLocksConflict(locks, []TaskResourceLock{{Key: "server:stale", Exclusive: true}}) {
+		t.Fatal("错误使用已变更定义而非运行绑定")
+	}
+}

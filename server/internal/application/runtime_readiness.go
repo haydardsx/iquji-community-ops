@@ -15,7 +15,7 @@ type runtimeReadinessCheck struct {
 }
 
 func deploymentRuntimeReadiness(state domain.State, config domain.Object) []runtimeReadinessCheck {
-	checks := []runtimeReadinessCheck{}
+	checks := generationReadiness(state, config)
 	buildServerID := stringValue(config["buildServerId"])
 	managerID := stringValue(config["deploymentManagerServerId"])
 	application := findObject(state.Applications, stringValue(config["applicationId"]))
@@ -46,9 +46,9 @@ func deploymentRuntimeReadiness(state domain.State, config domain.Object) []runt
 			checks = append(checks, runtimeReadinessCheck{
 				Code:    "JENKINS_APPLICATION_BUNDLE_UPDATE_REQUIRED",
 				Target:  domain.Resource("server", buildServerID, "构建服务器"),
-				Passed:  jenkinsRuntimeBundleRevision(buildServer) >= 16,
-				Summary: "请将构建服务器的 Jenkins 受管运行包更新至 v16 或更高版本后发布",
-				Details: domain.Object{"requiredBundleRevision": 16},
+				Passed:  jenkinsRuntimeBundleRevision(buildServer) >= 17,
+				Summary: "请将构建服务器的 Jenkins 受管运行包更新至 v17 或更高版本后发布",
+				Details: domain.Object{"requiredBundleRevision": 17},
 			})
 		}
 	}

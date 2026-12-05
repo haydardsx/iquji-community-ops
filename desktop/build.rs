@@ -51,6 +51,20 @@ fn main() {
         );
     }
     for arch in ["amd64", "arm64"] {
+        for (package, name) in [
+            ("./cmd/plugin-host", "iquops-plugin-host"),
+            ("./cmd/health-plugin", "iquops-health-plugin"),
+            ("./cmd/cert-plugin", "iquops-cert-plugin"),
+            ("./cmd/tinyslb", "iquops-tinyslb"),
+        ] {
+            build_go(
+                &root.join("server"),
+                package,
+                &runtime.join(format!("{name}-linux-{arch}")),
+                "linux",
+                arch,
+            );
+        }
         build_go(
             &root.join("agent"),
             ".",

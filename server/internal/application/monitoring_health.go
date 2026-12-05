@@ -83,7 +83,7 @@ func monitoringServerConnectionStatus(server, agent domain.Object, now time.Time
 func filterSupersededAgentProbe(state domain.State, serverID string, result domain.Object) domain.Object {
 	agent := findObjectBy(state.MonitoringAgents, "serverId", serverID)
 	startedAt := stringValue(result["checkedAt"])
-	if startedAt == "" || !observedAfter(stringValue(agent["installedAt"]), startedAt) {
+	if startedAt == "" || !observedAfter(firstNonEmptyString(stringValue(agent["lifecycleAt"]), stringValue(agent["installedAt"])), startedAt) {
 		return result
 	}
 	filtered := cloneObject(result)

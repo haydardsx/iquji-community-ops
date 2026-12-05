@@ -1,9 +1,11 @@
 import {
-  IqujiAlert,
   IqujiBadge,
   IqujiButton,
   IqujiConfirmDialog,
+  IqujiDiagnosticBanner,
   IqujiLoadingState,
+  IqujiPanel,
+  IqujiTag,
 } from "@iquji-community/web-component";
 import { IqujiIcon, type IqujiIconName } from "@iquji-community/web-icons";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -13,10 +15,11 @@ import { useI18n } from "@/shared/i18n";
 import { OperationActivityDot } from "@/shared/operations/activity";
 import { useOperationTracker } from "@/shared/operations/operation-tracker";
 import { useConfirmedOperation } from "@/shared/operations/use-confirmed-operation";
+import { FieldHelp } from "@/shared/ui/field-help";
 import { InspectorDrawer } from "@/shared/ui/inspector-drawer";
 import { useOpenOperationLog } from "@/shared/ui/operation-log-drawer";
 import { RecordSnippet } from "@/shared/ui/record-snippet";
-import { SectionPanel } from "@/shared/ui/section-panel";
+import { RequestErrorNotice } from "@/shared/ui/request-error-notice";
 import { useOperationError } from "@/shared/ui/use-operation-feedback";
 import { ApplicationBuildArtifacts } from "./ApplicationBuildArtifacts";
 import { BuildArtifactDrawer, type BuildArtifactSelection } from "./BuildArtifactDrawer";
@@ -136,115 +139,112 @@ export function ApplicationBuildSection({
   const buildCount = builds.data?.items.length ?? 0;
   const activeState = active ? buildState(active, t) : null;
   return (
-    <SectionPanel
+    <IqujiPanel
       className="ops-build-panel"
-      icon="rocket"
-      title={containerSource ? submitLabel : t("projects.buildSectionTitle")}
-      description={t("projects.buildSectionDesc")}
-      actions={
-        <div className="ops-build-panel__actions">
-          <IqujiButton
-            compact
-            variant="secondary"
-            iconStart={<IqujiIcon decorative name="clock" size={14} />}
-            onClick={openHistory}
-          >
-            <span className="ops-build-panel__records-label">
-              <span>{historyLabel}</span>
-              <OperationActivityDot scope={{ applicationId, action }} />
-              {buildCount > 0 ? <span className="ops-build-panel__count">{buildCount}</span> : null}
-            </span>
-          </IqujiButton>
-          <IqujiButton
-            compact
-            variant="primary"
-            disabled={operation.isPending || (!operation.operationId && (dirty || !configured))}
-            data-ops-guide-action="application_release"
-            onClick={() => setConfirm(true)}
-          >
-            {operation.operationId ? t("projects.retryBuildConfirm") : submitLabel}
-          </IqujiButton>
+      header={
+        <div className="ops-panel-header">
+          <div className="ops-panel-header__copy">
+            <h3 className="ops-panel-header__title ops-label-with-help">
+              <IqujiIcon decorative name="rocket" size={16} />
+              <span>{containerSource ? submitLabel : t("projects.buildSectionTitle")}</span>
+              <FieldHelp
+                label={containerSource ? submitLabel : t("projects.buildSectionTitle")}
+                help={t("projects.buildSectionDesc")}
+              />
+            </h3>
+          </div>
+          <div className="ops-build-panel__actions">
+            <IqujiButton
+              compact
+              variant="secondary"
+              iconStart={<IqujiIcon decorative name="clock" size={14} />}
+              onClick={openHistory}
+            >
+              <span className="ops-build-panel__records-label">
+                <span>{historyLabel}</span>
+                <OperationActivityDot
+                  scopes={[
+                    { applicationId, action: "deploy_application" },
+                    { applicationId, action: "request_jenkins_release" },
+                  ]}
+                  interactive={false}
+                />
+                {buildCount > 0 ? (
+                  <span className="ops-build-panel__count">{buildCount}</span>
+                ) : null}
+              </span>
+            </IqujiButton>
+            <IqujiButton
+              compact
+              variant="primary"
+              disabled={operation.isPending || (!operation.operationId && (dirty || !configured))}
+              data-ops-guide-action="application_release"
+              onClick={() => setConfirm(true)}
+            >
+              {operation.operationId ? t("projects.retryBuildConfirm") : submitLabel}
+            </IqujiButton>
+          </div>
         </div>
       }
     >
       <div className="ops-build-panel__body">
         {active && activeState ? (
-          <div className="ops-build-status-banner" data-tone="active">
-            <div className="ops-build-status-banner__main">
-              <span className="ops-build-status-banner__icon-badge" data-tone="active">
-                <IqujiIcon decorative name="loader" size={18} />
+          <IqujiDiagnosticBanner
+            tone="info"
+            title={
+              <span className="ops-overview-inline-meta">
+                <span>{activeState.phase}</span>
+                <IqujiBadge tone={stateTone(active.status)}>
+                  {stateLabel(active.status, t)}
+                </IqujiBadge>
               </span>
-              <div className="ops-build-status-banner__copy">
-                <div className="ops-build-status-banner__headline">
-                  <strong className="ops-build-status-banner__title">{activeState.phase}</strong>
-                  <IqujiBadge tone={stateTone(active.status)}>
-                    {stateLabel(active.status, t)}
-                  </IqujiBadge>
-                </div>
-                <p className="ops-build-status-banner__text">{t("operations.activeBuildQueue")}</p>
-              </div>
-            </div>
-          </div>
+            }
+            description={t("operations.activeBuildQueue")}
+          />
         ) : null}
 
         {dirty ? (
-          <div className="ops-build-status-banner" data-tone="warning">
-            <div className="ops-build-status-banner__main">
-              <span className="ops-build-status-banner__icon-badge" data-tone="warning">
-                <IqujiIcon decorative name="circle-alert" size={18} />
-              </span>
-              <div className="ops-build-status-banner__copy">
-                <strong className="ops-build-status-banner__title">
-                  {t("projects.saveFirstTitle")}
-                </strong>
-                <p className="ops-build-status-banner__text">{t("projects.saveFirstPrompt")}</p>
-              </div>
-            </div>
-          </div>
+          <IqujiDiagnosticBanner
+            tone="warning"
+            title={t("projects.saveFirstTitle")}
+            description={t("projects.saveFirstPrompt")}
+          />
         ) : null}
 
         {!dirty && !active && !configured ? (
-          <div className="ops-build-status-banner" data-tone="muted">
-            <div className="ops-build-status-banner__main">
-              <span className="ops-build-status-banner__icon-badge" data-tone="muted">
-                <IqujiIcon decorative name="circle-info" size={18} />
-              </span>
-              <div className="ops-build-status-banner__copy">
-                <strong className="ops-build-status-banner__title">
-                  {t("projects.incompleteConfigTitle")}
-                </strong>
-                <p className="ops-build-status-banner__text">
-                  {t("projects.incompleteConfigPrompt")}
-                </p>
-              </div>
-            </div>
-          </div>
+          <IqujiDiagnosticBanner
+            tone="neutral"
+            title={t("projects.incompleteConfigTitle")}
+            description={t("projects.incompleteConfigPrompt")}
+          />
         ) : null}
 
         {!dirty && !active && configured ? (
-          <div className="ops-build-status-banner" data-tone="ready">
-            <div className="ops-build-status-banner__main">
-              <span className="ops-build-status-banner__icon-badge" data-tone="ready">
-                <IqujiIcon decorative name="check-circle" size={18} />
-              </span>
-              <div className="ops-build-status-banner__copy">
-                <strong className="ops-build-status-banner__title">
-                  {t("projects.readyToBuildTitle")}
-                </strong>
-                <p className="ops-build-status-banner__text">{t("projects.readyToBuildPrompt")}</p>
+          <IqujiDiagnosticBanner
+            tone="success"
+            title={t("projects.readyToBuildTitle")}
+            description={t("projects.readyToBuildPrompt")}
+            action={
+              <div className="ops-overview-inline-meta">
+                <IqujiTag
+                  size="sm"
+                  iconStart={
+                    <IqujiIcon decorative name={containerSource ? "container" : "code"} size={12} />
+                  }
+                  tone="neutral"
+                >
+                  {containerSource ? t("projects.imageSource") : t("projects.sourceGit")}
+                </IqujiTag>
+                <IqujiTag
+                  size="sm"
+                  iconStart={<IqujiIcon decorative name="server" size={12} />}
+                  tone="neutral"
+                >
+                  {t("projects.targetCluster")}
+                </IqujiTag>
               </div>
-            </div>
-            <div className="ops-build-status-banner__meta">
-              <span className="ops-build-status-banner__chip">
-                <IqujiIcon decorative name={containerSource ? "container" : "code"} size={13} />
-                {containerSource ? t("projects.imageSource") : t("projects.sourceGit")}
-              </span>
-              <span className="ops-build-status-banner__chip">
-                <IqujiIcon decorative name="server" size={13} />
-                {t("projects.targetCluster")}
-              </span>
-            </div>
-          </div>
+            }
+          />
         ) : null}
       </div>
       <InspectorDrawer
@@ -273,9 +273,10 @@ export function ApplicationBuildSection({
       >
         {builds.isLoading ? <IqujiLoadingState label={t("projects.readingRecords")} /> : null}
         {builds.error ? (
-          <IqujiAlert title={t("projects.readRecordsFailed")} tone="danger">
-            {errorMessage(builds.error)}
-          </IqujiAlert>
+          <RequestErrorNotice
+            title={t("projects.readRecordsFailed")}
+            message={errorMessage(builds.error)}
+          />
         ) : null}
         {builds.data?.items.length === 0 ? (
           <div className="ops-build-empty">
@@ -515,6 +516,6 @@ export function ApplicationBuildSection({
       {artifact ? (
         <BuildArtifactDrawer artifact={artifact} onClose={() => setArtifact(null)} />
       ) : null}
-    </SectionPanel>
+    </IqujiPanel>
   );
 }

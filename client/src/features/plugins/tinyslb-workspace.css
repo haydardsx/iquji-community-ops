@@ -1,0 +1,218 @@
+.ops-slb-workspace {
+  display: flex;
+  flex-direction: column;
+  gap: var(--iquji-space-4, 16px);
+  min-width: 0;
+}
+.ops-slb-workspace > .ops-plugin-application-context {
+  margin-bottom: 0;
+}
+.ops-slb-toolbar {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--iquji-space-3, 12px);
+  justify-content: space-between;
+}
+.ops-slb-toolbar__heading {
+  align-items: center;
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  gap: var(--iquji-space-2, 8px) var(--iquji-space-3, 12px);
+  min-width: 0;
+}
+.ops-slb-toolbar__server {
+  min-width: 200px;
+}
+.ops-slb-binding {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--iquji-space-2, 8px);
+}
+.ops-slb-binding__controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--iquji-space-2, 8px);
+}
+.ops-slb-binding__select {
+  width: 220px;
+  max-width: 100%;
+  min-width: 0;
+}
+.ops-slb-port-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 12px;
+}
+.ops-slb-port {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px;
+  border: 1px solid var(--iquji-color-border);
+  border-radius: 10px;
+}
+.ops-slb-port__identity {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.ops-slb-port__identity small {
+  color: var(--iquji-color-muted);
+}
+.ops-slb-port__input {
+  width: 130px;
+  flex-shrink: 0;
+}
+.ops-slb-rows {
+  display: grid;
+  gap: 0;
+}
+.ops-slb-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--iquji-color-border);
+}
+.ops-slb-row:last-child {
+  border-bottom: 0;
+}
+.ops-slb-row[data-selected] {
+  background: var(--iquji-color-surface-hover);
+}
+.ops-slb-row__copy {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+  min-width: 0;
+}
+.ops-slb-row__copy small {
+  color: var(--iquji-color-muted);
+}
+.ops-slb-state-cell {
+  align-items: flex-start;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ops-slb-state-cell small {
+  color: var(--iquji-color-muted);
+  font-size: var(--iquji-font-size-caption, 12px);
+}
+.ops-slb-summary {
+  align-items: center;
+  color: var(--iquji-color-muted);
+  display: inline-flex;
+  flex-wrap: wrap;
+  font-size: var(--iquji-font-size-caption, 12px);
+  gap: var(--iquji-space-2, 8px);
+}
+.ops-slb-routes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--iquji-space-4, 16px);
+}
+.ops-slb-route {
+  display: flex;
+  flex-direction: column;
+  gap: var(--iquji-space-2, 8px);
+  min-width: 0;
+}
+.ops-slb-route__header {
+  align-items: center;
+  display: flex;
+  gap: var(--iquji-space-3, 12px);
+  justify-content: space-between;
+}
+.ops-slb-route__header strong {
+  color: var(--iquji-color-text);
+  font-size: var(--iquji-font-size-body-sm, 14px);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.ops-slb-route__header code {
+  color: var(--iquji-color-muted);
+  font-family: var(--iquji-font-mono);
+  font-size: 11px;
+  flex-shrink: 0;
+}
+.ops-slb-route__empty {
+  color: var(--iquji-color-muted);
+  font-size: var(--iquji-font-size-body-sm, 13px);
+  padding: var(--iquji-space-3, 12px) var(--iquji-space-4, 16px);
+}
+.ops-slb-empty-card {
+  padding: var(--iquji-space-2, 8px);
+}
+.ops-slb-empty-card .iquji-empty-state {
+  min-height: 150px;
+}
+@media (max-width: 760px) {
+  .ops-slb-binding {
+    align-items: stretch;
+  }
+  .ops-slb-binding__select {
+    width: 100%;
+    flex: 1 1 180px;
+  }
+  .ops-slb-port-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.ops-slb-direct {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  padding: 4px 0;
+}
+.ops-slb-direct__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.ops-slb-direct__header h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+.ops-slb-direct__body {
+  display: grid;
+  gap: 16px;
+}
+.ops-slb-direct__empty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 0;
+  border-top: 1px solid var(--iquji-color-border);
+}
+.ops-slb-direct__empty p,
+.ops-slb-direct__hint {
+  margin: 0;
+  color: var(--iquji-color-muted);
+  font-size: 13px;
+}
+.ops-slb-direct__actual {
+  display: grid;
+  gap: 8px;
+}
+.ops-slb-direct__actual h4 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 500;
+}
+.ops-slb-direct__actual p {
+  margin: 0;
+  font-size: 13px;
+}

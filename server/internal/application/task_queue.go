@@ -42,6 +42,9 @@ func reuseTaskRequest(ctx context.Context, state domain.State, task *domain.Task
 }
 
 func enqueueTaskRequest(ctx context.Context, state *domain.State, task *domain.Task) error {
+	if err := gatewayDriverTaskGuard(*task); err != nil {
+		return err
+	}
 	if reused, err := reuseTaskRequest(ctx, *state, task); reused || err != nil {
 		return err
 	}

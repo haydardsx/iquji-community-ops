@@ -9,12 +9,14 @@ import { IqujiIcon } from "@iquji-community/web-icons";
 import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useMemo, useState } from "react";
 import { workspacePages } from "@/contracts/pages";
-import type { SwarmNetworkRecord } from "@/features/swarm/components/SwarmNetworksTable";
-import type { SwarmNodeRecord } from "@/features/swarm/components/SwarmNodesTable";
-import type { SwarmServiceRecord } from "@/features/swarm/components/SwarmServicesTable";
-import type { SwarmTaskRecord } from "@/features/swarm/components/SwarmTasksTable";
 import { useI18n } from "@/shared/i18n";
 import type { MonitoringServer, SwarmOverview } from "../api";
+import type {
+  SwarmNetworkRecord,
+  SwarmNodeRecord,
+  SwarmServiceRecord,
+  SwarmTaskRecord,
+} from "../swarm-types";
 import { MonitoringSwarmNodeRow } from "./MonitoringSwarmNodeRow";
 
 export function MonitoringSwarmView({

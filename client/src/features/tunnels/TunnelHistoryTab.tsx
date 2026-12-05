@@ -1,6 +1,5 @@
 import {
   type ColumnDef,
-  IqujiAlert,
   IqujiBadge,
   IqujiButton,
   IqujiDataTable,
@@ -16,6 +15,7 @@ import { useI18n } from "@/shared/i18n";
 import { OperationActivityDot } from "@/shared/operations/activity";
 import { InspectorDrawer } from "@/shared/ui/inspector-drawer";
 import { OperationLogViewerPanel } from "@/shared/ui/operation-log-viewer-panel";
+import { RequestErrorNotice } from "@/shared/ui/request-error-notice";
 import { fetchTunnelRuns } from "./api";
 import type { FrpTunnelRun } from "./types";
 import {
@@ -134,9 +134,10 @@ export function TunnelHistoryTab({
   return (
     <div className="ops-stack">
       {runs.isError ? (
-        <IqujiAlert title={t("tunnels.historyLoadFailed")} tone="danger">
-          {errorMessage(runs.error)}
-        </IqujiAlert>
+        <RequestErrorNotice
+          title={t("tunnels.historyLoadFailed")}
+          message={errorMessage(runs.error)}
+        />
       ) : null}
       {latestFailure ? (
         <IqujiDiagnosticBanner

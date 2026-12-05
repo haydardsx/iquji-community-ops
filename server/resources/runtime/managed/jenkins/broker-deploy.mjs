@@ -73,6 +73,7 @@ async function loadImage(run, target, file, local) {
 export function serviceArgs(materials, service, variant, existing) {
   const labels = { 'iquops.owner': 'iquops', 'iquops.application-id': materials.applicationId, 'iquops.service-slot': service.slotKey, 'traefik.enable': 'true', 'traefik.swarm.network': materials.network, [`traefik.http.services.${service.serviceName}.loadbalancer.server.port`]: String(materials.containerPort) };
   if (materials.deploymentManifest) labels['iquops.deployment.v1'] = materials.deploymentManifest;
+  if (materials.releasePlanId) labels['iquops.release-plan'] = materials.releasePlanId;
   const ports = service.ports ?? [{name:'web', protocol:'http', targetPort:materials.containerPort, publishedPort:service.publishedPort}];
   const http = ports.find(port => port.protocol === 'http');
   if (http) labels[`traefik.http.services.${service.serviceName}.loadbalancer.server.port`] = String(http.targetPort);
@@ -186,6 +187,12 @@ async function submitVersionedSpec(remote, gateway, materials, service, variant,
   if (spec.Name !== service.serviceName || spec.Labels['iquops.deployment.v1'] !== materials.deploymentManifest) fail('JENKINS_DEPLOY_SERVICE_INVALID');
   spec.TaskTemplate.ContainerSpec.Image = variant.image;
   spec.TaskTemplate.Networks = [{ Target: materials.networkId }];
+  // 已交付的同一发布只核验，不重复 ForceUpdate，避免恢复时中断候选连接。
+  if (materials.releasePlanId && previous?.Spec?.Labels?.['iquops.release-plan'] === materials.releasePlanId) {
+    if (previous.Spec.Labels['iquops.deployment.v1'] !== materials.deploymentManifest ||
+        previous.Spec.TaskTemplate?.ContainerSpec?.Image?.split('@')[0] !== variant.image) fail('DEPLOYMENT_MANIFEST_CONFLICT');
+    return;
+  }
   let endpoint = '/services/create';
   if (previous) {
     const version = previous.Version?.Index;

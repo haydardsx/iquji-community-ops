@@ -45,6 +45,13 @@ func (r *Runtime) JenkinsAccess(ctx context.Context, id string) (domain.Object, 
 	metrics := serverRuntimeMetrics(server)
 	access := objectMapFromAny(server["jenkinsAccess"])
 	result := domain.Object{"status": firstNonEmptyString(stringValue(access["status"]), "unbound"), "viewerUsername": "iquops-viewer", "ready": metrics["jenkins"] == true, "version": stringValue(metrics["jenkinsVersion"]), "checkedAt": stringValue(health["checkedAt"])}
+	instance, gatewayErr := jenkinsAccessGateway(state, id, id)
+	result["gatewayAvailable"] = gatewayErr == nil
+	if gatewayErr != nil {
+		result["gatewayErrorCode"] = gatewayErr.Error()
+	} else {
+		result["gatewayInstanceId"] = instance["id"]
+	}
 	for _, key := range []string{"domainId", "gatewayServerId", "url"} {
 		result[key] = stringValue(objectMapFromAny(access["applied"])[key])
 	}
@@ -78,6 +85,7 @@ func (r *Runtime) CreateJenkinsAccess(ctx context.Context, id string, input Jenk
 				return err
 			}
 			task.Payload["domainId"], task.Payload["gatewayServerId"] = snapshot["domainId"], snapshot["gatewayServerId"]
+			task.Payload["gatewayInstanceId"] = snapshot["gatewayInstanceId"]
 			ref := domain.NewID("pending_secret")
 			task.Payload["stagedSecretRef"] = ref
 			materials[ref] = input.ViewerPassword
@@ -92,10 +100,11 @@ func (r *Runtime) jenkinsAccessBinding(state domain.State, id, domainID, gateway
 	if serverRuntimeMetrics(server)["jenkins"] != true || jenkinsRuntimeBundleRevision(server) < 13 {
 		return nil, errors.New("JENKINS_ACCESS_UPGRADE_REQUIRED")
 	}
-	gateway := findObject(state.Servers, gatewayID)
-	if gateway == nil || serverRuntimeMetrics(gateway)["traefik"] != true {
-		return nil, errors.New("DOMAIN_REDIRECT_GATEWAY_REQUIRED")
+	instance, err := jenkinsAccessGateway(state, id, gatewayID)
+	if err != nil {
+		return nil, err
 	}
+	gateway := findObject(state.Servers, gatewayID)
 	asset := findObject(state.Domains, domainID)
 	bound, err := routeDomainSnapshot(state, asset, gatewayID)
 	if err != nil {
@@ -116,5 +125,5 @@ func (r *Runtime) jenkinsAccessBinding(state domain.State, id, domainID, gateway
 	if port != 443 {
 		publicHost = net.JoinHostPort(host, strconv.Itoa(port))
 	}
-	return domain.Object{"domainId": domainID, "gatewayServerId": gatewayID, "host": host, "certificateId": asset["certificateId"], "url": (&url.URL{Scheme: "https", Host: publicHost, Path: "/"}).String(), "httpsPort": port}, nil
+	return domain.Object{"domainId": domainID, "gatewayServerId": gatewayID, "gatewayInstanceId": instance["id"], "host": host, "certificateId": asset["certificateId"], "url": (&url.URL{Scheme: "https", Host: publicHost, Path: "/"}).String(), "httpsPort": port}, nil
 }

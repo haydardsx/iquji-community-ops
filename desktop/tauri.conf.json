@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "iQuji Ops",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "identifier": "local.iquops.desktop",
   "build": {
     "beforeDevCommand": {
@@ -39,9 +39,9 @@
     ],
     "resources": {
       "../LICENSE": "licenses/APP-LICENSE",
+      "../NOTICE": "licenses/NOTICE",
       "../THIRD_PARTY_NOTICES.md": "licenses/THIRD_PARTY_NOTICES.md",
       "../licenses/Community-MIT.txt": "licenses/Community-MIT.txt",
-      "../licenses/IQuji-Ops-1.0.txt": "licenses/IQuji-Ops-1.0.txt",
       "../client/dist/": "client/",
       "runtime/[!j]*": "runtime/",
       "runtime/jenkins-plugins.tar": "resources/runtime/managed/jenkins/jenkins-plugins.tar",

@@ -11,7 +11,7 @@ func TestCreateApplicationReleaseOperationReturnsReadinessDetailsWithoutMutation
 	ctx := context.Background()
 	runtime, store := newJenkinsReleaseTestRuntime(t, ctx)
 	clusterMetrics := func(clusterID string, role string) domain.Object {
-		return domain.Object{"ssh": true, "docker": true, "jenkins": true, "jenkinsBundleVersion": "v16-jenkins-2.568.1", "swarm": true, "swarmRole": role, "swarmVerificationStatus": "verified", "swarmClusterId": clusterID, "traefik": true}
+		return domain.Object{"ssh": true, "docker": true, "jenkins": true, "jenkinsBundleVersion": "v17-jenkins-2.568.1", "swarm": true, "swarmRole": role, "swarmVerificationStatus": "verified", "swarmClusterId": clusterID, "traefik": true}
 	}
 	if err := store.MutateState(ctx, func(state *domain.State) error {
 		state.Applications = []domain.Object{{"id": "app_one", "name": "示例服务", "projectId": "project_one"}}

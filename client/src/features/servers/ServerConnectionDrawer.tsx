@@ -12,6 +12,7 @@ import type { Server } from "@/contracts/types";
 import { errorMessage } from "@/shared/api/client";
 import { useI18n } from "@/shared/i18n";
 import { InspectorDrawer } from "@/shared/ui/inspector-drawer";
+import { RequestErrorNotice } from "@/shared/ui/request-error-notice";
 import {
   saveServerConnection,
   testServerConnection,
@@ -103,7 +104,7 @@ export function ServerConnectionDrawer({
         </>
       }
     >
-      <div className="ops-form-stack">
+      <div className="ops-form-stack ops-form-reading">
         <IqujiField label={t("network.proxyMode")}>
           <IqujiSelect
             disabled={disabled}
@@ -193,11 +194,7 @@ export function ServerConnectionDrawer({
             )}
           </IqujiAlert>
         )}
-        {failure && (
-          <IqujiAlert title={t("common.opFailed")} tone="danger">
-            {failure}
-          </IqujiAlert>
-        )}
+        {failure && <RequestErrorNotice title={t("common.opFailed")} message={failure} />}
       </div>
     </InspectorDrawer>
   );

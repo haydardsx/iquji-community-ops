@@ -1,0 +1,44 @@
+.ops-domain-tree-indent {
+  display: inline-block;
+  width: 18px;
+  flex: 0 0 auto;
+  border-left: 1px solid var(--iquji-color-border);
+  height: 24px;
+}
+.ops-domain-directory {
+  display: grid;
+  gap: var(--iquji-space-1);
+  min-width: 0;
+}
+.ops-domain-directory-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding: var(--iquji-space-2);
+  border-radius: var(--iquji-radius-control);
+  min-width: 0;
+}
+.ops-domain-directory-row[data-selected] {
+  background: var(--iquji-color-surface-hover);
+}
+.ops-domain-directory-row .ops-domain-tree-cell {
+  pointer-events: none;
+  position: relative;
+  z-index: 1;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.ops-domain-directory-row .ops-domain-tree-toggle {
+  pointer-events: auto;
+}
+.ops-domain-directory-select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.ops-domain-directory-trailing {
+  position: relative;
+  z-index: 1;
+  margin-left: auto;
+}

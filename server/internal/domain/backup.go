@@ -84,6 +84,7 @@ type BackupManifest struct {
 }
 
 type BackupProjectsData struct {
+	ApplicationAssets            []Object             `json:"applicationAssets,omitempty"`
 	ApplicationTemplates         []Object             `json:"applicationTemplates,omitzero"`
 	Projects                     []Object             `json:"projects"`
 	Applications                 []Object             `json:"applications"`
@@ -93,19 +94,24 @@ type BackupProjectsData struct {
 }
 
 type BackupServersData struct {
-	Servers     []Object `json:"servers"`
-	ServerRoles []Object `json:"serverRoles"`
+	PluginPackages  []Object `json:"pluginPackages,omitempty"`
+	PluginInstances []Object `json:"pluginInstances,omitempty"`
+	Servers         []Object `json:"servers"`
+	ServerRoles     []Object `json:"serverRoles"`
 }
 
 type BackupDomainsCertificatesData struct {
-	Domains      []Object `json:"domains"`
-	Certificates []Object `json:"certificates"`
-	Resolvers    []Object `json:"resolvers"`
-	Ingresses    []Object `json:"ingresses"`
+	CertificateAccounts []Object `json:"certificateAccounts,omitempty"`
+	Domains             []Object `json:"domains"`
+	Certificates        []Object `json:"certificates"`
+	Resolvers           []Object `json:"resolvers"`
+	Ingresses           []Object `json:"ingresses"`
 }
 
 type BackupSecretAssetsData struct {
-	Assets []Object `json:"assets"`
+	Tags        []Object `json:"tags,omitempty"`
+	TagsVersion int      `json:"tagsVersion,omitempty"`
+	Assets      []Object `json:"assets"`
 }
 
 type BackupFrpTunnelsData struct {
@@ -191,9 +197,12 @@ func ResolveBackupScopeClosure(state State, requested []BackupScope) ([]BackupSc
 	for changed := true; changed; {
 		changed = false
 		if effective[BackupScopeProjects] {
-			projectObjects := appendObjectGroups(state.Projects, state.Applications, state.ApplicationDeploymentConfigs, state.Routes)
+			projectObjects := appendObjectGroups(state.Projects, state.Applications, state.ApplicationDeploymentConfigs, state.Routes, state.ApplicationTemplates)
 			if containsReferenceKeys(projectObjects, serverReferenceKeys) {
 				changed = add(BackupScopeProjects, BackupScopeServers, "PROJECT_SERVER_REFERENCE") || changed
+			}
+			if containsReferenceKeys(state.ApplicationTemplates, map[string]bool{"certificateaccountid": true}) {
+				changed = add(BackupScopeProjects, BackupScopeDomainsCertificates, "CERTIFICATE_ACCOUNT_REFERENCE") || changed
 			}
 			if routesContainDomainReferences(state.Routes) {
 				changed = add(BackupScopeProjects, BackupScopeDomainsCertificates, "PROJECT_ROUTE_DOMAIN_REFERENCE") || changed
@@ -203,12 +212,15 @@ func ResolveBackupScopeClosure(state State, requested []BackupScope) ([]BackupSc
 			}
 		}
 		if effective[BackupScopeServers] {
-			if containsSecretReference(state.Servers) {
+			if containsReferenceKeys(state.PluginInstances, map[string]bool{"certificateaccountid": true}) {
+				changed = add(BackupScopeServers, BackupScopeDomainsCertificates, "CERTIFICATE_ACCOUNT_REFERENCE") || changed
+			}
+			if containsSecretReference(appendObjectGroups(state.Servers, state.PluginInstances)) {
 				changed = add(BackupScopeServers, BackupScopeSecretAssets, "SERVER_SECRET_BINDING") || changed
 			}
 		}
 		if effective[BackupScopeDomainsCertificates] {
-			domainObjects := appendObjectGroups(state.Domains, state.Certificates, state.Resolvers, state.Ingresses)
+			domainObjects := appendObjectGroups(state.Domains, state.Certificates, state.CertificateAccounts, state.Resolvers, state.Ingresses)
 			if containsReferenceKeys(state.Ingresses, serverReferenceKeys) {
 				changed = add(BackupScopeDomainsCertificates, BackupScopeServers, "INGRESS_SERVER_REFERENCE") || changed
 			}
@@ -254,6 +266,7 @@ func BuildBackupPayload(state State, schemaVersion string, scopes []BackupScope,
 	state.Routes = CloneObjectSlice(state.Routes)
 	state.Domains = CloneObjectSlice(state.Domains)
 	MigrateDomainRedirects(&state)
+	MigrateApplicationAssets(&state)
 	MigrateApplicationSources(&state)
 	MigrateApplicationDeploymentLocations(&state)
 	MigrateRouteServiceWeights(&state)
@@ -275,6 +288,7 @@ func BuildBackupPayload(state State, schemaVersion string, scopes []BackupScope,
 		routes := normalizeBackupRoutes(state.Routes)
 		files := backupUploadFiles(applications, configs)
 		payload.Projects = &BackupProjectsData{
+			ApplicationAssets:            CloneObjectSlice(state.ApplicationAssets),
 			ApplicationTemplates:         CloneObjectSliceWithoutUserReferences(state.ApplicationTemplates),
 			Projects:                     projects,
 			Applications:                 applications,
@@ -282,7 +296,7 @@ func BuildBackupPayload(state State, schemaVersion string, scopes []BackupScope,
 			Routes:                       routes,
 			UploadFiles:                  files,
 		}
-		collectObjectIDs(selectedIDs, projects, applications, configs, routes)
+		collectObjectIDs(selectedIDs, projects, state.ApplicationAssets, applications, configs, routes)
 	}
 	if scopeSet[BackupScopeServers] {
 		servers := sanitizeObjectSlice(state.Servers, map[string]string{
@@ -290,8 +304,10 @@ func BuildBackupPayload(state State, schemaVersion string, scopes []BackupScope,
 		})
 		roles := sanitizeObjectSlice(state.ServerRoles, nil)
 		NormalizeServerConnections(servers)
-		payload.Servers = &BackupServersData{Servers: servers, ServerRoles: roles}
-		collectObjectIDs(selectedIDs, servers, roles)
+		packages := sanitizeObjectSlice(state.PluginPackages, nil)
+		instances := sanitizeObjectSlice(state.PluginInstances, map[string]string{"status": "unverified", "health": "", "checkedAt": "", "lastAction": "", "lastActionAt": ""})
+		payload.Servers = &BackupServersData{Servers: servers, ServerRoles: roles, PluginPackages: packages, PluginInstances: instances}
+		collectObjectIDs(selectedIDs, servers, roles, packages, instances)
 	}
 	if scopeSet[BackupScopeDomainsCertificates] {
 		domains := sanitizeObjectSlice(state.Domains, map[string]string{"redirectRuntime": ""})
@@ -299,9 +315,9 @@ func BuildBackupPayload(state State, schemaVersion string, scopes []BackupScope,
 		resolvers := sanitizeObjectSlice(state.Resolvers, nil)
 		ingresses := sanitizeObjectSlice(state.Ingresses, nil)
 		payload.DomainsCertificates = &BackupDomainsCertificatesData{
-			Domains: domains, Certificates: certificates, Resolvers: resolvers, Ingresses: ingresses,
+			Domains: domains, Certificates: certificates, CertificateAccounts: sanitizeObjectSlice(state.CertificateAccounts, nil), Resolvers: resolvers, Ingresses: ingresses,
 		}
-		collectObjectIDs(selectedIDs, domains, certificates, resolvers, ingresses)
+		collectObjectIDs(selectedIDs, domains, certificates, state.CertificateAccounts, resolvers, ingresses)
 	}
 	if scopeSet[BackupScopeSecretAssets] {
 		confirmedAssets := []Object{}
@@ -313,8 +329,8 @@ func BuildBackupPayload(state State, schemaVersion string, scopes []BackupScope,
 		assets := sanitizeObjectSlice(confirmedAssets, map[string]string{
 			"pendingCreationOperationId": "", "appliedOperationRunId": "",
 		})
-		payload.SecretAssets = &BackupSecretAssetsData{Assets: assets}
-		collectObjectIDs(selectedIDs, assets)
+		payload.SecretAssets = &BackupSecretAssetsData{Assets: assets, Tags: CloneObjectSlice(state.SecretTags), TagsVersion: state.SecretTagsVersion}
+		collectObjectIDs(selectedIDs, assets, state.SecretTags)
 	}
 	if scopeSet[BackupScopeFrpTunnels] {
 		tunnels := append([]FrpTunnel(nil), state.FrpTunnels...)
@@ -338,6 +354,7 @@ func BackupPayloadCounts(payload BackupPayload) map[string]int {
 			counts["applicationTemplates"] = len(payload.Projects.ApplicationTemplates)
 		}
 		counts["applications"] = len(payload.Projects.Applications)
+		counts["applicationAssets"] = len(payload.Projects.ApplicationAssets)
 		counts["applicationDeploymentConfigs"] = len(payload.Projects.ApplicationDeploymentConfigs)
 		counts["routes"] = len(payload.Projects.Routes)
 		counts["uploadFiles"] = len(payload.Projects.UploadFiles)
@@ -345,10 +362,13 @@ func BackupPayloadCounts(payload BackupPayload) map[string]int {
 	if payload.Servers != nil {
 		counts["servers"] = len(payload.Servers.Servers)
 		counts["serverRoles"] = len(payload.Servers.ServerRoles)
+		counts["pluginPackages"] = len(payload.Servers.PluginPackages)
+		counts["pluginInstances"] = len(payload.Servers.PluginInstances)
 	}
 	if payload.DomainsCertificates != nil {
 		counts["domains"] = len(payload.DomainsCertificates.Domains)
 		counts["certificates"] = len(payload.DomainsCertificates.Certificates)
+		counts["certificateAccounts"] = len(payload.DomainsCertificates.CertificateAccounts)
 		counts["resolvers"] = len(payload.DomainsCertificates.Resolvers)
 		counts["ingresses"] = len(payload.DomainsCertificates.Ingresses)
 	}
@@ -389,16 +409,16 @@ func BackupPayloadSecretRefs(payload BackupPayload) []string {
 func BackupPayloadResourceIDs(payload BackupPayload) []string {
 	ids := map[string]bool{}
 	if payload.Projects != nil {
-		collectObjectIDs(ids, payload.Projects.Projects, payload.Projects.Applications, payload.Projects.ApplicationDeploymentConfigs, payload.Projects.Routes)
+		collectObjectIDs(ids, payload.Projects.Projects, payload.Projects.ApplicationAssets, payload.Projects.Applications, payload.Projects.ApplicationDeploymentConfigs, payload.Projects.Routes)
 	}
 	if payload.Servers != nil {
-		collectObjectIDs(ids, payload.Servers.Servers, payload.Servers.ServerRoles)
+		collectObjectIDs(ids, payload.Servers.Servers, payload.Servers.ServerRoles, payload.Servers.PluginPackages, payload.Servers.PluginInstances)
 	}
 	if payload.DomainsCertificates != nil {
-		collectObjectIDs(ids, payload.DomainsCertificates.Domains, payload.DomainsCertificates.Certificates, payload.DomainsCertificates.Resolvers, payload.DomainsCertificates.Ingresses)
+		collectObjectIDs(ids, payload.DomainsCertificates.Domains, payload.DomainsCertificates.Certificates, payload.DomainsCertificates.CertificateAccounts, payload.DomainsCertificates.Resolvers, payload.DomainsCertificates.Ingresses)
 	}
 	if payload.SecretAssets != nil {
-		collectObjectIDs(ids, payload.SecretAssets.Assets)
+		collectObjectIDs(ids, payload.SecretAssets.Assets, payload.SecretAssets.Tags)
 	}
 	if payload.FrpTunnels != nil {
 		for _, tunnel := range payload.FrpTunnels.Tunnels {

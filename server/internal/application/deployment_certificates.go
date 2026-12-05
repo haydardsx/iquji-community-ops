@@ -129,7 +129,7 @@ func importDeploymentCertificate(state *domain.State, asset, observed domain.Obj
 	certificate := findObject(state.Certificates, certID)
 	resolver := findObject(state.Resolvers, stringValue(certificate["resolverId"]))
 	ingress := findObject(state.Ingresses, stringValue(resolver["ingressId"]))
-	if certificate["issuer"] != "lets_encrypt" || certificate["challengeType"] != "http-01" ||
+	if !supportedManagedCertificate(certificate) ||
 		!equalStringSlices(objectStringSlice(certificate["domains"]), []string{name}) ||
 		!equalStringSlices(objectStringSlice(ingress["serverIds"]), []string{gateway}) ||
 		!observedAfter(checkedAt, stringValue(certificate["lastVerifiedAt"])) {

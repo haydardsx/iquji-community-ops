@@ -174,24 +174,3 @@ export function TerminalDrawer({
     </IqujiDrawer>
   );
 }
-
-export function TerminalLauncher(props: {
-  id: string;
-  kind: Target["kind"];
-  name: string;
-  runtime?: ApplicationRuntime;
-  servers?: Server[];
-}) {
-  const { t } = useI18n();
-  const [open, setOpen] = useState(false);
-  const title = t(props.kind === "server" ? "terminal.server" : "terminal.container");
-
-  return (
-    <>
-      <IqujiButton variant="secondary" compact onClick={() => setOpen(true)}>
-        {title}
-      </IqujiButton>
-      <TerminalDrawer {...props} open={open} onOpenChange={setOpen} />
-    </>
-  );
-}

@@ -2,7 +2,6 @@ package application
 
 import (
 	"context"
-	"slices"
 	"testing"
 
 	"github.com/haydardsx/iquji-community-ops/server/internal/domain"
@@ -45,86 +44,64 @@ func (f *fakeRuntimeResourceExecutor) UninstallTraefikGateway(_ context.Context,
 	return domain.Object{"metrics": domain.Object{"ssh": true, "traefik": false}}, nil
 }
 
-func TestTraefikRuntimeWorkerUsesExecutorAndClearsStaleMetrics(t *testing.T) {
-	runtime, store, ctx := newFrpRuntime(t)
-	seedFrpServer(t, ctx, store, true)
-	fake := &fakeRuntimeResourceExecutor{}
-	runtime.RuntimeResourceExecutor = fake
-	runtime.ServerRuntimeExecutor = &fakeServerRuntimeExecutor{probeResult: domain.Object{
-		"metrics": domain.Object{
-			"ssh":           true,
-			"docker":        true,
-			"swarm":         true,
-			"swarmStatus":   "active",
-			"swarmRole":     "manager",
-			"traefik":       false,
-			"traefikStatus": "missing",
-			"jenkins":       false,
-			"jenkinsStatus": "missing",
-		},
-		"checks": []domain.Object{},
-		"remote": domain.Object{},
-	}}
-	runtime.Config.TraefikImagePullCandidates = []string{"public.ecr.aws/docker/library/traefik:v3.7"}
-	err := store.MutateState(ctx, func(state *domain.State) error {
-		state.Servers[0]["health"] = domain.Object{
-			"status":  "idle",
-			"summary": "Server runtime verified",
-			"metrics": domain.Object{
-				"ssh":                        true,
-				"traefik":                    true,
-				"traefikService":             "iquops-traefik",
-				"traefikImage":               "traefik:v3.3",
-				"traefikImagePullCandidates": []string{"old-registry/traefik:v3.3"},
-				"traefikHttpPort":            8080,
-				"traefikHttpsPort":           8443,
-				"traefikDataRoot":            "/opt/iquops/traefik",
-				"traefikSwarmNetwork":        "iquops-public",
-			},
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatalf("seed stale traefik health: %v", err)
+func TestLegacyTraefikActionsCannotBypassGatewayLifecycle(t *testing.T) {
+	for _, action := range []string{"install_traefik_gateway", "uninstall_traefik_gateway"} {
+		t.Run(action, func(t *testing.T) {
+			runtime, store, ctx := newFrpRuntime(t)
+			seedFrpServer(t, ctx, store, true)
+			fake := &fakeRuntimeResourceExecutor{}
+			runtime.RuntimeResourceExecutor = fake
+			if _, err := runtime.CreateTask(ctx, action, "server", "srv_gateway", "示例网关", nil); err == nil || err.Error() != "GATEWAY_DRIVER_LIFECYCLE_REQUIRED" {
+				t.Fatal("旧组件接口没有阻断", err)
+			}
+			// 模拟旧版已经排队的任务，升级后的 Worker 必须在调用执行器前拒绝。
+			task := newTask(action, "server", "srv_gateway", "示例网关", nil)
+			task.Status = "queued"
+			if err := store.MutateState(ctx, func(state *domain.State) error {
+				appendTaskState(state, task)
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := runtime.RunWorkerOnce(ctx); err != nil {
+				t.Fatal(err)
+			}
+			updated, err := runtime.GetTask(ctx, task.ID)
+			if err != nil || updated["status"] != "failed" || fake.installTraefikCalls != 0 || fake.uninstallTraefikCalls != 0 {
+				t.Fatal("旧任务触发了组件变更", updated, err, fake)
+			}
+		})
 	}
-	task, err := runtime.CreateTask(ctx, "uninstall_traefik_gateway", "server", "srv_gateway", "Gateway", nil)
-	if err != nil {
-		t.Fatalf("create task: %v", err)
-	}
-	if _, err := runtime.ConfirmTask(ctx, task.ID); err != nil {
-		t.Fatalf("confirm task: %v", err)
-	}
+}
 
-	if _, err := runtime.RunWorkerOnce(ctx); err != nil {
-		t.Fatalf("worker: %v", err)
+func TestSwarmDepartureRejectsStoppedPluginInstance(t *testing.T) {
+	state := domain.State{
+		Servers:         []domain.Object{{"id": "server-one"}},
+		PluginInstances: []domain.Object{{"id": "gateway-one", "serverId": "server-one", "pluginId": "iquops-tinyslb", "status": "stopped"}},
 	}
-	if fake.uninstallTraefikCalls != 1 {
-		t.Fatalf("Traefik uninstall executor calls = %d", fake.uninstallTraefikCalls)
+	impact, err := swarmUninstallReferenceImpact(state, "server-one", "")
+	if err == nil || err.Error() != "SWARM_UNINSTALL_BLOCKED_PLUGIN" || impact.Counts["pluginInstance"] != 1 {
+		t.Fatal("停止的实例仍依赖 Swarm，退出必须阻断", impact, err)
 	}
-	if fake.uninstallTraefikInput.Image != "traefik:v3.7" {
-		t.Fatal("Traefik executor did not receive the configured image")
-	}
-	if !slices.Equal(fake.uninstallTraefikInput.ImagePullCandidates, []string{"public.ecr.aws/docker/library/traefik:v3.7"}) {
-		t.Fatal("Traefik executor did not receive the configured image pull candidates")
-	}
-	updated, err := runtime.GetTask(ctx, task.ID)
-	if err != nil {
-		t.Fatalf("get task: %v", err)
-	}
-	if updated["status"] != "succeeded" {
-		t.Fatal("Traefik uninstall task did not succeed")
-	}
-	health, err := runtime.ServerHealth(ctx, "srv_gateway")
-	if err != nil {
-		t.Fatalf("health: %v", err)
-	}
-	metrics := objectMapFromAny(objectMapFromAny(health["serverHealth"])["metrics"])
-	if metrics["traefik"] != false {
-		t.Fatal("Traefik is still reported as active after uninstall")
-	}
-	for _, key := range []string{"traefikService", "traefikImage", "traefikImagePullCandidates", "traefikHttpPort", "traefikHttpsPort", "traefikDataRoot", "traefikSwarmNetwork"} {
-		if _, ok := metrics[key]; ok {
-			t.Fatalf("stale Traefik metric %s should be cleared", key)
-		}
+}
+
+func TestSwarmDepartureProtectsPersistedGatewayAndGenerationWithoutMetrics(t *testing.T) {
+	for _, scenario := range []struct {
+		name  string
+		state domain.State
+	}{
+		{"网关已生效路由", domain.State{Routes: []domain.Object{{"lastApplied": domain.Object{"gatewayServerId": "server-one"}}}}},
+		{"部署管理节点", domain.State{Applications: []domain.Object{{"deploymentLocation": domain.Object{"deploymentManagerServerId": "server-one"}}}}},
+		{"保留旧代节点", domain.State{Applications: []domain.Object{{"deploymentGenerations": domain.Object{"previous": domain.Object{"services": []domain.Object{{"serverId": "server-one"}}}}}}}},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			scenario.state.Servers = []domain.Object{{"id": "server-one"}, {"id": "server-other"}}
+			if _, err := swarmUninstallReferenceImpact(scenario.state, "server-one", ""); err == nil || err.Error() != "SWARM_UNINSTALL_BLOCKED_DEPLOYMENT" {
+				t.Fatal("空探测缓存绕过了现场引用", err)
+			}
+			if _, err := swarmUninstallReferenceImpact(scenario.state, "server-other", ""); err != nil {
+				t.Fatal("错误阻断无关服务器", err)
+			}
+		})
 	}
 }

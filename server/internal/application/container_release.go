@@ -71,6 +71,9 @@ func (r *Runtime) executeContainerRelease(ctx context.Context, task domain.Task)
 	if plan == nil || stringValue(plan["applicationId"]) != task.TargetID || !isContainerSource(source) {
 		return "", errors.New("APPLICATION_CONTAINER_RELEASE_REQUIRED")
 	}
+	if err := deploymentPluginGuard(state, releasePlanRuntimeConfig(plan)); err != nil {
+		return "", err
+	}
 	if _, err := validateContainerSource(source); err != nil {
 		return "", err
 	}
@@ -85,6 +88,12 @@ func (r *Runtime) executeContainerRelease(ctx context.Context, task domain.Task)
 	}
 	if len(task.QueueResources) > 0 && !domain.TaskResourceScopeMatches(state, task) {
 		return "", errors.New("TASK_RESOURCE_SCOPE_CHANGED")
+	}
+	if err := r.beginGeneration(ctx, plan); err != nil {
+		return "", err
+	}
+	if phase := objectMapFromAny(plan["generation"])["phase"]; phase == "switching" || phase == "switched" {
+		return r.executeGenerationRecovery(ctx, task)
 	}
 	inputs := objectSlice(plan["configSnapshot"])
 	peers := map[string]containerPeer{}
@@ -152,7 +161,6 @@ func (r *Runtime) executeContainerRelease(ctx context.Context, task domain.Task)
 		}
 		existing[name] = desc
 	}
-	facts := make([]domain.Object, 0, len(services))
 	released := objectSlice(plan["artifacts"])
 	var pinned string
 	if stringValue(source["provider"]) == "image" {
@@ -218,7 +226,6 @@ func (r *Runtime) executeContainerRelease(ctx context.Context, task domain.Task)
 		if err := checkImageShells(ctx, peer, stringValue(artifact["image"]), source, swarm); err != nil {
 			return "", err
 		}
-		facts = append(facts, artifact)
 		r.appendRuntimeMessage(task, "application", "deploy", "info", "正在应用 Swarm 服务配置")
 		spec, err := containerServiceSpec(swarm, s, task.TargetID, nid, network, peer.nodeID, artifact, env, existing[name])
 		if err != nil {
@@ -262,16 +269,36 @@ func (r *Runtime) executeContainerRelease(ctx context.Context, task domain.Task)
 			return "", err
 		}
 	}
-	observed, err := r.ApplicationRuntime(ctx, task.TargetID)
-	if err != nil || observed.Status != "running" {
-		return "", errors.New("APPLICATION_RELEASE_READBACK_FAILED")
+	if err := r.completeGeneration(ctx, task, plan); err != nil {
+		return "", err
 	}
-	err = r.Store.MutateState(ctx, func(st *domain.State) error {
-		current := findObject(st.ReleasePlans, stringValue(plan["id"]))
-		if current == nil {
+	err = r.finalizeContainerRelease(ctx, task.TargetID, stringValue(plan["id"]))
+	return "应用已在目标节点运行并通过验证", err
+}
+
+// 首次完成和中断恢复共用远端回读及持久化，不能遗漏制品摘要和已应用输入。
+func (r *Runtime) finalizeContainerRelease(ctx context.Context, applicationID, planID string) error {
+	observed, err := r.ApplicationRuntime(ctx, applicationID)
+	if err != nil || observed.Status != "running" {
+		return errors.New("APPLICATION_RELEASE_READBACK_FAILED")
+	}
+	return r.Store.MutateState(ctx, func(st *domain.State) error {
+		current := findObject(st.ReleasePlans, planID)
+		if current == nil || current["applicationId"] != applicationID {
 			return errors.New("RELEASE_PLAN_NOT_FOUND")
 		}
-		current["status"], current["updatedAt"], current["artifacts"] = "succeeded", domain.Now(), facts
+		facts := objectSlice(current["artifacts"])
+		services := objectSlice(objectMapFromAny(objectMapFromAny(current["buildSnapshot"])["swarmRuntime"])["services"])
+		if len(services) == 0 || len(facts) != len(services) {
+			return errors.New("APPLICATION_GENERATION_DELIVERY_INCOMPLETE")
+		}
+		for _, service := range services {
+			artifact := findObjectBy(facts, "serviceSlotKey", stringValue(service["slotKey"]))
+			if artifact == nil || artifact["serverId"] != service["serverId"] || stringValue(artifact["imageDigest"]) == "" {
+				return errors.New("APPLICATION_GENERATION_DELIVERY_INCOMPLETE")
+			}
+		}
+		current["status"], current["updatedAt"] = "succeeded", domain.Now()
 		digests := []string{}
 		for _, artifact := range facts {
 			digest := stringValue(artifact["imageDigest"])
@@ -281,10 +308,9 @@ func (r *Runtime) executeContainerRelease(ctx context.Context, task domain.Task)
 		}
 		current["imageDigest"] = strings.Join(digests, ",")
 		rememberDeploymentRevision(st, current)
-		recordAppliedApplicationInputs(st, task.TargetID, inputs, "build", "runtime")
+		recordAppliedApplicationInputs(st, applicationID, objectSlice(current["configSnapshot"]), "build", "runtime")
 		return nil
 	})
-	return "应用已在目标节点运行并通过验证", err
 }
 
 func inspectContainerService(ctx context.Context, p containerPeer, name, appID, slot string) (domain.Object, error) {

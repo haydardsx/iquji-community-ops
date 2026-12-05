@@ -111,7 +111,7 @@ func (s *Server) handleProjectsNested(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			input["projectId"] = projectID
-			value, err := s.runtime.CreateObject(r.Context(), "applications", "app", input)
+			value, err := s.runtime.SaveApplicationAsset(r.Context(), "", input)
 			writeResult(w, r, value, err)
 			return
 		}
@@ -130,23 +130,34 @@ func (s *Server) handleApplicationRoutes(w http.ResponseWriter, r *http.Request,
 	if len(parts) == 1 {
 		switch r.Method {
 		case http.MethodGet:
-			value, err := s.runtime.ApplicationDetail(r.Context(), id)
+			value, err := s.runtime.ApplicationAsset(r.Context(), id)
 			writeResult(w, r, value, err)
 		case http.MethodPut:
 			var input domain.Object
 			if !decode(w, r, &input) {
 				return
 			}
-			value, err := s.runtime.UpdateObject(r.Context(), "applications", id, input)
+			value, err := s.runtime.SaveApplicationAsset(r.Context(), id, input)
 			writeResult(w, r, value, err)
 		case http.MethodDelete:
-			err := s.runtime.DeleteObject(r.Context(), "applications", id)
+			err := s.runtime.DeleteApplicationAsset(r.Context(), id)
 			writeResult(w, r, map[string]any{"ok": true}, err)
 		default:
 			writeError(w, r, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED")
 		}
 		return
 	}
+	resolved, err := s.runtime.ResolveDeployment(r.Context(), id, r.URL.Query().Get("deploymentId"))
+	if err != nil {
+		writeResult(w, r, nil, err)
+		return
+	}
+	parts[0] = resolved
+	s.handleDeploymentActions(w, r, parts)
+}
+
+func (s *Server) handleDeploymentActions(w http.ResponseWriter, r *http.Request, parts []string) {
+	id := parts[0]
 	leaf := strings.Join(parts[1:], "/")
 	if leaf == "rebuild" && r.Method == http.MethodPost {
 		var request struct{}
@@ -158,11 +169,36 @@ func (s *Server) handleApplicationRoutes(w http.ResponseWriter, r *http.Request,
 		return
 	}
 	switch {
+	case leaf == "generations" && r.Method == http.MethodGet:
+		value, err := s.runtime.ApplicationGenerations(r.Context(), id)
+		writeResult(w, r, value, err)
+	case (leaf == "generations/cleanup" || leaf == "generations/recover") && r.Method == http.MethodPost:
+		var input struct {
+			GenerationID string `json:"generationId"`
+		}
+		if !decodeStrict(w, r, &input) {
+			return
+		}
+		var task domain.Task
+		var err error
+		if leaf == "generations/recover" {
+			task, err = s.runtime.CreateGenerationRecovery(r.Context(), id, input.GenerationID)
+		} else {
+			task, err = s.runtime.CreateGenerationCleanup(r.Context(), id, input.GenerationID)
+		}
+		s.writeOperationRun(w, r, task.ID, err)
 	case leaf == "deployment-eligibility" && r.Method == http.MethodGet:
 		value, err := s.runtime.ApplicationDeploymentEligibility(r.Context(), id, strings.TrimSpace(r.URL.Query().Get("deploymentManagerServerId")))
 		writeResult(w, r, value, err)
 	case leaf == "runtime" && r.Method == http.MethodGet:
 		value, err := s.runtime.ApplicationRuntime(r.Context(), id)
+		writeResult(w, r, value, err)
+	case leaf == "published-ports" && r.Method == http.MethodPatch:
+		var input application.PublishedPortsPatch
+		if !decodeStrict(w, r, &input) {
+			return
+		}
+		value, err := s.runtime.UpdateApplicationPublishedPorts(r.Context(), id, input)
 		writeResult(w, r, value, err)
 	case leaf == "deployment-config" && r.Method == http.MethodPut:
 		var input domain.Object

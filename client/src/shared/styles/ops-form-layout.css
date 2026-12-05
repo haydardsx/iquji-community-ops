@@ -1,0 +1,241 @@
+/* 表单按自身可用宽度切换布局，避免窄抽屉沿用桌面多列。 */
+.ops-form-stack {
+  align-content: start;
+  container: ops-form / inline-size;
+  display: grid;
+  gap: var(--iquji-space-4);
+  min-width: 0;
+  width: 100%;
+}
+
+/* 页面级信息采用全宽分区，不继承字段的阅读限宽。 */
+.ops-workspace-stack {
+  display: grid;
+  gap: var(--iquji-space-5);
+  min-width: 0;
+  width: 100%;
+}
+
+/* 普通字段固定等宽两列；长文本、路径及复合选择明确占满整行。 */
+.ops-form-grid {
+  align-items: start;
+  display: grid;
+  gap: var(--iquji-space-4);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  min-width: 0;
+}
+
+.ops-form-grid > * {
+  min-width: 0;
+}
+
+@container ops-form (max-width: 480px) {
+  .ops-form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.ops-form-grid-action {
+  align-self: end;
+  justify-self: end;
+}
+
+.ops-list-editor-toolbar {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--iquji-space-3);
+  justify-content: flex-end;
+}
+
+.ops-list-editor-toolbar[data-empty="true"] {
+  background: var(--iquji-color-surface-subtle);
+  border-radius: var(--iquji-radius-control);
+  justify-content: space-between;
+  padding: var(--iquji-space-4);
+}
+
+.ops-volume-editor {
+  gap: var(--iquji-space-3);
+}
+
+.ops-volume-editor .ops-list-editor-toolbar {
+  justify-content: flex-start;
+}
+
+.ops-volume-editor .ops-list-editor-toolbar[data-empty="true"] {
+  justify-content: space-between;
+}
+
+.ops-volume-row {
+  align-items: start;
+  display: grid;
+  gap: var(--iquji-space-3);
+  grid-template-columns: minmax(0, 1fr) auto;
+  min-width: 0;
+}
+
+.ops-volume-row__remove {
+  margin-top: 26px;
+}
+
+.ops-col-span-2 {
+  grid-column: 1 / -1;
+}
+
+/* 抽屉表单分节 */
+.ops-form-section {
+  display: grid;
+  gap: var(--iquji-space-4);
+  min-width: 0;
+}
+
+.ops-form-section + .ops-form-section {
+  border-top: 1px solid var(--iquji-color-border-subtle);
+  padding-top: var(--iquji-space-4);
+}
+
+.ops-form-section__header {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: var(--iquji-space-1);
+}
+
+.ops-form-section__title {
+  color: var(--iquji-color-text);
+  font-size: var(--iquji-font-size-body-sm);
+  font-weight: 600;
+  line-height: var(--iquji-line-height-body-sm);
+  margin: 0;
+}
+
+.ops-form-section__description {
+  color: var(--iquji-color-muted);
+  font-size: var(--iquji-font-size-caption);
+  line-height: var(--iquji-line-height-caption);
+  margin: 0;
+}
+
+/* 阅读限宽只用于实际字段，页面面板与数据列表保持全宽。 */
+.ops-form-reading {
+  max-width: 760px;
+  width: 100%;
+  margin-inline: 0;
+}
+
+.ops-inspector-body {
+  padding-inline: var(--iquji-space-5);
+}
+
+.ops-dialog-actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--iquji-space-2);
+  justify-content: flex-end;
+  width: 100%;
+}
+
+.ops-dialog-actions > button {
+  flex: none;
+  width: auto;
+}
+
+.ops-dialog-content {
+  container: ops-dialog / inline-size;
+  min-width: 0;
+  width: 100%;
+}
+
+.ops-dialog-columns,
+.ops-dialog-editor-layout,
+.ops-dialog-secret-layout {
+  display: grid;
+  gap: var(--iquji-space-5);
+  min-width: 0;
+}
+
+.ops-dialog-columns > *,
+.ops-dialog-editor-layout > *,
+.ops-dialog-secret-layout > * {
+  min-width: 0;
+}
+
+.ops-dialog-editor-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--iquji-space-3);
+  min-width: 0;
+}
+
+.ops-dialog-editor-main > .ops-template-drawer__editor-wrapper {
+  flex: 1;
+}
+
+.ops-dialog-content .ops-dialog-editor-main .ops-dialog-text-editor {
+  flex: 0 0 auto;
+  height: 360px;
+}
+
+.ops-dialog-content[data-expanded="true"] .ops-command-editor,
+.ops-dialog-content[data-expanded="true"] .ops-dialog-text-editor {
+  flex: 0 0 auto;
+  height: clamp(360px, 58dvh, 760px);
+}
+
+.ops-dialog-content[data-expanded="true"] .ops-command-editor {
+  --ops-command-editor-height: clamp(360px, 58dvh, 760px);
+}
+
+/* 宽度不足时仍保持单列，展开不会强行挤压字段。 */
+@container ops-dialog (min-width: 800px) {
+  .ops-dialog-content[data-expanded="true"] .ops-dialog-columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+
+  .ops-dialog-content[data-expanded="true"] .ops-dialog-columns > :not(.ops-form-section) {
+    grid-column: 1 / -1;
+  }
+
+  .ops-dialog-content[data-expanded="true"]
+    .ops-dialog-columns
+    > .ops-form-section
+    + .ops-form-section {
+    border-top: 0;
+    border-left: 1px solid var(--iquji-color-border-subtle);
+    padding-top: 0;
+    padding-left: var(--iquji-space-5);
+  }
+
+  .ops-dialog-content[data-expanded="true"] .ops-dialog-editor-layout,
+  .ops-dialog-content[data-expanded="true"] .ops-dialog-secret-layout {
+    grid-template-columns: minmax(240px, 0.8fr) minmax(0, 1.6fr);
+    align-items: start;
+  }
+
+  .ops-dialog-content[data-expanded="true"] .ops-dialog-editor-main {
+    border: 0;
+    padding-top: 0;
+  }
+
+  .ops-dialog-content[data-expanded="true"] .ops-dialog-secret-material {
+    grid-column: 2;
+    grid-row: 1 / span 3;
+    align-self: stretch;
+  }
+
+  .ops-dialog-content[data-expanded="true"] .ops-dialog-secret-material textarea {
+    min-height: clamp(260px, 48dvh, 600px);
+  }
+
+  .ops-dialog-content[data-expanded="true"] .ops-dialog-port-fields {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .ops-dialog-content[data-expanded="true"] .ops-dialog-port-fields > .ops-col-span-2,
+  .ops-dialog-content[data-expanded="true"] .ops-dialog-volume-fields > .ops-col-span-2 {
+    grid-column: auto;
+  }
+}

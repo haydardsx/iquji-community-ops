@@ -34,20 +34,6 @@ export const backupScopeValues = [
 export const backupScopeSchema = z.enum(backupScopeValues);
 export type BackupScope = z.infer<typeof backupScopeSchema>;
 
-export function getBackupScopes(
-  t?: (key: string) => string,
-): Array<{ label: string; value: BackupScope }> {
-  return [
-    { label: t ? t("backup.scopeProjects") : "项目与应用", value: "projects" },
-    { label: t ? t("backup.scopeServers") : "服务器", value: "servers" },
-    { label: t ? t("backup.scopeDomainsCerts") : "域名与证书", value: "domains_certificates" },
-    { label: t ? t("backup.scopeSecrets") : "密钥资产", value: "secret_assets" },
-    { label: t ? t("backup.scopeTunnels") : "FRP 隧道", value: "frp_tunnels" },
-  ];
-}
-
-export const backupScopes: Array<{ label: string; value: BackupScope }> = getBackupScopes();
-
 export type BackupOptions = {
   requestedScopes: BackupScope[];
   includeSensitiveData: boolean;
@@ -93,8 +79,6 @@ const backupManifestSchema = z.object({
   payloadSha256: z.string(),
   createdAt: z.string(),
 });
-
-export type BackupManifest = z.infer<typeof backupManifestSchema>;
 
 const backupPreviewSchema = z.object({
   manifest: backupManifestSchema,
@@ -164,8 +148,6 @@ const restoreConflictSchema = z
     summary: z.string(),
   })
   .passthrough();
-
-export type RestoreConflict = z.infer<typeof restoreConflictSchema>;
 
 const restorePreviewSchema = z.object({
   uploadId: z.string(),

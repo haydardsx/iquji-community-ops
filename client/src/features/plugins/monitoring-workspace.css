@@ -1,0 +1,101 @@
+.ops-monitoring-overview {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  border: 1px solid var(--iquji-color-border);
+  border-radius: var(--iquji-radius-lg, 12px);
+  background: var(--iquji-color-surface);
+}
+.ops-monitoring-section {
+  padding: 24px;
+  min-width: 0;
+}
+.ops-monitoring-section h2 {
+  margin: 0 0 24px;
+  font-size: 14px;
+  font-weight: 500;
+}
+.ops-monitoring-section--network {
+  border-left: 1px solid var(--iquji-color-border);
+}
+.ops-monitoring-resources {
+  display: grid;
+  gap: 22px;
+  margin: 0;
+}
+.ops-monitoring-resources > div {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+}
+.ops-monitoring-resources dt,
+.ops-monitoring-network dt {
+  color: var(--iquji-color-muted);
+  font-size: 13px;
+}
+.ops-monitoring-resources dd {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  margin: 0;
+}
+.ops-monitoring-resources strong {
+  min-width: 40px;
+  text-align: right;
+  font-size: 14px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.ops-monitoring-meter {
+  display: block;
+  flex: 1;
+  height: 5px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: var(--iquji-color-surface-hover);
+}
+.ops-monitoring-meter > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--iquji-color-primary);
+  opacity: 0.7;
+}
+.ops-monitoring-meter > span[data-warning] {
+  background: var(--iquji-color-warning);
+  opacity: 1;
+}
+.ops-monitoring-network {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin: 0;
+  padding-top: 8px;
+}
+.ops-monitoring-network > div {
+  display: grid;
+  gap: 14px;
+}
+.ops-monitoring-network dd {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.ops-monitoring-sample {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  color: var(--iquji-color-muted);
+  font-size: 12px;
+}
+@media (max-width: 900px) {
+  .ops-monitoring-overview {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ops-monitoring-section--network {
+    border-left: 0;
+    border-top: 1px solid var(--iquji-color-border);
+  }
+}

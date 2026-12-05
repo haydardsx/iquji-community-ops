@@ -27,7 +27,7 @@ func TestApplicationActionsReturnConfirmableOperationRuns(t *testing.T) {
 			if err := api.store.MutateState(ctx, func(state *domain.State) error {
 				state.Applications = []domain.Object{{"id": "app_release", "name": "发布示例"}}
 				state.Servers = []domain.Object{{"id": "srv_release", "health": domain.Object{"metrics": domain.Object{
-					"ssh": true, "docker": true, "jenkins": true, "jenkinsBundleVersion": "v16-jenkins-2.568.1", "swarm": true, "traefik": true,
+					"ssh": true, "docker": true, "jenkins": true, "jenkinsBundleVersion": "v17-jenkins-2.568.1", "swarm": true, "traefik": true,
 					"swarmRole": "manager", "swarmVerificationStatus": "verified", "swarmClusterId": "cluster_example",
 				}}}}
 				state.ApplicationDeploymentConfigs = []domain.Object{{

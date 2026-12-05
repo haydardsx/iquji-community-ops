@@ -7,69 +7,13 @@ import (
 	"github.com/haydardsx/iquji-community-ops/server/internal/domain"
 )
 
-func (r *Runtime) executeInstallTraefikGateway(ctx context.Context, task domain.Task) (string, error) {
-	if r.RuntimeResourceExecutor == nil {
-		return "runtime resource executor is not configured", errors.New("RUNTIME_RESOURCE_EXECUTOR_NOT_CONFIGURED")
-	}
-	input, err := r.traefikRuntimeExecutionInput(ctx, task.TargetID, task)
-	if err != nil {
-		return "failed to prepare Traefik install", err
-	}
-	_, err = r.RuntimeResourceExecutor.InstallTraefikGateway(ctx, input)
-	if err != nil {
-		_ = r.markServerRuntimeError(context.WithoutCancel(ctx), task.TargetID, "traefik", err)
-		return "failed to install Traefik", err
-	}
-	base, err := r.serverRuntimeExecutionInput(ctx, task.TargetID, task)
-	if err != nil {
-		return "failed to prepare Traefik post-install probe", err
-	}
-	probe, err := r.refreshServerRuntimeAfterAction(ctx, base)
-	if err != nil || objectMapFromAny(probe["metrics"])["traefik"] != true {
-		if err == nil {
-			err = errors.New("TRAEFIK_POST_INSTALL_PROBE_FAILED")
-		}
-		return "Traefik post-install probe failed", err
-	}
-	return "Traefik gateway installed and verified", nil
+// 已排队的旧组件任务也必须阻断，不能绕过当前入口的整体生命周期。
+func (r *Runtime) executeInstallTraefikGateway(context.Context, domain.Task) (string, error) {
+	return "入口驱动须通过网关实例统一安装或接管", errors.New("GATEWAY_DRIVER_LIFECYCLE_REQUIRED")
 }
 
-func (r *Runtime) executeUninstallTraefikGateway(ctx context.Context, task domain.Task) (string, error) {
-	if r.RuntimeResourceExecutor == nil {
-		return "runtime resource executor is not configured", errors.New("RUNTIME_RESOURCE_EXECUTOR_NOT_CONFIGURED")
-	}
-	input, err := r.traefikRuntimeExecutionInput(ctx, task.TargetID, task)
-	if err != nil {
-		return "failed to prepare Traefik uninstall", err
-	}
-	state, err := r.Store.LoadState(ctx)
-	if err != nil {
-		return "读取 Jenkins 入口失败", err
-	}
-	for _, srv := range state.Servers {
-		for _, binding := range domain.JenkinsAccessSnapshots(srv) {
-			if binding["gatewayServerId"] == task.TargetID {
-				return "请先解绑使用此网关的 Jenkins 入口", errors.New("JENKINS_ACCESS_GATEWAY_IN_USE")
-			}
-		}
-	}
-	_, err = r.RuntimeResourceExecutor.UninstallTraefikGateway(ctx, input)
-	if err != nil {
-		_ = r.markServerRuntimeError(context.WithoutCancel(ctx), task.TargetID, "traefik", err)
-		return "failed to uninstall Traefik", err
-	}
-	base, err := r.serverRuntimeExecutionInput(ctx, task.TargetID, task)
-	if err != nil {
-		return "failed to prepare Traefik post-uninstall probe", err
-	}
-	probe, err := r.refreshServerRuntimeAfterAction(ctx, base)
-	if err != nil || objectMapFromAny(probe["metrics"])["traefik"] == true {
-		if err == nil {
-			err = errors.New("TRAEFIK_POST_UNINSTALL_PROBE_FAILED")
-		}
-		return "Traefik post-uninstall probe failed", err
-	}
-	return "Traefik gateway uninstalled and verified", nil
+func (r *Runtime) executeUninstallTraefikGateway(context.Context, domain.Task) (string, error) {
+	return "禁止单独卸载网关入口组件", errors.New("GATEWAY_DRIVER_LIFECYCLE_REQUIRED")
 }
 
 func (r *Runtime) traefikRuntimeExecutionInput(ctx context.Context, serverID string, task domain.Task) (TraefikRuntimeExecutionInput, error) {

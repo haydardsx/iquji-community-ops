@@ -58,6 +58,7 @@ func rebuildRetainedResourceIndex(ctx context.Context, conn *sql.Conn, state dom
 	addObjects("secret_asset", state.SecretAssets)
 	addObjects("domain", state.Domains)
 	addObjects("certificate", state.Certificates)
+	addObjects("certificate_account", state.CertificateAccounts)
 	addObjects("resolver", state.Resolvers)
 	addObjects("ingress", state.Ingresses)
 	addObjects("monitoring_agent", state.MonitoringAgents)
@@ -137,6 +138,9 @@ func rebuildRetainedResourceIndex(ctx context.Context, conn *sql.Conn, state dom
 		id := domain.StringValue(item["id"])
 		addLink("domain", id, "certificate", domain.StringValue(item["certificateId"]), "uses_certificate")
 		addLink("domain", id, "domain", domain.StringValue(item["parentDomainId"]), "child_of")
+	}
+	for _, item := range state.CertificateAccounts {
+		addSecretReferenceLinks("certificate_account", domain.StringValue(item["id"]), item, secretByRef, addLink)
 	}
 	for _, item := range state.Certificates {
 		id := domain.StringValue(item["id"])

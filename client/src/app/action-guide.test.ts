@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import contract from "@/contracts/automation";
 import { workspacePages } from "@/contracts/pages";
+import { fetchJson } from "@/shared/api/client";
 import {
   fillAutomationField,
   formState,
@@ -11,17 +13,12 @@ import {
   closeActionGuide,
   noteGuideFormOpen,
 } from "@/shared/tutorial/action-guide-state";
-import contract from "../../../server/internal/automation/commands.json";
 
 import { guideAction, guideHandlers, locateDeploymentGuide } from "./action-guide";
+import * as navigation from "./automation-navigation";
 
-vi.mock("./automation-navigation", () => ({
-  awaitUI: async (predicate: () => boolean) => {
-    if (!predicate()) throw Error("AUTOMATION_TARGET_UNAVAILABLE");
-  },
-  visibleDialog: () => false,
-  navigateAutomationPage: vi.fn(),
-}));
+vi.mock("@/shared/api/client", () => ({ fetchJson: vi.fn() }));
+
 const invoke = (action: string, target: string, field = "", owner = "client") =>
   guideAction({ action, target, field }, workspacePages, owner, "Example client");
 const input = vi.fn(),
@@ -38,6 +35,11 @@ const fakeNode = (attrs: Record<string, string> = {}) => ({
 });
 let nodes: Record<string, ReturnType<typeof fakeNode>[]>;
 beforeEach(() => {
+  vi.spyOn(navigation, "awaitUI").mockImplementation(async (predicate) => {
+    if (!predicate()) throw Error("AUTOMATION_TARGET_UNAVAILABLE");
+  });
+  vi.spyOn(navigation, "visibleDialog").mockReturnValue(false);
+  vi.spyOn(navigation, "navigateAutomationPage").mockResolvedValue(undefined);
   nodes = Object.fromEntries(
     Object.entries({
       "data-ops-guide-open": "project.create",
@@ -66,8 +68,117 @@ afterEach(() => {
   liveControls.scopes.clear();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
+  vi.restoreAllMocks();
 });
 describe("操作引导", () => {
+  it("旧 FRPS 服务导航只定位服务器与实例抽屉，不调用安装控件", async () => {
+    nodes["[data-ops-guide-action]"] = [
+      fakeNode({ "data-ops-guide-action": "plugin.install-list" }),
+    ];
+    expect(
+      await guideAction(
+        {
+          action: "page_open",
+          page: "plugins",
+          plugin: "iquops-frps",
+          tab: "frps",
+          target: "server_one",
+          instance: "frps_one",
+        },
+        workspacePages,
+        "client",
+        "Example client",
+      ),
+    ).toMatchObject({ located: true, executed: false, hint: "page" });
+    expect(open).not.toHaveBeenCalled();
+    expect(fetchJson).not.toHaveBeenCalled();
+  });
+  it.each([
+    "application.gateway",
+    "application.published-ports",
+  ])("%s 仅在明确选中目标应用的 Tiny SLB 工作区定位，不猜测或改换页面", async (target) => {
+    liveControls.openers.set(target, open);
+    nodes["[data-ops-guide-open]"] = [fakeNode({ "data-ops-guide-open": target })];
+    await expect(invoke("form_open", target)).rejects.toThrow("AUTOMATION_OBJECT_REQUIRED");
+    liveControls.scopes.set("tinyslb-applications", () => ({
+      target: "application_one",
+      tab: "access",
+    }));
+    liveControls.scopes.set("plugins", () => ({
+      target: "iquops-tinyslb",
+      tab: "access",
+      facts: { pluginId: "iquops-tinyslb", section: "applications" },
+    }));
+    await expect(invoke("form_open", target)).rejects.toThrow("AUTOMATION_OBJECT_REQUIRED");
+    liveControls.scopes.set("plugins", () => ({
+      target: "application_one",
+      tab: "access",
+      facts: { pluginId: "iquops-tinyslb", section: "applications" },
+    }));
+    expect(await invoke("form_open", target)).toMatchObject({
+      located: true,
+      executed: false,
+      hint: "open",
+    });
+    expect(navigation.navigateAutomationPage).not.toHaveBeenCalled();
+    expect(open).not.toHaveBeenCalled();
+  });
+  it("证书引导只定位指定实例、证书和动作，不触发签发", async () => {
+    vi.mocked(fetchJson).mockResolvedValue({
+      items: [{ id: "owner_one", pluginId: "iquops-cert", serverId: "server_one" }],
+    });
+    liveControls.scopes.set("certificate-workspace", () => ({
+      target: "owner_one",
+      tab: "certificates",
+      facts: {
+        ready: true,
+        available: true,
+        instanceId: "owner_one",
+        certificateId: "certificate_one",
+      },
+    }));
+    nodes["[data-ops-guide-action]"] = [
+      fakeNode({
+        "data-ops-guide-action": "plugin.iquops-cert.request",
+        "data-ops-guide-instance": "owner_one",
+        "data-ops-guide-certificate": "certificate_one",
+      }),
+    ];
+    const args = {
+      action: "plugin_invoke",
+      target: "server_one",
+      instance: "owner_one",
+      pluginAction: "request",
+      arguments: JSON.stringify({ certificateId: "certificate_one" }),
+    };
+    expect(await guideAction(args, workspacePages, "client", "Example client")).toMatchObject({
+      located: true,
+      executed: false,
+    });
+    expect(navigation.navigateAutomationPage).toHaveBeenCalledWith(
+      {
+        page: "plugins",
+        plugin: "iquops-cert",
+        tab: "certificates",
+        target: "server_one",
+        instance: "owner_one",
+        certificate: "certificate_one",
+      },
+      workspacePages,
+      expect.any(Function),
+    );
+    expect(fetchJson).toHaveBeenCalledTimes(1);
+    nodes["[data-ops-guide-action]"] = [
+      fakeNode({
+        "data-ops-guide-action": "plugin.iquops-cert.request",
+        "data-ops-guide-instance": "other_owner",
+        "data-ops-guide-certificate": "certificate_one",
+      }),
+    ];
+    await expect(guideAction(args, workspacePages, "client", "Example client")).rejects.toThrow(
+      "AUTOMATION_TARGET_UNAVAILABLE",
+    );
+  });
   it("正式合同中每个可引导动作都有真实处理器", () => {
     expect(Object.keys(guideHandlers).sort()).toEqual(
       contract.commands
@@ -132,6 +243,12 @@ describe("操作引导", () => {
   });
   it("来源表单直接引导到来源选择框，定位时不打开编辑会话", async () => {
     const target = "application.source";
+    liveControls.scopes.set("application-detail", () => ({ target: "deploy_one", tab: "source" }));
+    liveControls.scopes.set("plugins", () => ({
+      target: "deploy_one",
+      tab: "deployments",
+      facts: { pluginId: "iquops-deploy" },
+    }));
     liveControls.openers.set(target, open);
     nodes["[data-ops-guide-open]"] = [
       fakeNode({ "data-ops-guide-open": target, "data-ops-guide-field": "source.provider" }),
@@ -230,6 +347,9 @@ describe("操作引导", () => {
     expect(() => fillAutomationField(form, "viewerPassword", "example")).toThrow(
       "AUTOMATION_MANUAL_INPUT_REQUIRED",
     );
+    expect(() => fillAutomationField(form, "gatewayServerId", "other-server")).toThrow(
+      "AUTOMATION_FIELD_UNAVAILABLE",
+    );
     expect(input).not.toHaveBeenCalled();
     fillAutomationField(form, "domainId", "domain-sample");
     expect(input).toHaveBeenCalledWith("domain-sample");
@@ -245,5 +365,229 @@ describe("操作引导", () => {
       operationRunId: "run-sample",
       status: "queued",
     });
+  });
+  it.each([
+    "template_install",
+    "template_install_preview",
+  ])("%s 只定位指定模板并绑定应用资产，不创建部署或打开表单", async (action) => {
+    vi.mocked(fetchJson).mockResolvedValue({ id: "asset_one" });
+    let selected = "";
+    const target = vi.fn((id: string) => {
+      selected = id;
+    });
+    const install = vi.fn();
+    liveControls.scopes.set("application-templates", () => ({
+      target: "",
+      tab: "",
+      facts: { ready: true },
+      controls: { target: { value: selected, run: target }, install: { run: install } },
+    }));
+    nodes["[data-ops-guide-action]"] = [
+      fakeNode({
+        "data-ops-guide-action": "template.install",
+        "data-ops-guide-object": "template_one",
+      }),
+    ];
+    const args = { action, target: "asset_one", template: "template_one" };
+    expect(await guideAction(args, workspacePages, "client", "Example client")).toMatchObject({
+      located: true,
+      executed: false,
+    });
+    expect(fetchJson).toHaveBeenCalledWith("projects/applications/asset_one");
+    expect(target).toHaveBeenCalledWith("asset_one");
+    expect(install).not.toHaveBeenCalled();
+    expect(liveControls.forms.size).toBe(0);
+    await expect(
+      guideAction(
+        { ...args, template: "template_missing" },
+        workspacePages,
+        "client",
+        "Example client",
+      ),
+    ).rejects.toThrow("AUTOMATION_TARGET_UNAVAILABLE");
+    vi.mocked(fetchJson).mockResolvedValue({ id: "asset_other" });
+    await expect(guideAction(args, workspacePages, "client", "Example client")).rejects.toThrow(
+      "AUTOMATION_OBJECT_UNAVAILABLE",
+    );
+    expect(vi.mocked(fetchJson).mock.calls.every((call) => call.length === 1)).toBe(true);
+  });
+  it("发布引导使用精确部署身份，不选择同一应用的其他环境", async () => {
+    vi.mocked(fetchJson).mockResolvedValue({
+      id: "deployment_one",
+      applicationId: "asset_one",
+      projectId: "project_one",
+    });
+    nodes["[data-ops-guide-action]"] = [
+      fakeNode({ "data-ops-guide-action": "application_release" }),
+    ];
+    expect(await invoke("application_release", "deployment_one")).toMatchObject({
+      located: true,
+      executed: false,
+    });
+    expect(navigation.navigateAutomationPage).toHaveBeenCalledWith(
+      {
+        page: "plugins",
+        plugin: "iquops-deploy",
+        target: "project_one",
+        application: "asset_one",
+        deployment: "deployment_one",
+        tab: "deployments",
+        section: "source",
+      },
+      workspacePages,
+      expect.any(Function),
+    );
+    expect(fetchJson).toHaveBeenCalledWith("deployments/deployment_one");
+    expect(save).not.toHaveBeenCalled();
+  });
+  it.each([
+    undefined,
+    "failed_one",
+  ])("插件安装引导只定位获准服务器及实例 %s，不打开安装确认", async (instance) => {
+    vi.mocked(fetchJson).mockImplementation(async (path) => ({
+      items:
+        path === "platform/plugins"
+          ? [{ id: "pkg_one", manifest: { id: "iquops-frps" } }]
+          : [
+              {
+                id: "failed_one",
+                pluginId: "iquops-frps",
+                serverId: "server_one",
+                packageId: "pkg_one",
+                canRetryInstall: true,
+              },
+            ],
+    }));
+    let selected = "";
+    const selectPackage = vi.fn((id: string) => {
+      selected = id;
+    });
+    const install = vi.fn();
+    liveControls.scopes.set("plugin-install", () => ({
+      target: "iquops-frps",
+      tab: "install",
+      facts: { ready: true },
+      controls: { package: { value: selected, run: selectPackage }, server: { run: install } },
+    }));
+    const button = fakeNode({ "data-ops-guide-action": "plugin.install" });
+    const server = fakeNode({ "data-ops-guide-object": "server_one" });
+    const failed = fakeNode({ "data-ops-guide-object": "failed_one" });
+    const panel = fakeNode({ "data-ops-guide-action": "plugin.install-list" });
+    panel.querySelectorAll = () => [server];
+    server.querySelectorAll = () => (instance ? [failed] : [button]);
+    failed.querySelectorAll = () => [button];
+    nodes["[data-ops-guide-action]"] = [panel];
+    const args = {
+      action: "plugin_install",
+      target: "server_one",
+      package: "pkg_one",
+      ...(instance ? { instance } : {}),
+    };
+    expect(await guideAction(args, workspacePages, "client", "Example client")).toMatchObject({
+      located: true,
+      executed: false,
+    });
+    expect(navigation.navigateAutomationPage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        page: "plugins",
+        plugin: "iquops-frps",
+        target: "server_one",
+        drawer: "install",
+      }),
+      workspacePages,
+      expect.any(Function),
+    );
+    expect(selectPackage).toHaveBeenCalledWith("pkg_one");
+    expect(install).not.toHaveBeenCalled();
+    await expect(
+      guideAction({ ...args, target: "server_other" }, workspacePages, "client", "Example client"),
+    ).rejects.toThrow(instance ? "AUTOMATION_OBJECT_UNAVAILABLE" : "AUTOMATION_TARGET_UNAVAILABLE");
+    expect(save).not.toHaveBeenCalled();
+  });
+  it.each([
+    { serverId: "other_server" },
+    { pluginId: "other_plugin" },
+    { packageId: "other_package" },
+    { canRetryInstall: false },
+  ])("安装重试引导拒绝身份或安装状态变化 %j", async (change) => {
+    vi.mocked(fetchJson)
+      .mockResolvedValueOnce({ items: [{ id: "pkg_one", manifest: { id: "iquops-frps" } }] })
+      .mockResolvedValueOnce({
+        items: [
+          {
+            id: "failed_one",
+            pluginId: "iquops-frps",
+            serverId: "server_one",
+            packageId: "pkg_one",
+            canRetryInstall: true,
+            ...change,
+          },
+        ],
+      });
+    await expect(
+      guideAction(
+        {
+          action: "plugin_install",
+          target: "server_one",
+          package: "pkg_one",
+          instance: "failed_one",
+        },
+        workspacePages,
+        "client",
+        "Example client",
+      ),
+    ).rejects.toThrow("AUTOMATION_OBJECT_UNAVAILABLE");
+    expect(navigation.navigateAutomationPage).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
+  });
+  it("模板引导的表单只能由用户打开后交给同一客户端继续定位", async () => {
+    vi.mocked(fetchJson).mockResolvedValue({ id: "asset_one" });
+    let value = "";
+    liveControls.scopes.set("application-templates", () => ({
+      target: "",
+      tab: "",
+      facts: { ready: true },
+      controls: {
+        target: {
+          value,
+          run: (id) => {
+            value = id;
+          },
+        },
+      },
+    }));
+    nodes["[data-ops-guide-action]"] = [
+      fakeNode({
+        "data-ops-guide-action": "template.install",
+        "data-ops-guide-object": "template_one",
+      }),
+    ];
+    await guideAction(
+      { action: "template_install", target: "asset_one", template: "template_one" },
+      workspacePages,
+      "client",
+      "Example client",
+    );
+    const read = () => ({
+      target: "template.install/asset_one",
+      values: { name: "example" },
+      fields: { name: input },
+      close: cancel,
+      submit: save,
+    });
+    noteGuideFormOpen("template.install/asset_one");
+    liveControls.forms.set("template.install", read);
+    bindGuideForm("template.install", read, read().target);
+    nodes["[data-ops-guide-form]"] = [fakeNode({ "data-ops-guide-form": "template.install" })];
+    expect(await invoke("form_fill", read().target, "name")).toMatchObject({
+      located: true,
+      executed: false,
+    });
+    expect(input).not.toHaveBeenCalled();
+    closeActionGuide();
+    await expect(invoke("form_submit", read().target, "", "other")).rejects.toThrow(
+      "AUTOMATION_DRAFT_ACTIVE",
+    );
+    expect(save).not.toHaveBeenCalled();
   });
 });

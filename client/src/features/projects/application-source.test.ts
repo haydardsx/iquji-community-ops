@@ -149,8 +149,13 @@ describe("应用来源与容器表单往返", () => {
     const saved = configPayload(applicationFormSchema.parse(form), config);
     expect(saved.swarmRuntime).toMatchObject({
       ...config.swarmRuntime,
+      ports: [
+        { name: "web", protocol: "http", targetPort: 80 },
+        { name: "ssh", protocol: "tcp", targetPort: 22 },
+      ],
       initializeCommand: undefined,
     });
     expect(saved.swarmRuntime?.containerPort).toBeUndefined();
+    expect(saved.swarmRuntime?.ports?.[1]).not.toHaveProperty("publishedPort");
   });
 });

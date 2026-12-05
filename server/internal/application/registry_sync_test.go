@@ -86,39 +86,26 @@ func TestRegistrySyncCredentialRotationAndDelete(t *testing.T) {
 	}
 }
 
-func TestRegistryCredentialsRemainPurposeBoundAcrossUpgrades(t *testing.T) {
+func TestGenericRegistryCredentialsPreserveRevisionOwnership(t *testing.T) {
 	r, _, ctx := newFrpRuntime(t)
 	app := seedSecretAsset(t, ctx, r, domain.Object{"name": "示例变量", "assetType": "application_secret", "secretValue": "example-variable"})
 	registry := seedSecretAsset(t, ctx, r, domain.Object{"name": "示例推送", "assetType": "registry_secret", "secretValue": "example-push"})
 	state := readState(t, ctx, r)
-	sync := domain.Object{"enabled": true, "imageRepository": "registry.example.test/team/app", "registrySecretRef": app["secretRef"]}
-	cfg := domain.Object{"applicationId": "app", "sourceConfig": domain.Object{"provider": "git", "repositoryUrl": "https://example.test/sample.git"}, "deliveryConfig": domain.Object{"registrySync": sync}}
-	state.Applications = []domain.Object{{"id": "app"}}
-	state.ApplicationDeploymentConfigs = []domain.Object{cfg}
-	plan := domain.Object{"buildSnapshot": cfg, "registryRevisionSecretRef": app["materialRef"]}
-	for _, username := range []string{"", "example"} {
-		sync["registryUsername"] = username
-		if _, err := applicationReleaseConfig(state, "app", nil); err == nil {
-			t.Fatal("旧引用在发布预检时未阻断")
-		}
-		if out, err := r.registryPushMaterials(ctx, state, plan); out != nil || err == nil {
-			t.Fatal("旧引用被解释为推送凭据或降级至匿名推送")
-		}
-		if sync["registrySecretRef"] != app["secretRef"] {
-			t.Fatal("旧配置未保留原引用")
-		}
+	sync := domain.Object{"enabled": true, "imageRepository": "registry.example.test/team/app", "registryUsername": "example", "registrySecretRef": app["secretRef"]}
+	plan := domain.Object{"buildSnapshot": domain.Object{"deliveryConfig": domain.Object{"registrySync": sync}}, "registryRevisionSecretRef": app["materialRef"]}
+	if err := validateRegistryCredential(state, sync); err != nil {
+		t.Fatal("文本密钥应可用于镜像仓库", err)
 	}
-	if material, err := r.readApplicationMaterial(ctx, state, domain.Object{"secretRef": registry["secretRef"]}); err == nil || material != "" {
-		t.Fatal("应用变量能够读取镜像仓库专用凭据")
+	if out, err := r.registryPushMaterials(ctx, state, plan); err != nil || out["password"] != "example-variable" {
+		t.Fatal("文本密钥解析失败", err)
 	}
-	sync["registrySecretRef"] = registry["secretRef"]
-	for _, revision := range []any{nil, registry["secretRef"], app["materialRef"]} {
+	if material, err := r.readApplicationMaterial(ctx, state, domain.Object{"secretRef": registry["secretRef"]}); err != nil || material != "example-push" {
+		t.Fatal("通用密钥不能用于应用变量", err)
+	}
+	for _, revision := range []any{nil, app["secretRef"], registry["materialRef"]} {
 		plan["registryRevisionSecretRef"] = revision
 		if out, err := r.registryPushMaterials(ctx, state, plan); out != nil || err == nil {
-			t.Fatal("发布接受了未固定或其他用途的凭据修订")
+			t.Fatal("接受了未固定或其他资产的修订")
 		}
-	}
-	if material, err := r.readApplicationMaterial(ctx, state, domain.Object{"secretRef": app["secretRef"]}); err != nil || material != "example-variable" {
-		t.Fatal("旧引用影响了原应用变量")
 	}
 }

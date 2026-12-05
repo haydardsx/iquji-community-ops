@@ -82,7 +82,7 @@ func secretSummary(assetType string, value string, fingerprint string) string {
 	switch assetType {
 	case "ssh_key":
 		return "SSH key **** " + suffix
-	case "application_secret", "registry_secret":
+	case "secret", "application_secret", "registry_secret":
 		return "********"
 	case "git_token":
 		return "Git token **** " + suffix
@@ -125,7 +125,7 @@ func (r *Runtime) publicSecretAsset(ctx context.Context, asset domain.Object) do
 	delete(result, "appliedOperationRunId")
 	delete(result, "revisionSecretRefs")
 	delete(result, "materialRef")
-	if result["assetType"] == "application_secret" || result["assetType"] == "registry_secret" {
+	if result["assetType"] == "secret" || result["assetType"] == "application_secret" || result["assetType"] == "registry_secret" {
 		delete(result, "fingerprint")
 	}
 	return result

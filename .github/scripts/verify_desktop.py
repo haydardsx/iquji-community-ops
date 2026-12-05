@@ -170,7 +170,7 @@ def verify_resources(host, resources, config):
     app = json.loads((resources / "config/app/app.json").read_bytes())
     require(app["appId"] == config["identifier"] and app["version"] == config["version"] and
             app["productName"] == config["productName"], "包内应用标识、名称或版本不一致")
-    for file in ["licenses/APP-LICENSE", "licenses/THIRD_PARTY_NOTICES.md",
+    for file in ["licenses/APP-LICENSE", "licenses/NOTICE", "licenses/THIRD_PARTY_NOTICES.md",
                  "client/index.html", "runtime/frpc-LICENSE"]:
         require((resources / file).stat().st_size > 0, "安装包缺少所需资源")
     for ext in ["js", "css"]:
@@ -183,6 +183,10 @@ def verify_resources(host, resources, config):
     for arch, machine in [("amd64", 62), ("arm64", 183)]:
         agent = resources / "agent" / ("iquops-monitoring-agent-linux-" + arch)
         require(linux_arch(agent) == machine, "随包监控 Agent 架构不符")
+        for name in ["plugin-host", "health-plugin", "cert-plugin", "tinyslb"]:
+            plugin = resources / "runtime" / f"iquops-{name}-linux-{arch}"
+            require(plugin.is_file() and os.access(plugin, os.X_OK), "随包内置插件缺失")
+            require(linux_arch(plugin) == machine, "随包内置插件架构不符")
     binaries = [host]
     for name in ["frpc", "iquops-server", "iquops-worker", "iquops-mcp"]:
         binaries.append(resources / "runtime" / (name + (".exe" if os.name == "nt" else "")))

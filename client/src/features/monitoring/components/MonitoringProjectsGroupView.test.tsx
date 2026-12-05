@@ -4,7 +4,10 @@ import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "@/test/render";
 import { MonitoringProjectsGroupView } from "./MonitoringProjectsGroupView";
 
-vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }));
+vi.mock("@tanstack/react-router", () => ({
+  useNavigate: () => vi.fn(),
+  useRouter: () => undefined,
+}));
 
 describe("MonitoringProjectsGroupView 应用运行状态展示", () => {
   it("当应用状态为 success 时展示绿色 success 状态及呼吸灯", () => {

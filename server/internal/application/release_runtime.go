@@ -26,7 +26,7 @@ func (r *Runtime) RefreshReleasePlanRuntimeReadiness(ctx context.Context, releas
 	config := releasePlanRuntimeConfig(releasePlan)
 	probeFailures := map[string]bool{}
 	for _, serverID := range releaseRuntimeServerIDs(config) {
-		if _, err := r.ServerRuntimeProbe(ctx, serverID); err != nil {
+		if _, err := r.probeServerRuntime(ctx, serverID, false); err != nil {
 			probeFailures[serverID] = true
 		}
 	}
@@ -80,6 +80,8 @@ func releasePlanRuntimeConfig(plan domain.Object) domain.Object {
 	build := objectMapFromAny(plan["buildSnapshot"])
 	return domain.Object{
 		"applicationId":             plan["applicationId"],
+		"releasePlanId":             plan["id"],
+		"gatewayServerId":           plan["gatewayServerId"],
 		"sourceConfig":              build["sourceSnapshot"],
 		"deliveryConfig":            build["deliveryConfig"],
 		"buildServerId":             firstNonEmptyString(stringValue(plan["buildServerId"]), stringValue(build["buildServerId"])),
@@ -291,27 +293,6 @@ func jenkinsReleaseMaterialsFromSnapshot(snapshot domain.Object, releasePlanID s
 		"deploy":        deploy,
 	}
 	return materials, nil
-}
-
-func jenkinsDeploymentTargets(state domain.State, swarmRuntime domain.Object) []domain.Object {
-	result := []domain.Object{}
-	seen := map[string]bool{}
-	for _, service := range objectSlice(swarmRuntime["services"]) {
-		serverID := stringValue(service["serverId"])
-		if serverID == "" || seen[serverID] {
-			continue
-		}
-		server := findObject(state.Servers, serverID)
-		if server == nil {
-			continue
-		}
-		seen[serverID] = true
-		result = append(result, domain.Object{
-			"serverId":       serverID,
-			"targetPlatform": dockerTargetPlatform(server),
-		})
-	}
-	return result
 }
 
 func dockerTargetPlatform(server domain.Object) string {

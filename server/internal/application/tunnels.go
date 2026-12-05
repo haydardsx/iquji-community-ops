@@ -3,12 +3,9 @@ package application
 import (
 	"context"
 	"errors"
-	"net"
 	"regexp"
 	"sort"
-	"strconv"
 	"strings"
-	"time"
 
 	"github.com/haydardsx/iquji-community-ops/server/internal/domain"
 )
@@ -33,28 +30,33 @@ type FrpTunnelExecutor interface {
 }
 
 type FrpTunnelExecutionInput struct {
-	CertResolver     string
-	proxyURL         string
-	Run              domain.FrpTunnelRun
-	Server           domain.Object
-	SSHKey           string
-	Token            string
-	FrpcPath         string
-	FrpcDNSServer    string
-	StateDir         string
-	RepositoryRoot   string
-	TraefikNetwork   string
-	TraefikHTTPPort  int
-	TraefikHTTPSPort int
-	LogStep          func(source string, phase string, level string, message string)
-	OnFrpcExit       func()
+	GatewayServer       domain.Object
+	GatewayCertificates map[string]string
+	GatewaySSHKey       string
+	CertResolver        string
+	proxyURL            string
+	Run                 domain.FrpTunnelRun
+	Server              domain.Object
+	SSHKey              string
+	Token               string
+	FrpcPath            string
+	FrpcDNSServer       string
+	StateDir            string
+	RepositoryRoot      string
+	TraefikNetwork      string
+	TraefikHTTPPort     int
+	TraefikHTTPSPort    int
+	LogStep             func(source string, phase string, level string, message string)
+	OnFrpcExit          func()
 }
 
 type frpTunnelDraft struct {
-	Name         string
-	ServerID     string
-	FrpsBindPort int
-	Mappings     []domain.FrpTunnelMapping
+	GatewayServerID string
+	PrepareFrps     bool
+	Name            string
+	ServerID        string
+	FrpsBindPort    int
+	Mappings        []domain.FrpTunnelMapping
 }
 
 func (r *Runtime) ListFrpTunnels(ctx context.Context) (map[string]any, error) {
@@ -137,7 +139,20 @@ func (r *Runtime) previewFrpTunnelDraft(ctx context.Context, draft frpTunnelDraf
 	}
 	server := findObject(state.Servers, draft.ServerID)
 	blocked := append([]string{}, validationErrors...)
+	preparation, preparationErr := tunnelFrpsPreparation(state, draft.ServerID, draft.PrepareFrps)
+	if preparationErr != nil {
+		blocked = append(blocked, preparationErr.Error())
+	}
 	blocked = append(blocked, frpTunnelAssetBlockers(state, draft.Mappings)...)
+	if _, err := frpGatewayCertificates(state, draft.ServerID, draft.GatewayServerID, draft.Mappings); err != nil {
+		blocked = append(blocked, err.Error())
+	}
+	if err := validateFrpGatewayTarget(state, draft.ServerID, draft.GatewayServerID, draft.Mappings); err != nil {
+		blocked = append(blocked, err.Error())
+	}
+	if err := frpsPluginTunnelGuard(state, draft.ServerID); err != nil {
+		blocked = append(blocked, err.Error())
+	}
 	if server == nil {
 		blocked = append(blocked, "SERVER_NOT_FOUND")
 	} else {
@@ -166,12 +181,25 @@ func (r *Runtime) previewFrpTunnelDraft(ctx context.Context, draft frpTunnelDraf
 		readiness = append(readiness, previewLocalTunnelPorts(ctx, draft.Mappings)...)
 	}
 	if len(blocked) == 0 && server != nil {
-		readiness = append(readiness, r.previewRemoteTunnelRuntime(ctx, server, frpUsesTraefik(draft.Mappings))...)
+		gatewayID := domain.FrpGatewayServerID(draft.ServerID, draft.GatewayServerID, draft.Mappings)
+		readiness = append(readiness, r.previewRemoteTunnelRuntime(ctx, server, gatewayID == draft.ServerID)...)
+		if gatewayID != "" && gatewayID != draft.ServerID {
+			readiness = append(readiness, r.previewSeparateFrpGateway(ctx, state, draft)...)
+		}
+	}
+	if preparation != nil {
+		for i := range readiness {
+			if readiness[i].Code == "FRPS_NOT_INSTALLED" {
+				readiness[i].Passed = true
+				readiness[i].Code = "FRPS_INSTALL_PLANNED"
+				readiness[i].Summary = "确认后安装穿透实例，复用服务器共享环境"
+			}
+		}
 	}
 	endpoints := []string{}
 	if server != nil {
 		for _, mapping := range draft.Mappings {
-			if publicURL := r.frpTunnelPublicURL(server, mapping); publicURL != "" {
+			if publicURL := r.frpTunnelPublicURL(frpPublicMappingServer(state, server, draft.GatewayServerID, mapping), mapping); publicURL != "" {
 				endpoints = append(endpoints, publicURL)
 			}
 		}
@@ -190,8 +218,9 @@ func (r *Runtime) previewFrpTunnelDraft(ctx context.Context, draft frpTunnelDraf
 	}
 	report := builder.Report()
 	payload := map[string]any{
-		"endpoints": endpoints,
-		"request":   publicFrpTunnelDraft(draft),
+		"endpoints":   endpoints,
+		"request":     publicFrpTunnelDraft(draft),
+		"prepareFrps": preparation != nil,
 	}
 	if server != nil {
 		payload["server"] = tunnelServerSummary(server)
@@ -199,104 +228,10 @@ func (r *Runtime) previewFrpTunnelDraft(ctx context.Context, draft frpTunnelDraf
 	return processResponse(report, "tunnelPreview", payload), nil
 }
 
-func previewLocalTunnelPorts(ctx context.Context, mappings []domain.FrpTunnelMapping) []runtimeReadinessCheck {
-	checks := make([]runtimeReadinessCheck, 0, len(mappings))
-	for _, mapping := range mappings {
-		endpoint := net.JoinHostPort(mapping.LocalHost, strconv.Itoa(mapping.LocalPort))
-		target := domain.Resource("frp_mapping", mapping.Name, mapping.Name)
-		code := "LOCAL_TCP_PORT_UNREACHABLE:" + mapping.Name
-		if err := verifyTCPPort(ctx, mapping.LocalHost, mapping.LocalPort, 2*time.Second); err != nil {
-			checks = append(checks, runtimeReadinessCheck{
-				Code:    code,
-				Target:  target,
-				Passed:  false,
-				Summary: "LOCAL_TCP_PORT_UNREACHABLE:" + endpoint,
-				Details: domain.Object{"endpoint": endpoint, "mapping": mapping.Name},
-			})
-			continue
-		}
-		checks = append(checks, runtimeReadinessCheck{
-			Code:    code,
-			Target:  target,
-			Passed:  true,
-			Summary: "local tcp port reachable " + endpoint,
-			Details: domain.Object{"endpoint": endpoint, "mapping": mapping.Name},
-		})
-	}
-	return checks
-}
-
-func (r *Runtime) previewRemoteTunnelRuntime(ctx context.Context, server domain.Object, useTraefik bool) []runtimeReadinessCheck {
-	reply, err := r.ServerRuntimeProbe(ctx, stringValue(server["id"]))
-	if err != nil {
-		code := stableErrorCode(err, "SERVER_RUNTIME_PROBE_FAILED")
-		return []runtimeReadinessCheck{{
-			Code:    code,
-			Target:  serverResourceRef(server),
-			Passed:  false,
-			Summary: code,
-		}}
-	}
-	probe := objectMapFromAny(reply["serverRuntime"])
-	return frpTunnelRuntimeReadiness(server, objectMapFromAny(probe["metrics"]), useTraefik)
-}
-
-// 预检使用本次服务器回读，Traefik 仅用于已绑定域名的映射。
-func frpTunnelRuntimeReadiness(server domain.Object, metrics domain.Object, useTraefik bool) []runtimeReadinessCheck {
-	target := serverResourceRef(server)
-	swarmRole := strings.ToLower(stringValue(metrics["swarmRole"]))
-	traefikCode := "TRAEFIK_GATEWAY_REQUIRED"
-	if metrics["traefik"] != true && stringValue(metrics["traefikStatus"]) != "missing" {
-		traefikCode = "TRAEFIK_GATEWAY_UNAVAILABLE"
-	}
-	frpsStatus := stringValue(metrics["frpsStatus"])
-	frpsReady := frpsStatus == "installed" && metrics["frps"] == true
-	frpsCode := "FRPS_INSTALLATION_UNAVAILABLE"
-	switch {
-	case frpsReady:
-		frpsCode = "FRPS_INSTALLED"
-	case frpsStatus == "missing":
-		frpsCode = "FRPS_NOT_INSTALLED"
-	case frpsStatus == "running":
-		frpsCode = "FRPS_ALREADY_IN_USE"
-	}
-	checks := []runtimeReadinessCheck{
-		{
-			Code:    "SSH_CONNECT_FAILED",
-			Target:  target,
-			Passed:  metrics["ssh"] == true,
-			Summary: "server SSH is reachable",
-			Details: domain.Object{"capability": "ssh"},
-		},
-		{
-			Code:    "REMOTE_DOCKER_UNAVAILABLE",
-			Target:  target,
-			Passed:  metrics["docker"] == true,
-			Summary: "remote Docker is available",
-			Details: domain.Object{"capability": "docker"},
-		},
-		{
-			Code:    "FRP_SWARM_MANAGER_REQUIRED",
-			Target:  target,
-			Passed:  metrics["swarm"] == true && swarmRole == "manager",
-			Summary: "服务器必须是活动的 Swarm manager",
-			Details: domain.Object{"capability": "swarm", "swarmRole": swarmRole},
-		},
-		{
-			Code: frpsCode, Target: target, Passed: frpsReady,
-			Summary: "检查服务器上的受管 FRPS", Details: domain.Object{"capability": "frps", "frpsStatus": frpsStatus},
-		},
-	}
-	if useTraefik {
-		checks = append(checks, runtimeReadinessCheck{
-			Code: traefikCode, Target: target, Passed: metrics["traefik"] == true,
-			Summary: "检查域名映射所需的 Traefik 网关", Details: domain.Object{"capability": "traefik", "traefikStatus": stringValue(metrics["traefikStatus"])},
-		})
-	}
-	return checks
-}
-
 func (r *Runtime) CreateFrpTunnel(ctx context.Context, input domain.FrpTunnelInput) (map[string]any, error) {
+	if existing, err := r.reuseFrpTunnelCreation(ctx, input.ServerID); existing != nil || err != nil {
+		return existing, err
+	}
 	draft, validationErrors := normalizeFrpTunnelRequest(input, r.Config.FrpProbeHost, r.Config.FrpProbePort)
 	preview, err := r.previewFrpTunnelDraft(ctx, draft, "", validationErrors)
 	if err != nil {
@@ -307,15 +242,16 @@ func (r *Runtime) CreateFrpTunnel(ctx context.Context, input domain.FrpTunnelInp
 	}
 	now := domain.Now()
 	tunnel := domain.FrpTunnel{
-		ID:           domain.NewID("tun"),
-		Name:         draft.Name,
-		ServerID:     draft.ServerID,
-		FrpsBindPort: draft.FrpsBindPort,
-		Mappings:     cloneFrpTunnelMappings(draft.Mappings),
-		CreatedAt:    now,
-		UpdatedAt:    now,
+		ID:              domain.NewID("tun"),
+		Name:            draft.Name,
+		ServerID:        draft.ServerID,
+		GatewayServerID: draft.GatewayServerID,
+		FrpsBindPort:    draft.FrpsBindPort,
+		Mappings:        cloneFrpTunnelMappings(draft.Mappings),
+		CreatedAt:       now,
+		UpdatedAt:       now,
 	}
-	run, task, err := r.createFrpTunnelRun(ctx, &tunnel, true)
+	run, task, err := r.createFrpTunnelRun(ctx, &tunnel, true, draft.PrepareFrps)
 	if err != nil {
 		return nil, err
 	}
@@ -339,7 +275,7 @@ func (r *Runtime) StartFrpTunnel(ctx context.Context, tunnelID string) (map[stri
 	if tunnel == nil {
 		return nil, errors.New("FRP_TUNNEL_NOT_FOUND")
 	}
-	draft := frpTunnelDraft{Name: tunnel.Name, ServerID: tunnel.ServerID, FrpsBindPort: tunnel.FrpsBindPort, Mappings: cloneFrpTunnelMappings(tunnel.Mappings)}
+	draft := frpTunnelDraft{Name: tunnel.Name, ServerID: tunnel.ServerID, GatewayServerID: tunnel.GatewayServerID, FrpsBindPort: tunnel.FrpsBindPort, Mappings: cloneFrpTunnelMappings(tunnel.Mappings)}
 	preview, err := r.previewFrpTunnelDraft(ctx, draft, tunnel.ID, nil)
 	if err != nil {
 		return nil, err
@@ -366,7 +302,7 @@ func (r *Runtime) StartFrpTunnel(ctx context.Context, tunnelID string) (map[stri
 	}, nil
 }
 
-func (r *Runtime) createFrpTunnelRun(ctx context.Context, tunnel *domain.FrpTunnel, createTunnel bool) (domain.FrpTunnelRun, domain.Task, error) {
+func (r *Runtime) createFrpTunnelRun(ctx context.Context, tunnel *domain.FrpTunnel, createTunnel bool, prepareFrps ...bool) (domain.FrpTunnelRun, domain.Task, error) {
 	if tunnel == nil {
 		return domain.FrpTunnelRun{}, domain.Task{}, errors.New("FRP_TUNNEL_NOT_FOUND")
 	}
@@ -374,28 +310,31 @@ func (r *Runtime) createFrpTunnelRun(ctx context.Context, tunnel *domain.FrpTunn
 	runID := domain.NewID("tunrun")
 	tokenSecretRef := "secret_" + domain.NewID("frp")
 	run := domain.FrpTunnelRun{
-		ID:             runID,
-		TunnelID:       tunnel.ID,
-		ServerID:       tunnel.ServerID,
-		Status:         frpTunnelStatusPendingConfirmation,
-		FrpsBindPort:   tunnel.FrpsBindPort,
-		FrpsImage:      r.Config.FrpsImage,
-		FrpVersion:     r.Config.FrpVersion,
-		Mappings:       cloneFrpTunnelMappings(tunnel.Mappings),
-		TokenSecretRef: tokenSecretRef,
-		ContainerName:  frpTunnelContainerName(runID),
-		RemoteDir:      frpTunnelRemoteDir(runID),
-		ManagedFrps:    true,
-		CreatedAt:      now,
-		UpdatedAt:      now,
+		ID:              runID,
+		TunnelID:        tunnel.ID,
+		ServerID:        tunnel.ServerID,
+		GatewayServerID: domain.FrpGatewayServerID(tunnel.ServerID, tunnel.GatewayServerID, tunnel.Mappings),
+		Status:          frpTunnelStatusPendingConfirmation,
+		FrpsBindPort:    tunnel.FrpsBindPort,
+		FrpsImage:       r.Config.FrpsImage,
+		FrpVersion:      r.Config.FrpVersion,
+		Mappings:        cloneFrpTunnelMappings(tunnel.Mappings),
+		TokenSecretRef:  tokenSecretRef,
+		ContainerName:   frpTunnelContainerName(runID),
+		RemoteDir:       frpTunnelRemoteDir(runID),
+		ManagedFrps:     true,
+		CreatedAt:       now,
+		UpdatedAt:       now,
 	}
 	task := newTask(string(domain.TaskActionStartFrpTunnel), "frp_tunnel_run", run.ID, tunnel.Name, map[string]any{
-		"tunnelId":     tunnel.ID,
-		"serverId":     tunnel.ServerID,
-		"mappingCount": len(tunnel.Mappings),
+		"tunnelId":        tunnel.ID,
+		"serverId":        tunnel.ServerID,
+		"gatewayServerId": run.GatewayServerID,
+		"mappingCount":    len(tunnel.Mappings),
 	})
 	run.StartOperationRunID = task.ID
-	err := r.Store.MutateStateWithSecretMaterials(ctx, map[string]string{tokenSecretRef: domain.NewID("frp_token")}, func(state *domain.State) error {
+	materials := map[string]string{}
+	err := r.Store.MutateStateWithSecretMaterials(ctx, materials, func(state *domain.State) error {
 		if reused, err := reuseTaskRequest(ctx, *state, &task); reused || err != nil {
 			if existing := domain.FindFrpTunnelRun(state.FrpTunnelRuns, task.TargetID); existing != nil {
 				run = *existing
@@ -407,6 +346,22 @@ func (r *Runtime) createFrpTunnelRun(ctx context.Context, tunnel *domain.FrpTunn
 		}
 		if findObject(state.Servers, tunnel.ServerID) == nil {
 			return errors.New("SERVER_NOT_FOUND")
+		}
+		if len(prepareFrps) > 0 && prepareFrps[0] {
+			step, err := tunnelFrpsPreparation(*state, tunnel.ServerID, true)
+			if err != nil {
+				return err
+			}
+			if step != nil {
+				step["instanceId"] = domain.NewID("plugin")
+				task.Payload["prepareFrps"] = step
+			}
+		}
+		if err := frpsPluginTunnelGuard(*state, tunnel.ServerID); err != nil {
+			return err
+		}
+		if err := validateFrpGatewayBinding(*state, tunnel.ServerID, tunnel.GatewayServerID, tunnel.Mappings); err != nil {
+			return err
 		}
 		if reasons := frpTunnelAssetBlockers(*state, tunnel.Mappings); len(reasons) > 0 {
 			return errors.New("FRP_TUNNEL_PREVIEW_BLOCKED:" + strings.Join(reasons, ","))
@@ -432,6 +387,7 @@ func (r *Runtime) createFrpTunnelRun(ctx context.Context, tunnel *domain.FrpTunn
 			return errors.New("SERVER_ALREADY_HAS_ACTIVE_FRP_TUNNEL")
 		}
 		state.FrpTunnelRuns = append(state.FrpTunnelRuns, run)
+		materials[tokenSecretRef] = domain.NewID("frp_token")
 		return enqueueTaskRequest(ctx, state, &task)
 	})
 	return run, task, err
@@ -453,6 +409,9 @@ func (r *Runtime) UpdateFrpTunnel(ctx context.Context, id string, input domain.F
 		if findObject(state.Servers, draft.ServerID) == nil {
 			return errors.New("SERVER_NOT_FOUND")
 		}
+		if err := validateFrpGatewayBinding(*state, draft.ServerID, draft.GatewayServerID, draft.Mappings); err != nil {
+			return err
+		}
 		if duplicateTunnelName(state.FrpTunnels, draft.ServerID, draft.Name, id) {
 			return errors.New("FRP_TUNNEL_NAME_DUPLICATE")
 		}
@@ -462,6 +421,7 @@ func (r *Runtime) UpdateFrpTunnel(ctx context.Context, id string, input domain.F
 			}
 			state.FrpTunnels[index].Name = draft.Name
 			state.FrpTunnels[index].ServerID = draft.ServerID
+			state.FrpTunnels[index].GatewayServerID = draft.GatewayServerID
 			state.FrpTunnels[index].FrpsBindPort = draft.FrpsBindPort
 			state.FrpTunnels[index].Mappings = cloneFrpTunnelMappings(draft.Mappings)
 			state.FrpTunnels[index].UpdatedAt = domain.Now()
@@ -499,8 +459,9 @@ func (r *Runtime) StopFrpTunnel(ctx context.Context, tunnelID string) (domain.Ta
 		return domain.Task{}, errors.New("FRP_TUNNEL_NOT_STOPPABLE")
 	}
 	task := newTask(string(domain.TaskActionStopFrpTunnel), "frp_tunnel_run", run.ID, tunnel.Name, map[string]any{
-		"tunnelId": tunnel.ID,
-		"serverId": tunnel.ServerID,
+		"tunnelId":        tunnel.ID,
+		"serverId":        run.ServerID,
+		"gatewayServerId": domain.FrpGatewayServerID(run.ServerID, run.GatewayServerID, run.Mappings),
 	})
 	err = r.Store.MutateState(ctx, func(state *domain.State) error {
 		if reused, err := reuseTaskRequest(ctx, *state, &task); reused || err != nil {
@@ -533,7 +494,7 @@ func (r *Runtime) DeleteFrpTunnel(ctx context.Context, tunnelID string) (domain.
 func (r *Runtime) serverSSHSecretMaterial(ctx context.Context, state domain.State, server domain.Object) (string, bool) {
 	for _, assetID := range objectStringSlice(server["secretAssetIds"]) {
 		asset := findObject(state.SecretAssets, assetID)
-		if asset == nil || stringValue(asset["assetType"]) != "ssh_key" || stringValue(asset["purpose"]) != "deployment_server" {
+		if !secretMaterialCompatible(asset, "ssh_key") {
 			continue
 		}
 		material, err := r.Store.GetSecretMaterial(ctx, stringValue(asset["secretRef"]))

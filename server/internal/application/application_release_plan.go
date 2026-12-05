@@ -15,9 +15,12 @@ func applicationReleaseConfig(state domain.State, appID string, request domain.O
 	if app == nil {
 		return nil, errors.New("APPLICATION_NOT_FOUND")
 	}
-	cfg := cloneObject(findObjectBy(state.ApplicationDeploymentConfigs, "applicationId", appID))
+	cfg := cloneGatewayDeclaration(findObjectBy(state.ApplicationDeploymentConfigs, "applicationId", appID))
 	if cfg == nil {
 		return nil, errors.New("APPLICATION_DEPLOYMENT_CONFIG_REQUIRED")
+	}
+	if err := deploymentPluginGuard(state, cfg); err != nil {
+		return nil, err
 	}
 	source := cloneObject(objectMapFromAny(cfg["sourceConfig"]))
 	if source == nil {
@@ -39,6 +42,15 @@ func applicationReleaseConfig(state domain.State, appID string, request domain.O
 		}
 		if err := validateRegistryCredential(state, sync); err != nil {
 			return nil, err
+		}
+	}
+	if !generationRelease(cfg) {
+		current := objectSlice(objectMapFromAny(objectMapFromAny(app["deploymentGenerations"])["current"])["services"])
+		for _, service := range objectSlice(objectMapFromAny(cfg["swarmRuntime"])["services"]) {
+			if physical := findObjectBy(current, "slotKey", stringValue(service["slotKey"])); physical != nil {
+				service["logicalServiceName"] = service["serviceName"]
+				service["serviceName"] = physical["serviceName"]
+			}
 		}
 	}
 	swarm := objectMapFromAny(cfg["swarmRuntime"])
@@ -97,6 +109,7 @@ func newApplicationReleasePlan(state *domain.State, appID string, request domain
 	plan := domain.Object{
 		"id": domain.NewID("rel"), "projectId": app["projectId"], "applicationId": appID,
 		"status": "queued", "createdAt": now, "updatedAt": now, "deploymentManagerServerId": config["deploymentManagerServerId"],
+		"gatewayServerId":     config["gatewayServerId"],
 		"deploymentClusterId": stringValue(serverRuntimeMetrics(findObject(state.Servers, stringValue(config["deploymentManagerServerId"])))["swarmClusterId"]),
 		"buildSnapshot":       releasePlanBuildSnapshot(app, config), "configSnapshot": inputs,
 		"buildOutputKeys": applicationBuildOutputKeys(config),
@@ -123,7 +136,14 @@ func newApplicationReleasePlan(state *domain.State, appID string, request domain
 			plan["registryRevisionSecretRef"] = asset["materialRef"]
 		}
 	}
-	if err := registerDeploymentPlan(*state, plan, app, config); err != nil {
+	prepareGenerationPlan(*state, plan, config)
+	if !generationRelease(config) {
+		baseline := activeGenerationConfig(app, runtimeLocationConfig(app, findObjectBy(state.ApplicationDeploymentConfigs, "applicationId", appID)))
+		plan["runtimeTargetRevision"] = applicationOperationTargetRevision(app, baseline)
+	}
+	manifestConfig := cloneObject(config)
+	manifestConfig["swarmRuntime"] = objectMapFromAny(plan["buildSnapshot"])["swarmRuntime"]
+	if err := registerDeploymentPlan(*state, plan, app, manifestConfig); err != nil {
 		return nil, err
 	}
 	state.ReleasePlans = append(state.ReleasePlans, plan)

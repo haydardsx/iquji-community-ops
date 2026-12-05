@@ -2,12 +2,11 @@ import { IqujiNotificationProvider, IqujiOverlayProvider } from "@iquji-communit
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { RuntimeComponentManager } from "@/features/plugins/RuntimeComponentManager";
 import { ApplicationBuildSection } from "@/features/projects/ApplicationBuildSection";
 import { ApplicationRuntimeSection } from "@/features/projects/ApplicationRuntimeSection";
 import { ProjectRoutesTab } from "@/features/projects/ProjectRoutesTab";
-import { ServerRuntimeTab } from "@/features/servers/tabs/ServerRuntimeTab";
 import { BackupMaintenanceSection } from "@/features/settings/BackupMaintenanceSection";
-import { DomainCertificatesSection } from "@/features/settings/DomainCertificatesSection";
 import { TunnelHistoryTab } from "@/features/tunnels/TunnelHistoryTab";
 import {
   OPERATION_ACTIVITY_QUERY_KEY,
@@ -114,9 +113,11 @@ describe("区域日志入口", () => {
     expect(buttons.some((button) => button.includes("ops-build-card__title"))).toBe(false);
   });
 
-  it("服务器运行操作日志仅显示当前服务器", () => {
+  it("构建用途日志仅显示当前服务器与插件", () => {
     const { markup, scopes } = renderRegion(
-      <ServerRuntimeTab
+      <RuntimeComponentManager
+        scope="deploy"
+        deploymentRole="build"
         server={{
           id: "server_example",
           name: "示例服务器",
@@ -130,7 +131,9 @@ describe("区域日志入口", () => {
     );
     expect(markup).toContain("日志");
     expect(scopes).toEqual(
-      expect.arrayContaining([{ serverId: "server_example", section: "server-runtime" }]),
+      expect.arrayContaining([
+        { serverId: "server_example", section: "server-runtime", pluginId: "iquops-deploy" },
+      ]),
     );
     expect(scopes).toHaveLength(1);
   });
@@ -227,23 +230,6 @@ describe("区域日志入口", () => {
       { applicationId: "application_example", section: "application-routes" },
     ]);
     expect(markup).toContain("发布日志");
-  });
-
-  it("域名证书提供一个覆盖所有证书的日志入口", () => {
-    const { markup, scopes } = renderRegion(<DomainCertificatesSection />, (client) =>
-      client.setQueryData(["certificates"], {
-        items: [
-          {
-            id: "certificate_example",
-            name: "示例证书",
-            domains: ["example.test"],
-            status: "valid",
-          },
-        ],
-      }),
-    );
-    expect(markup).toContain("日志");
-    expect(scopes).toEqual([{ category: "domain-certificates" }]);
   });
 
   it("通过构建记录的日志按钮查看日志", () => {

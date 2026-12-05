@@ -9,12 +9,11 @@ import {
   useIqujiNotification,
 } from "@iquji-community/web-component";
 import { IqujiIcon, type IqujiIconName } from "@iquji-community/web-icons";
+import { useLocation, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AppearanceSettingsSection } from "@/features/settings/AppearanceSettingsSection";
-import { ApplicationTemplatesSection } from "@/features/settings/ApplicationTemplatesSection";
 import { AutomationSettings } from "@/features/settings/AutomationSettings";
 import { BackupMaintenanceSection } from "@/features/settings/BackupMaintenanceSection";
-import { DomainCertificatesSection } from "@/features/settings/DomainCertificatesSection";
 import { GeneralSettingsSection } from "@/features/settings/GeneralSettingsSection";
 import {
   desktopProxySettingsAvailable,
@@ -24,21 +23,12 @@ import {
   readNetworkProxySettings,
   saveNetworkProxySettings,
 } from "@/features/settings/network-proxy";
-import { SecretsSettingsSection } from "@/features/settings/SecretsSettingsSection";
 import { useAutomationScope } from "@/shared/desktop/automation-controls";
 import { type OpsMessageKey, useI18n } from "@/shared/i18n";
-import { OperationActivityDot } from "@/shared/operations/activity";
 import { SettingFieldLabel } from "@/shared/ui/field-help";
+import { RequestErrorNotice } from "@/shared/ui/request-error-notice";
 
-type SettingsCategory =
-  | "automation"
-  | "appearance"
-  | "general"
-  | "secrets"
-  | "domain-certificates"
-  | "application-templates"
-  | "network"
-  | "backup";
+type SettingsCategory = "automation" | "appearance" | "general" | "network" | "backup";
 
 interface SettingsCategoryConfig {
   id: SettingsCategory;
@@ -50,14 +40,6 @@ interface SettingsCategoryConfig {
 const CATEGORY_DEFS: SettingsCategoryConfig[] = [
   { id: "appearance", labelKey: "settings.appearance", icon: "sun", groupKey: "preferences" },
   { id: "general", labelKey: "settings.general", icon: "settings", groupKey: "preferences" },
-  { id: "secrets", labelKey: "settings.secrets", icon: "key-round", groupKey: "assets" },
-  { id: "application-templates", labelKey: "templates.title", icon: "boxes", groupKey: "assets" },
-  {
-    id: "domain-certificates",
-    labelKey: "settings.domainCertificates",
-    icon: "globe",
-    groupKey: "assets",
-  },
   { id: "network", labelKey: "settings.networkProxy", icon: "network", groupKey: "network" },
   {
     id: "backup",
@@ -77,25 +59,11 @@ export function SettingsPage() {
   const notification = useIqujiNotification();
   const { t } = useI18n();
 
-  const [activeCategory, setActiveCategory] = useState<SettingsCategory>(() => {
-    if (typeof window !== "undefined" && window.location.hash) {
-      const hash = window.location.hash.replace("#", "");
-      if (CATEGORY_DEFS.some((c) => c.id === hash)) {
-        return hash as SettingsCategory;
-      }
-    }
-    return "appearance";
-  });
-
-  useEffect(() => {
-    const selectFromHash = () => {
-      const hash = window.location.hash.slice(1);
-      if (CATEGORY_DEFS.some((category) => category.id === hash))
-        setActiveCategory(hash as SettingsCategory);
-    };
-    window.addEventListener("hashchange", selectFromHash);
-    return () => window.removeEventListener("hashchange", selectFromHash);
-  }, []);
+  const navigate = useNavigate();
+  const categoryHash = useLocation({ select: (location) => location.hash });
+  const activeCategory = CATEGORY_DEFS.some((category) => category.id === categoryHash)
+    ? (categoryHash as SettingsCategory)
+    : "appearance";
 
   useAutomationScope("settings", "", activeCategory);
   const [searchQuery, setSearchQuery] = useState("");
@@ -192,24 +160,15 @@ export function SettingsPage() {
       );
       const items = matched.map((category) => ({
         active: activeCategory === category.id,
-        trailing:
-          category.id === "secrets" || category.id === "domain-certificates" ? (
-            <OperationActivityDot scope={{ category: category.id }} />
-          ) : undefined,
         icon: <IqujiIcon decorative name={category.icon} />,
         id: category.id,
         key: category.id,
         label: <span data-ops-guide-category={category.id}>{category.label}</span>,
-        onSelect: () => {
-          setActiveCategory(category.id);
-          if (typeof window !== "undefined") {
-            window.location.hash = category.id;
-          }
-        },
+        onSelect: () => void navigate({ to: "/settings", hash: category.id }),
       }));
       return items.length > 0 ? [{ key: group.key, label: group.label, items }] : [];
     });
-  }, [activeCategory, categories, searchQuery, t]);
+  }, [activeCategory, categories, searchQuery, t, navigate]);
 
   return (
     <div className="ops-settings-fullscreen-container" data-ops-tutorial="workspace.settings">
@@ -232,11 +191,6 @@ export function SettingsPage() {
         {activeCategory === "appearance" ? <AppearanceSettingsSection /> : null}
 
         {activeCategory === "general" ? <GeneralSettingsSection /> : null}
-
-        {activeCategory === "secrets" ? <SecretsSettingsSection /> : null}
-
-        {activeCategory === "domain-certificates" ? <DomainCertificatesSection /> : null}
-        {activeCategory === "application-templates" ? <ApplicationTemplatesSection /> : null}
 
         {activeCategory === "network" ? (
           <IqujiSettingsContent description={t("network.desc")} title={t("network.proxyTitle")}>
@@ -380,7 +334,9 @@ export function SettingsPage() {
                 </div>
               </div>
             </div>
-            {proxyError ? <p role="alert">{proxyError}</p> : null}
+            {proxyError ? (
+              <RequestErrorNotice title={t("common.opFailed")} message={proxyError} />
+            ) : null}
           </IqujiSettingsContent>
         ) : null}
 

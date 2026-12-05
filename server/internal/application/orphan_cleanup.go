@@ -17,6 +17,10 @@ func (r *Runtime) CleanupOrphanMonitoringAgents(ctx context.Context) (domain.Obj
 		}
 		kept := make([]domain.Object, 0, len(state.MonitoringAgents))
 		for _, agent := range state.MonitoringAgents {
+			if monitoringAgentOperationActive(*state, stringValue(agent["serverId"])) {
+				kept = append(kept, agent)
+				continue
+			}
 			if _, ok := servers[stringValue(agent["serverId"])]; ok {
 				kept = append(kept, agent)
 				continue
