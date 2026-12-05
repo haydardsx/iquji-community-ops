@@ -1,4 +1,4 @@
-import type { OperationRun, SecretAsset } from "@/contracts/types";
+import type { OperationRun, SecretAsset, SecretTag } from "@/contracts/types";
 import type { SecretDeletePreview } from "@/features/secrets/secrets-model";
 import { fetchJson } from "@/shared/api/client";
 
@@ -12,6 +12,8 @@ export function createSecretAsset(
   input: {
     name: string;
     assetType: string;
+    tagIds?: string[];
+    materialKind?: "text" | "ssh_private_key";
     description?: string;
     secretValue: string;
     bindServerId?: string;
@@ -27,7 +29,10 @@ export function createSecretAsset(
   });
 }
 
-export function updateSecretAsset(assetId: string, input: { name?: string; description?: string }) {
+export function updateSecretAsset(
+  assetId: string,
+  input: { name?: string; description?: string; tagIds?: string[] },
+) {
   return fetchJson<SecretAsset>(`secrets/assets/${assetId}`, { method: "PUT", body: input });
 }
 
@@ -76,4 +81,22 @@ export async function fetchSecretDeletePreview(assetId: string): Promise<SecretD
       applicationVariables: usage.applicationVariables ?? [],
     },
   };
+}
+
+export const SECRET_TAGS_QUERY_KEY = ["secrets", "tags"] as const;
+export function fetchSecretTags() {
+  return fetchJson<{ items: SecretTag[] }>("secrets/tags");
+}
+export function saveSecretTag(name: string, id?: string, requestKey?: string) {
+  return fetchJson<OperationRun>(`secrets/tags${id ? `/${encodeURIComponent(id)}` : ""}`, {
+    method: id ? "PUT" : "POST",
+    requestKey,
+    body: { name },
+  });
+}
+export function deleteSecretTag(id: string, requestKey?: string) {
+  return fetchJson<OperationRun>(`secrets/tags/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    requestKey,
+  });
 }

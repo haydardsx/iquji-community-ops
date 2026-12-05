@@ -1,18 +1,14 @@
-import {
-  IqujiButton,
-  IqujiDialog,
-  IqujiField,
-  IqujiInput,
-  IqujiSelect,
-} from "@iquji-community/web-component";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { IqujiButton, IqujiField, IqujiInput, IqujiTextarea } from "@iquji-community/web-component";
+import { useMutation } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import type { Application } from "@/contracts/types";
+import { useEntityEditorGuard } from "@/features/domains/use-entity-editor-guard";
 import { useAutomationForm } from "@/shared/desktop/automation-controls";
 import { useI18n } from "@/shared/i18n";
 import { ActionGuideCard } from "@/shared/tutorial/ActionGuideOverlay";
+import { ExpandableFormDialog } from "@/shared/ui/expandable-form-dialog";
 import { useOperationError, useOperationNotice } from "@/shared/ui/use-operation-feedback";
-import { createApplication, fetchApplicationTemplates, updateApplication } from "./api";
+import { createApplication, updateApplication } from "./api";
 
 export function ApplicationDialog({
   open,
@@ -29,23 +25,19 @@ export function ApplicationDialog({
 }) {
   const { t } = useI18n();
   const [name, setName] = useState("");
-  const [templateId, setTemplateId] = useState("");
-  const templates = useQuery({
-    queryKey: ["application-templates"],
-    queryFn: fetchApplicationTemplates,
-    enabled: open && !application,
-  });
-  useOperationError(templates.error, t("common.opFailed"));
+  const [description, setDescription] = useState("");
   useEffect(() => {
-    if (open) setTemplateId("");
-    if (open) setName(application?.name ?? "");
-  }, [open, application?.name]);
+    if (open) {
+      setName(application?.name ?? "");
+      setDescription(application?.description ?? "");
+    }
+  }, [open, application?.name, application?.description]);
   const notify = useOperationNotice();
   const mutation = useMutation({
     mutationFn: () =>
       application
-        ? updateApplication(application.id, { name: name.trim() })
-        : createApplication(projectId, { name: name.trim(), templateId: templateId || undefined }),
+        ? updateApplication(application.id, { name: name.trim(), description: description.trim() })
+        : createApplication(projectId, { name: name.trim(), description: description.trim() }),
     onSuccess: async (saved) => {
       await onSaved(saved);
       notify(application ? t("projects.dialogAppRenamed") : t("projects.dialogAppCreated"));
@@ -53,92 +45,86 @@ export function ApplicationDialog({
     },
   });
   useOperationError(mutation.error, t("common.opFailed"));
+  const guard = useEntityEditorGuard({
+    open,
+    dirty: name !== (application?.name ?? "") || description !== (application?.description ?? ""),
+    pending: mutation.isPending,
+    onClose: () => onOpenChange(false),
+  });
   useAutomationForm(
     application ? "application.edit" : "application.create",
     open,
     application?.id ?? projectId,
-    { name, templateId },
-    {
-      name: setName,
-      templateId: (value) => {
-        if (value && !templates.data?.items.some((row) => row.id === value))
-          throw Error("AUTOMATION_OBJECT_DELETED");
-        setTemplateId(value);
-      },
-    },
-    () => onOpenChange(false),
+    { name, description },
+    { name: setName, description: setDescription },
+    guard.close,
     async () => {
       if (!name.trim() || mutation.isPending) throw Error("AUTOMATION_FORM_INVALID");
       return mutation.mutateAsync();
     },
   );
   return (
-    <IqujiDialog
-      actions={
-        <>
-          <IqujiButton
-            data-ops-guide-command="close"
-            disabled={mutation.isPending}
-            onClick={() => onOpenChange(false)}
-            variant="secondary"
-          >
-            {t("common.cancel")}
-          </IqujiButton>
-          <IqujiButton
-            data-ops-guide-command="submit"
-            disabled={!name.trim() || mutation.isPending}
-            loading={mutation.isPending}
-            onClick={() => mutation.mutate()}
-          >
-            {application ? t("projects.dialogSaveName") : t("projects.dialogCreateAndConfigure")}
-          </IqujiButton>
-        </>
-      }
-      closeLabel={t("common.close")}
-      description={
-        application ? t("projects.dialogAppDescRename") : t("projects.dialogAppDescCreate")
-      }
-      onOpenChange={onOpenChange}
-      open={open}
-      size="sm"
-      title={application ? t("projects.dialogRenameAppTitle") : t("projects.dialogNewAppTitle")}
-    >
-      <div
-        data-ops-guide-form={application ? "application.edit" : "application.create"}
-        className="ops-form-stack"
+    <>
+      <ExpandableFormDialog
+        actions={
+          <>
+            <IqujiButton
+              data-ops-guide-command="close"
+              disabled={mutation.isPending}
+              onClick={guard.close}
+              variant="secondary"
+            >
+              {t("common.cancel")}
+            </IqujiButton>
+            <IqujiButton
+              data-ops-guide-command="submit"
+              disabled={!name.trim() || mutation.isPending}
+              loading={mutation.isPending}
+              onClick={() => mutation.mutate()}
+            >
+              {application ? t("common.save") : t("common.create")}
+            </IqujiButton>
+          </>
+        }
+        description={
+          application
+            ? t("assetOverview.editApplicationDescription")
+            : t("deployments.assetDescription")
+        }
+        onOpenChange={(next) => {
+          if (!next) guard.close();
+        }}
+        open={open}
+        width="480px"
+        title={application ? t("assetOverview.edit") : t("projects.dialogNewAppTitle")}
       >
-        {open && <ActionGuideCard form={application ? "application.edit" : "application.create"} />}
-        {!application && (
-          <IqujiField label={t("projects.template")}>
-            <IqujiSelect
-              options={[
-                { label: t("projects.blankApplication"), value: "" },
-                ...(templates.data?.items ?? []).map((item) => ({
-                  label: item.name,
-                  value: item.id,
-                })),
-              ]}
-              data-ops-guide-field="templateId"
-              value={templateId}
-              onValueChange={(value) => {
-                const id = value ?? "";
-                setTemplateId(id);
-                if (!name.trim() || templates.data?.items.some((item) => item.name === name))
-                  setName(templates.data?.items.find((item) => item.id === id)?.name ?? "");
-              }}
+        <div
+          data-ops-guide-form={application ? "application.edit" : "application.create"}
+          className="ops-form-stack ops-form-reading"
+        >
+          {open && (
+            <ActionGuideCard form={application ? "application.edit" : "application.create"} />
+          )}
+          <IqujiField label={t("projects.dialogAppName")} required>
+            <IqujiInput
+              autoFocus
+              onChange={(event) => setName(event.currentTarget.value)}
+              placeholder={t("projects.dialogAppNamePlaceholder")}
+              data-ops-guide-field="name"
+              value={name}
             />
           </IqujiField>
-        )}
-        <IqujiField label={t("projects.dialogAppName")} required>
-          <IqujiInput
-            autoFocus
-            onChange={(event) => setName(event.currentTarget.value)}
-            placeholder={t("projects.dialogAppNamePlaceholder")}
-            data-ops-guide-field="name"
-            value={name}
-          />
-        </IqujiField>
-      </div>
-    </IqujiDialog>
+          <IqujiField label={t("common.description")}>
+            <IqujiTextarea
+              rows={3}
+              value={description}
+              onChange={(event) => setDescription(event.currentTarget.value)}
+              data-ops-guide-field="description"
+            />
+          </IqujiField>
+        </div>
+      </ExpandableFormDialog>
+      {guard.confirmation}
+    </>
   );
 }

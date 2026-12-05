@@ -38,10 +38,10 @@ function scenario(options = {}) {
       if (begins(script, ['docker', 'info'])) return options.swarm ?? json({ ControlAvailable: true, LocalNodeState: 'active', Cluster: { ID: 'cluster_demo' } });
       if (begins(script, ['docker', 'network', 'inspect'])) return options.network ?? json([{ Id: 'network_demo', Driver: 'overlay', Scope: 'swarm' }]);
       if (begins(script, ['docker', 'node', 'inspect'])) return options.node ?? json([{ Status: { State: 'ready' }, Spec: { Labels: { 'iquops.server-id': 'server_demo' } } }]);
-      if (begins(script, ['docker', 'service', 'ls'])) return '';
+      if (begins(script, ['docker', 'service', 'ls'])) return options.existing ? service.serviceName : '';
       if (begins(script, ['docker', 'image', 'inspect'])) return options.loadedImage ?? json([{ Id: digest, Os: 'linux', Architecture: 'amd64' }]);
       if (begins(script, ['docker', 'service', 'create'])) return 'demo-one';
-      if (begins(script, ['docker', 'service', 'inspect'])) return json([{ Spec: { TaskTemplate: { LogDriver: options.logDriver ?? { Name: 'json-file', Options: { 'max-size': '10m', 'max-file': '3' } } } } }]);
+      if (begins(script, ['docker', 'service', 'inspect'])) return json([options.existing ?? { Spec: { TaskTemplate: { LogDriver: options.logDriver ?? { Name: 'json-file', Options: { 'max-size': '10m', 'max-file': '3' } } } } }]);
       if (begins(script, ['docker', 'service', 'ps'])) return 'task_demo';
       if (begins(script, ['docker', 'inspect', '--type', 'task'])) return json([{ Status: { State: 'running' }, NodeID: 'node_demo', Spec: { ContainerSpec: { Image: image } } }]);
       if (begins(script, ['docker', 'run'])) {
@@ -294,4 +294,20 @@ test('同一服务可分别声明 HTTP 与 SSH，持久卷单副本先停后启�
   assert.deepEqual(valuesAfter(args, '--update-order'), ['stop-first']);
   assert.deepEqual(valuesAfter(args, '--update-failure-action'), ['pause']);
   assert.deepEqual(valuesAfter(args, '--mount'), ['type=volume,source=iquops-app_demo-data,target=/data']);
+});
+
+test('恢复已交付代际只核验，不更新服务或重启任务', async () => {
+  const existing = { ID: 'service_demo', Version: { Index: 4 }, Spec: {
+    Labels: { 'iquops.owner': 'iquops', 'iquops.application-id': 'app_demo', 'iquops.service-slot': 'one', 'iquops.release-plan': 'release_demo', 'iquops.deployment.v1': 'manifest_demo' },
+    Mode: { Replicated: { Replicas: 1 } },
+    TaskTemplate: { ContainerSpec: { Image: image }, LogDriver: { Name: 'json-file', Options: { 'max-size': '10m', 'max-file': '3' } } },
+  } };
+  const value = scenario({ existing });
+  Object.assign(value.run.materials, { releasePlanId: 'release_demo', deploymentManifest: 'manifest_demo' });
+  value.run.materials.services[0].deploymentSpec = { Name: 'demo-one', Labels: existing.Spec.Labels, TaskTemplate: { ContainerSpec: {} } };
+  await value.execute();
+  assert.equal(value.calls.some(call => begins(call, ['curl']) || begins(call, ['docker', 'service', 'update'])), false);
+  assert.equal(value.healthCalls(), 1);
+  existing.Spec.TaskTemplate.ContainerSpec.Image = 'iquops/app_demo:other';
+  await assert.rejects(value.execute(), { message: 'DEPLOYMENT_MANIFEST_CONFLICT' });
 });

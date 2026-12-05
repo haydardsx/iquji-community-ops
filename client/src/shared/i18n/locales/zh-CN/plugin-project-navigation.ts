@@ -1,0 +1,17 @@
+export const zhCNPluginProjectNavigation = {
+  "pluginProject.search": "搜索项目、应用、入口或服务",
+  "pluginProject.routeUnavailable": "此入口已不存在，请从左侧重新选择。",
+  "pluginProject.chooseDeployment": "选择一个部署",
+  "pluginProject.chooseDeploymentHint": "从左侧应用下选择要管理的部署。",
+  "pluginProject.expand": "展开 {name}",
+  "pluginProject.collapse": "收起 {name}",
+  "pluginProject.emptyProjects": "先在项目页创建项目与应用，再回到这里管理。",
+  "pluginProject.emptyApplications": "暂无应用",
+  "pluginProject.chooseApplication": "选择一个应用",
+  "pluginProject.chooseApplicationHint": "从左侧展开项目，选择要管理的应用。",
+  "pluginProject.gatewayHint": "管理此应用各部署的访问入口与直连端口。",
+  "pluginProject.deploymentHint": "每个部署独立维护构建、运行配置和发布状态。",
+  "pluginProject.noGatewayDeployment": "此应用尚无部署",
+  "pluginProject.noGatewayDeploymentHint": "在项目部署插件创建部署后，即可配置访问入口。",
+  "pluginProject.unavailableHint": "目标可能已被移除或不属于当前应用，请从左侧重新选择。",
+} as const;

@@ -96,24 +96,43 @@ export function tunnelServerLabel(server: Server, t?: (key: string) => string): 
   return `${server.name} · ${host}`;
 }
 
-export function tunnelServerBlockReason(server: Server, activeServerIds: ReadonlySet<string>) {
+export function tunnelServerBlockReason(
+  server: Server,
+  activeServerIds: ReadonlySet<string>,
+  allowPreparation = false,
+  instanceAbsent = false,
+) {
   const metrics = server.health?.metrics as ServerRuntimeMetrics | undefined;
   if (activeServerIds.has(server.id) || metrics?.frpsInUse || metrics?.frpsStatus === "running") {
-    return "tunnels.serverFrpsInUse";
+    return "tunnels.serverPluginInUse";
   }
+  if (allowPreparation && tunnelServerNeedsPreparation(server, instanceAbsent)) return undefined;
   switch (metrics?.frpsStatus) {
     case "missing":
-      return "tunnels.serverFrpsMissing";
+      return "tunnels.serverPluginMissing";
     case "unavailable":
-      return "tunnels.serverFrpsUnavailable";
+      return "tunnels.serverPluginUnavailable";
     case "installed":
-      return metrics.frps === true ? undefined : "tunnels.serverFrpsUnavailable";
+      return metrics.frps === true ? undefined : "tunnels.serverPluginUnavailable";
     default:
-      return "tunnels.serverFrpsUnknown";
+      return "tunnels.serverPluginUnknown";
   }
 }
 
-export function serverTraefikPorts(server?: Server): { httpPort: number; httpsPort: number } {
+// 普通探测只检查已装插件；无实例且共享环境明确就绪时，可进入业务实时预检。
+export function tunnelServerNeedsPreparation(server?: Server, instanceAbsent = false) {
+  const metrics = server?.health?.metrics as ServerRuntimeMetrics | undefined;
+  if (!metrics?.ssh || metrics.frpsExternal) return false;
+  return (
+    metrics.frpsStatus === "missing" ||
+    (!metrics.frpsStatus && instanceAbsent && metrics.docker === true && metrics.swarm === true)
+  );
+}
+
+export function serverTraefikPorts(server?: Pick<Server, "health">): {
+  httpPort: number;
+  httpsPort: number;
+} {
   const metrics = (server?.health?.metrics ?? {}) as ServerRuntimeMetrics;
   const httpPort = Number(metrics.traefikHttpPort);
   const httpsPort = Number(metrics.traefikHttpsPort);

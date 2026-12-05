@@ -150,7 +150,7 @@ export const enUSTunnels = {
   "tunnels.runningLockNotice":
     "Configuration cannot be edited or deleted while running. Please stop the tunnel first.",
   "tunnels.cleanupRequiredNotice":
-    "The server forwarding rule could not be disabled. Select Stop to retry. If it still fails, check frps on the server.",
+    "Remote forwarding could not be removed. Retry Stop; if it fails again, view the logs under Servers & Instances in the tunneling plugin.",
   "tunnels.statusLoadFailed": "Failed to load tunnel status",
   "tunnels.tunnelView": "Tunnel View",
   "tunnels.tabOverviewLabel": "Overview",
@@ -163,8 +163,6 @@ export const enUSTunnels = {
   "tunnels.createAndStartAction": "Create & Start Tunnel",
   "tunnels.dialogEditHint":
     "Modifications only take effect on next start; current running instance remains unchanged.",
-  "tunnels.dialogCreateHint":
-    "Saving submits the first run. Preflight checks frps on the server and checks Traefik when a domain is selected.",
   "tunnels.btnPreflight": "Preflight",
   "tunnels.btnSave": "Save",
   "tunnels.saveFailed": "Could not save tunnel",
@@ -173,12 +171,13 @@ export const enUSTunnels = {
   "tunnels.fieldTunnelName": "Tunnel Name",
   "tunnels.fieldTunnelPlaceholder": "e.g. dev-callback",
   "tunnels.fieldServer": "Server",
-  "tunnels.selectReadyServer": "Select a server with FRPS ready",
-  "tunnels.serverFrpsMissing": "FRPS not installed",
-  "tunnels.serverFrpsUnavailable": "FRPS unavailable",
-  "tunnels.serverFrpsUnknown": "FRPS not verified",
-  "tunnels.serverFrpsInUse": "FRPS in use",
-  "tunnels.serverFrpsCheckHint": "Install or re-probe FRPS in the server's Runtime Environment.",
+  "tunnels.selectReadyServer": "Select a server with an available tunneling plugin",
+  "tunnels.serverPluginMissing": "Tunneling plugin not installed",
+  "tunnels.serverPluginUnavailable": "Tunneling plugin unavailable",
+  "tunnels.serverPluginUnknown": "Tunneling plugin not verified",
+  "tunnels.serverPluginInUse": "A tunnel is already running",
+  "tunnels.serverPluginCheckHint":
+    "Check the connection and instance under Servers & Instances in the tunneling plugin.",
   "tunnels.fieldFrpsPort": "Control Port",
   "tunnels.sectionMappings": "Port Mappings ({count})",
   "tunnels.typeLocalService": "Local Service",
@@ -245,4 +244,30 @@ export const enUSTunnels = {
 
   // Page
   "tunnels.mappingsCount": "{count} mappings",
+  "tunnels.createSteps": "Creation steps",
+  "tunnels.stepTarget": "Local service",
+  "tunnels.stepAccess": "Public access",
+  "tunnels.stepConfirm": "Review",
+  "tunnels.previousStep": "Back",
+  "tunnels.nextStep": "Continue",
+  "tunnels.runtimeDependency": "Shared environment",
+  "tunnels.reuseContainer": "Reuse existing container environment",
+  "tunnels.prepareInstance": "Install tunnel instance",
+  "tunnels.reuseInstance": "Reuse installed tunnel instance",
+  "tunnels.confirmPrepare":
+    "Install the tunnel instance on {server} using the existing shared environment",
+  "tunnels.prepareInTask": "Instance preparation and tunnel startup run in one task.",
+  "tunnels.certificateFailed": "Certificate operation failed",
+  "tunnels.certificateGatewayMissing":
+    "This certificate has no issuance gateway. Check its issuance entry in the certificate plugin, then retry.",
+  "tunnels.certificateNone": "Choose or request a certificate",
+  "tunnels.certificateReady": "Bound · Valid",
+  "tunnels.useCertificate": "Use this certificate",
+  "tunnels.certificatePending": "Issuing · View progress in Tasks",
+  "tunnels.dependencyReady": "Dependencies ready",
+  "tunnels.gatewayRequired": "Gateway needs configuration",
+  "tunnels.configureGateway": "Configure gateway",
+  "tunnels.prepareAvailable": "Instance can be installed during creation",
+  "tunnels.gatewayServer": "Ingress gateway",
+  "tunnels.gatewayDifferentCluster": "Different cluster",
 };

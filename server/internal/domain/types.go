@@ -35,6 +35,8 @@ const (
 	TaskActionRestoreBackup             TaskAction = "restore_backup"
 	TaskActionRestoreBackupOverwrite    TaskAction = "restore_backup_overwrite"
 	TaskActionVerifyCertificate         TaskAction = "verify_certificate"
+	TaskActionSaveSecretTag             TaskAction = "save_secret_tag"
+	TaskActionDeleteSecretTag           TaskAction = "delete_secret_tag"
 	TaskActionCreateSecretAsset         TaskAction = "create_secret_asset"
 	TaskActionRotateSecretAsset         TaskAction = "rotate_secret_asset"
 )

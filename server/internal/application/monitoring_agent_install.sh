@@ -30,15 +30,20 @@ case "$action" in
         if systemctl is-active --quiet "$service"; then touch "$stage/active"; fi
         if [ -f "$stage/new-config" ]; then
             backup "$config" "$stage/old-config"
+            touch "$stage/configure"
+        fi
+        if [ -f "$stage/new-unit" ]; then
             backup "$unit" "$stage/old-unit"
             if systemctl is-enabled --quiet "$service"; then touch "$stage/enabled"; fi
-            touch "$stage/configure"
+            touch "$stage/unit-configure"
         fi
         # 在第一次修改正式路径前记录可恢复状态。
         touch "$stage/prepared"
         mv -f "$stage/new-binary" "$binary"
         if [ -f "$stage/configure" ]; then
             mv -f "$stage/new-config" "$config"
+        fi
+        if [ -f "$stage/unit-configure" ]; then
             install -m 0644 "$stage/new-unit" "$unit.iquops-new"
             mv -f "$unit.iquops-new" "$unit"
             systemctl daemon-reload
@@ -51,11 +56,15 @@ case "$action" in
         ;;
     recover)
         if [ -e "$stage/prepared" ]; then
+            # 兼容此前将配置和服务定义合并登记的未完成事务。
+            if [ -f "$stage/configure" ] && [ ! -f "$stage/unit-configure" ]; then touch "$stage/unit-configure"; fi
             if [ ! -f "$stage/active" ] && systemctl is-active --quiet "$service"; then systemctl stop "$service"; fi
             restore "$binary" "$stage/old-binary"
             if [ -f "$stage/configure" ]; then
-                if [ ! -f "$stage/enabled" ] && systemctl is-enabled --quiet "$service"; then systemctl disable "$service"; fi
                 restore "$config" "$stage/old-config"
+            fi
+            if [ -f "$stage/unit-configure" ]; then
+                if [ ! -f "$stage/enabled" ] && systemctl is-enabled --quiet "$service"; then systemctl disable "$service"; fi
                 restore "$unit" "$stage/old-unit"
                 rm -f "$unit.iquops-new"
                 systemctl daemon-reload

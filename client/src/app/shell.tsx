@@ -1,4 +1,5 @@
 import {
+  IqujiDesktopRail,
   type IqujiDesktopRailItem,
   IqujiDesktopWorkbench,
   IqujiDrawer,
@@ -31,7 +32,10 @@ const pagePresentation = {
   home: { labelKey: "nav.home", icon: "home" },
   projects: { labelKey: "nav.projects", icon: "folder" },
   servers: { labelKey: "nav.servers", icon: "server" },
-  tunnels: { labelKey: "nav.tunnels", icon: "network" },
+  plugins: { labelKey: "pluginWorkspace.title", icon: "boxes" },
+  domains: { labelKey: "certificateWorkspace.domainsTitle", icon: "globe" },
+  secrets: { labelKey: "settings.secrets", icon: "key-round" },
+  "application-templates": { labelKey: "templates.title", icon: "boxes" },
   settings: { labelKey: "nav.settings", icon: "settings" },
 } as const satisfies Record<PageID, { labelKey: OpsMessageKey; icon: IqujiIconName }>;
 
@@ -76,7 +80,10 @@ export function ShellLayout() {
   const current = pagePresentation[activePage];
   const title = t(activePage === "projects" ? "nav.projectsTitle" : current.labelKey);
   const hasSidebar =
-    activePage === "projects" || activePage === "servers" || activePage === "tunnels";
+    activePage === "projects" ||
+    activePage === "servers" ||
+    activePage === "plugins" ||
+    activePage === "secrets";
   const compactSidebarOpen = compactSidebarPage === pathname || tourExpanded;
   const collapsed = compact ? !compactSidebarOpen : sidebarCollapsed && !tourExpanded;
   const nativeMac = isTauriDesktop() && navigator.platform.startsWith("Mac");
@@ -116,7 +123,18 @@ export function ShellLayout() {
       <IqujiDesktopWorkbench
         contentId="ops-main-content"
         skipLinkLabel={t("nav.skipToContent")}
-        railItems={railItems}
+        railItems={railItems.filter(
+          (item) => !["settings", "application-templates"].includes(item.id),
+        )}
+        railFooter={
+          <IqujiDesktopRail
+            label={t("nav.settings")}
+            items={railItems.filter((item) =>
+              ["settings", "application-templates"].includes(item.id),
+            )}
+            className="ops-rail-footer"
+          />
+        }
         railLabel={t("nav.main")}
         windowControlsSpace={nativeMac ? 82 : 0}
         dragRegion={nativeMac}

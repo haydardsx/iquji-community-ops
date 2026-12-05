@@ -12,6 +12,10 @@ export class SecretCreationSession {
     return this.created !== null;
   }
 
+  get receipt() {
+    return this.confirmed;
+  }
+
   get rejected() {
     return this.confirmed?.status === "failed" || this.confirmed?.status === "cancelled";
   }

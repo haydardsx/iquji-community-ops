@@ -21,7 +21,7 @@ func (r *Runtime) trustedJenkinsMaterials(ctx context.Context, state domain.Stat
 	if build == nil || manager == nil {
 		return nil, errors.New("JENKINS_DEPLOYMENT_SERVER_REQUIRED")
 	}
-	if jenkinsRuntimeBundleRevision(build) < 16 {
+	if jenkinsRuntimeBundleRevision(build) < 17 {
 		return nil, errors.New("JENKINS_APPLICATION_BUNDLE_UPDATE_REQUIRED")
 	}
 	if stringValue(source["registryMirrorUrl"]) != "" && jenkinsRuntimeBundleRevision(build) < 13 {
@@ -103,6 +103,7 @@ func (r *Runtime) trustedJenkinsMaterials(ctx context.Context, state domain.Stat
 				return nil, err
 			}
 			spec["Labels"].(domain.Object)[deploymentLabel] = deploymentPlanLabel(plan)
+			spec["Labels"].(domain.Object)["iquops.release-plan"] = stringValue(plan["id"])
 			svc["deploymentSpec"] = spec
 		}
 	}

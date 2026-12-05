@@ -1,0 +1,4 @@
+[
+ {"name":"certificate_handover_preview","description":"预检精确目标服务器上的旧网关签发负责人；只返回原指纹、影响范围与修订，不返回私钥，也不更新网关","fields":["target","pluginInstanceId"],"required":["target","pluginInstanceId"],"confirm":false,"group":"data","guide":true},
+ {"name":"certificate_handover","description":"确认后按预检修订整体接管目标网关全部旧证书；保留原指纹，短暂切换网关，失败自动停止新负责人后回退；两分钟预算包含恢复","fields":["target","pluginInstanceId","revision","requestKey"],"required":["target","pluginInstanceId","revision","requestKey"],"confirm":true,"group":"operations","guide":true}
+]

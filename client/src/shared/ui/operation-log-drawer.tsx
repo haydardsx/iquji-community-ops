@@ -1,5 +1,6 @@
 import { IqujiBadge, IqujiButton } from "@iquji-community/web-component";
 import { useNavigate, useRouter, useSearch } from "@tanstack/react-router";
+import { useCallback, useSyncExternalStore } from "react";
 import { useI18n } from "@/shared/i18n";
 import { operationTone } from "@/shared/operations/log-api";
 import { InspectorDrawer } from "./inspector-drawer";
@@ -7,6 +8,20 @@ import { operationActionLabel } from "./operation-history";
 import { OperationLogViewerPanel, useOperationLogState } from "./operation-log-viewer-panel";
 import { RecordSnippet } from "./record-snippet";
 import "./operation-history.css";
+
+/** 关联浮层让出日志显示空间，同时保留自身查询和编辑状态。 */
+export function useOperationLogOpen() {
+  const router = useRouter({ warn: false });
+  const subscribe = useCallback(
+    (notify: () => void) => router?.subscribe?.("onResolved", notify) ?? (() => {}),
+    [router],
+  );
+  const getSnapshot = useCallback(
+    () => Boolean(router?.state?.location.search.operationId),
+    [router],
+  );
+  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+}
 
 export function useOpenOperationLog() {
   const router = useRouter({ warn: false });

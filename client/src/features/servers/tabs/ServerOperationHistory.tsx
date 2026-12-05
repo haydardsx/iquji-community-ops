@@ -7,13 +7,23 @@ import { OperationHistoryButton } from "@/shared/ui/operation-history";
 import { swarmRebuildRecoveryOperationId } from "../swarm-rebuild-recovery";
 import { ServerSwarmRebuildRecovery } from "./ServerSwarmRebuildRecovery";
 
-export function ServerOperationHistory({ serverId }: { serverId: string }) {
+export function ServerOperationHistory({
+  serverId,
+  pluginId,
+}: {
+  serverId: string;
+  pluginId?: string;
+}) {
   const { t } = useI18n();
   const [recovering, setRecovering] = useState<OperationRun | null>(null);
   return (
     <>
       <OperationHistoryButton
-        scope={{ serverId, section: "server-runtime" }}
+        scope={{
+          serverId,
+          section: "server-runtime",
+          ...(pluginId ? { pluginId } : { navigation: "servers" as const }),
+        }}
         renderActions={(run, rows, index) => {
           const originalId = swarmRebuildRecoveryOperationId(run);
           if (

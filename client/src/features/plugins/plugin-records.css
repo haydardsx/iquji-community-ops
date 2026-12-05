@@ -1,0 +1,123 @@
+.ops-plugin-records {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 20px;
+  width: 100%;
+  min-width: 0;
+  font-size: 14px;
+}
+.ops-plugin-records-header,
+.ops-plugin-records-heading,
+.ops-plugin-records-actions,
+.ops-plugin-records-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.ops-plugin-records-header {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.ops-plugin-records-heading {
+  flex-wrap: wrap;
+}
+.ops-plugin-records-heading h1 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.ops-plugin-records-count {
+  color: var(--iquji-color-muted);
+  font-size: 12px;
+}
+.ops-plugin-records-actions {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+.ops-plugin-records-toolbar {
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.ops-plugin-records-search {
+  flex: 0 1 320px;
+  min-width: 240px;
+}
+.ops-plugin-records-filter {
+  flex: 0 1 210px;
+  min-width: 180px;
+}
+.ops-plugin-records-toolbar > .ops-plugin-records-actions {
+  margin-left: 0;
+}
+.ops-plugin-records-empty {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  width: 100%;
+  min-width: 0;
+  padding: 24px;
+  border: 1px solid var(--iquji-color-border-subtle, var(--iquji-color-border));
+  border-radius: var(--iquji-radius-panel, 12px);
+}
+.ops-plugin-records-empty__icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 42px;
+  height: 42px;
+  color: var(--iquji-color-muted);
+  background: var(--iquji-color-background);
+  border-radius: var(--iquji-radius-control, 8px);
+}
+.ops-plugin-records-empty__copy {
+  min-width: 0;
+}
+.ops-plugin-records-empty h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.6;
+}
+.ops-plugin-records-empty p {
+  margin: 5px 0 0;
+  max-width: 64ch;
+  color: var(--iquji-color-muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.ops-plugin-records-empty__action {
+  margin-top: 14px;
+}
+.ops-plugin-records-help {
+  color: var(--iquji-color-muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.ops-plugin-records-help summary {
+  cursor: pointer;
+  width: fit-content;
+}
+.ops-plugin-records-help p {
+  margin: 8px 0 0;
+  max-width: 72ch;
+}
+.ops-plugin-records .iquji-table-frame {
+  width: 100%;
+  min-width: 0;
+}
+@media (max-width: 620px) {
+  .ops-plugin-records-search {
+    flex-basis: 100%;
+    min-width: 0;
+  }
+  .ops-plugin-records-filter {
+    flex: 1 1 180px;
+  }
+  .ops-plugin-records-empty {
+    padding: 20px 16px;
+    gap: 12px;
+  }
+}

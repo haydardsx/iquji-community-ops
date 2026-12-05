@@ -1,5 +1,5 @@
+import { limits } from "@/contracts/automation";
 import type { TranslateFn } from "@/shared/i18n";
-import { limits } from "../../../../server/internal/automation/commands.json";
 
 export type Mode = "guide" | "direct";
 export type Level = Mode | "disabled" | "mixed";

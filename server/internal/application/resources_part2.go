@@ -44,7 +44,7 @@ func (r *Runtime) UpdateServerSecretAssets(ctx context.Context, serverID string,
 		if asset == nil {
 			return nil, errors.New("SECRET_ASSET_NOT_FOUND")
 		}
-		if stringValue(asset["assetType"]) != "ssh_key" || stringValue(asset["purpose"]) != "deployment_server" {
+		if !secretMaterialCompatible(asset, "ssh_key") {
 			return nil, errors.New("SERVER_SSH_SECRET_ASSET_REQUIRED")
 		}
 		available, err := r.Store.HasSecretMaterial(ctx, stringValue(asset["secretRef"]))

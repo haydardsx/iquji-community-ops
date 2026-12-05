@@ -1,9 +1,4 @@
-import {
-  IqujiAlert,
-  IqujiButton,
-  IqujiEmptyState,
-  IqujiMultiSelect,
-} from "@iquji-community/web-component";
+import { IqujiButton, IqujiEmptyState, IqujiMultiSelect } from "@iquji-community/web-component";
 import { IqujiIcon } from "@iquji-community/web-icons";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -11,7 +6,7 @@ import { Controller, useFieldArray } from "react-hook-form";
 import type { Server } from "@/contracts/types";
 import { errorMessage } from "@/shared/api/client";
 import { useI18n } from "@/shared/i18n";
-import { SectionPanel } from "@/shared/ui/section-panel";
+import { RequestErrorNotice } from "@/shared/ui/request-error-notice";
 import { type ConfigFormProps, FormSelect, FormText } from "./ApplicationFields";
 import { fetchDeploymentEligibility } from "./api";
 import { deploymentServerOptions, managerOptions } from "./deployment-eligibility";
@@ -52,12 +47,17 @@ export function ApplicationServicesSection({
     });
   };
   return (
-    <div className="ops-runtime-layout">
-      <SectionPanel icon="server" title={t("projects.placementTitle")}>
-        <div className="ops-runtime-fields">
+    <div className="ops-form-stack">
+      <section className="ops-form-section">
+        <div className="ops-form-section__header">
+          <h3 className="ops-form-section__title">{t("projects.placementTitle")}</h3>
+          <p className="ops-form-section__description">{t("projects.placementDesc")}</p>
+        </div>
+        <div className="ops-form-grid">
           <FormSelect
             form={form}
             disabled={disabled}
+            className="ops-col-span-2"
             name="deploymentManagerServerId"
             label={t("projects.deploymentManager")}
             options={managerOptions(servers, t)}
@@ -67,6 +67,7 @@ export function ApplicationServicesSection({
             name="eligibleServerIds"
             render={({ field }) => (
               <IqujiMultiSelect
+                className="ops-col-span-2"
                 label={t("projects.allowedDeployServers")}
                 disabled={disabled}
                 clearLabel={t("projects.serverNone")}
@@ -107,7 +108,10 @@ export function ApplicationServicesSection({
             ) : null}
           </div>
           {advanced ? (
-            <div id="application-placement-advanced" className="ops-advanced-disclosure__body">
+            <div
+              id="application-placement-advanced"
+              className="ops-advanced-disclosure__body ops-form-grid"
+            >
               <FormText
                 form={form}
                 disabled={disabled}
@@ -119,95 +123,109 @@ export function ApplicationServicesSection({
           ) : null}
         </div>
         {eligibility.isError ? (
-          <IqujiAlert title={t("projects.checkDeploymentEligibilityFailed")} tone="danger">
-            {errorMessage(eligibility.error)}{" "}
+          <>
+            <RequestErrorNotice
+              title={t("projects.checkDeploymentEligibilityFailed")}
+              message={errorMessage(eligibility.error)}
+            />{" "}
             <IqujiButton compact variant="text" onClick={() => void eligibility.refetch()}>
               {t("projects.recheck")}
             </IqujiButton>
-          </IqujiAlert>
+          </>
         ) : null}
-      </SectionPanel>
-      <SectionPanel
-        icon="boxes"
-        title={t("projects.configuredSlots")}
-        actions={
-          <IqujiButton compact variant="secondary" disabled={disabled} onClick={addSlot}>
+      </section>
+
+      <section className="ops-form-section">
+        <div className="ops-section-heading">
+          <h3 className="ops-form-section__title">{t("projects.configuredSlots")}</h3>
+          <IqujiButton
+            compact
+            variant="secondary"
+            disabled={disabled}
+            iconStart={<IqujiIcon decorative name="plus" size={14} />}
+            onClick={addSlot}
+          >
             {t("projects.addService")}
           </IqujiButton>
-        }
-      >
+        </div>
         {!rows.fields.length ? (
           <IqujiEmptyState
             title={t("projects.emptyServices")}
             body={t("projects.emptyServicesDesc")}
           />
-        ) : null}
-        <div className="ops-runtime-slots">
-          {rows.fields.map((row, index) => (
-            <section className="ops-runtime-slot" key={row.id}>
-              <div className="ops-runtime-slot__header">
-                <h3>
-                  {services[index]?.serviceName || t("projects.serviceIndex", { index: index + 1 })}
-                </h3>
-                <IqujiButton
-                  compact
-                  variant="text"
-                  disabled={disabled}
-                  onClick={() => rows.remove(index)}
-                >
-                  {t("common.remove")}
-                </IqujiButton>
-              </div>
-              <div className="ops-runtime-fields">
-                {advanced && (
+        ) : (
+          <div className="ops-flat-list">
+            {rows.fields.map((row, index) => (
+              <div className="ops-service-slot-row" key={row.id}>
+                <div className="ops-service-slot-row__head">
+                  <div className="ops-service-slot-row__identity">
+                    <strong>
+                      {services[index]?.serviceName ||
+                        t("projects.serviceIndex", { index: index + 1 })}
+                    </strong>
+                    <span className="ops-muted ops-font-mono">{services[index]?.slotKey}</span>
+                  </div>
+                  <IqujiButton
+                    compact
+                    variant="ghost"
+                    disabled={disabled}
+                    iconStart={<IqujiIcon decorative name="trash" size={13} />}
+                    onClick={() => rows.remove(index)}
+                  >
+                    {t("common.remove")}
+                  </IqujiButton>
+                </div>
+                <div className="ops-form-grid">
+                  {advanced && (
+                    <FormText
+                      form={form}
+                      disabled={disabled}
+                      name={`services.${index}.serviceName`}
+                      label={t("projects.serviceName")}
+                      required
+                      placeholder={t("projects.serviceNamePlaceholder")}
+                    />
+                  )}
+                  <FormSelect
+                    form={form}
+                    disabled={disabled}
+                    name={`services.${index}.serverId`}
+                    label={t("projects.serviceServer")}
+                    options={[
+                      { label: t("projects.serverNone"), value: "" },
+                      ...deploymentServerOptions(
+                        servers,
+                        facts,
+                        [services[index]?.serverId ?? ""],
+                        scope,
+                        t,
+                      ),
+                    ]}
+                  />
+                  {advanced && (
+                    <FormText
+                      form={form}
+                      disabled={disabled}
+                      name={`services.${index}.slotKey`}
+                      label={t("projects.serviceSlotKey")}
+                      help={t("projects.slotKeyDesc")}
+                      required
+                    />
+                  )}
                   <FormText
                     form={form}
                     disabled={disabled}
-                    name={`services.${index}.serviceName`}
-                    label={t("projects.serviceName")}
-                    required
-                    placeholder={t("projects.serviceNamePlaceholder")}
-                  />
-                )}
-                <FormSelect
-                  form={form}
-                  disabled={disabled}
-                  name={`services.${index}.serverId`}
-                  label={t("projects.serviceServer")}
-                  options={[
-                    { label: t("projects.serverNone"), value: "" },
-                    ...deploymentServerOptions(
-                      servers,
-                      facts,
-                      [services[index]?.serverId ?? ""],
-                      scope,
-                      t,
-                    ),
-                  ]}
-                />
-                {advanced && (
-                  <FormText
-                    form={form}
-                    disabled={disabled}
-                    name={`services.${index}.slotKey`}
-                    label={t("projects.serviceSlotKey")}
-                    help={t("projects.slotKeyDesc")}
+                    name={`services.${index}.replicas`}
+                    label={t("projects.serviceReplicas")}
+                    type="number"
                     required
                   />
-                )}
-                <FormText
-                  form={form}
-                  disabled={disabled}
-                  name={`services.${index}.replicas`}
-                  label={t("projects.serviceReplicas")}
-                  type="number"
-                  required
-                />
+                </div>
               </div>
-            </section>
-          ))}
-        </div>
-      </SectionPanel>
+            ))}
+          </div>
+        )}
+      </section>
     </div>
   );
 }

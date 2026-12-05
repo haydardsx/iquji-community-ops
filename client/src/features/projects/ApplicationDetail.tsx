@@ -11,9 +11,10 @@ import { IqujiIcon } from "@iquji-community/web-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useBlocker } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
-import { useFieldArray, useForm } from "react-hook-form";
-import type { Application, ProjectWorkspace, ServerRuntimeMetrics } from "@/contracts/types";
-import { fetchDomains } from "@/features/domains/api";
+import { useForm } from "react-hook-form";
+import type { Application, ProjectWorkspace } from "@/contracts/types";
+import { deleteDeployment } from "@/features/deployments/api";
+import { DeploymentDialog } from "@/features/deployments/DeploymentDialog";
 import { fetchSecretAssets, SECRET_ASSETS_QUERY_KEY } from "@/features/secrets/api";
 import { useAutomationOpener, useAutomationScope } from "@/shared/desktop/automation-controls";
 import { useWorkspaceUnloadGuard } from "@/shared/desktop/workspace-interactions";
@@ -23,20 +24,18 @@ import { noteGuideFormOpen } from "@/shared/tutorial/action-guide-state";
 import { TerminalDrawer } from "@/shared/ui/terminal-drawer";
 import { useOperationError, useOperationNotice } from "@/shared/ui/use-operation-feedback";
 import { ApplicationBuildSection } from "./ApplicationBuildSection";
-import { ApplicationSourceSection } from "./ApplicationConfigSections";
-import { ApplicationDialog } from "./ApplicationDialog";
-import { ApplicationDirectPorts } from "./ApplicationDirectPorts";
-import { FormSelect } from "./ApplicationFields";
+import { ApplicationContainerOverview } from "./ApplicationContainerOverview";
+import { ApplicationGenerations } from "./ApplicationGenerations";
 import { ApplicationInputStatus } from "./ApplicationInputStatus";
 import { ApplicationLogsSection } from "./ApplicationLogsSection";
 import { ApplicationOutputsSection } from "./ApplicationOutputsSection";
+import { ApplicationRuntimeOverview } from "./ApplicationRuntimeOverview";
 import { ApplicationRuntimeSection } from "./ApplicationRuntimeSection";
-import { ApplicationServicesSection } from "./ApplicationServicesSection";
+import { ApplicationServicesEditDrawer } from "./ApplicationServicesEditDrawer";
+import { ApplicationSourceEditDrawer } from "./ApplicationSourceEditDrawer";
+import { ApplicationSourceOverview } from "./ApplicationSourceOverview";
 import { ApplicationVariablesSection } from "./ApplicationVariablesSection";
-import { deleteApplication, fetchApplicationRuntime, saveDeploymentConfig } from "./api";
-import { useApplicationSourceControls } from "./application-source-controls";
-import { ContainerFields } from "./container-fields";
-import { managerOptions } from "./deployment-eligibility";
+import { fetchApplicationRuntime, saveDeploymentConfig } from "./api";
 import {
   type ApplicationForm,
   configPayload,
@@ -45,12 +44,14 @@ import {
   stateLabel,
   stateTone,
 } from "./model";
-import { ProjectRoutesTab } from "./ProjectRoutesTab";
 
-export type ApplicationTab = "source" | "runtime" | "container" | "routes" | "variables" | "logs";
+export type ApplicationTab = "source" | "runtime" | "container" | "variables" | "logs";
 
 export function ApplicationDetail({
   application,
+  applicationContextId,
+  selectedServiceSlotKey,
+  subtitle,
   workspace,
   onChanged,
   onClose,
@@ -59,6 +60,9 @@ export function ApplicationDetail({
   onTabChange,
 }: {
   application: Application;
+  applicationContextId?: string;
+  selectedServiceSlotKey?: string;
+  subtitle?: string;
   workspace: ProjectWorkspace;
   onChanged: () => void;
   onClose: () => void;
@@ -80,11 +84,12 @@ export function ApplicationDetail({
     defaultValues: formValues(config),
   });
   const dirty = form.formState.isDirty;
-  const ports = useFieldArray({ control: form.control, name: "ports" });
   const unloadGuard = useWorkspaceUnloadGuard(dirty);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
-  useAutomationOpener("application.edit", () => setRenameOpen(true));
+  const [sourceOpen, setSourceOpen] = useState(false);
+  const [servicesOpen, setServicesOpen] = useState(false);
+  useAutomationOpener("deployment.edit", () => setRenameOpen(true));
   useAutomationScope("application-detail", application.id, tab);
   const [terminalOpen, setTerminalOpen] = useState(false);
   const notice = useOperationNotice();
@@ -111,7 +116,7 @@ export function ApplicationDetail({
   useOperationError(save.error, t("apps.saveFailed"));
 
   const remove = useMutation({
-    mutationFn: () => deleteApplication(application.id),
+    mutationFn: () => deleteDeployment(application.id),
     onSuccess: () => {
       notice(t("apps.deleted"));
       setDeleteOpen(false);
@@ -122,9 +127,7 @@ export function ApplicationDetail({
   useOperationError(remove.error, t("apps.deleteFailed"));
 
   const secrets = useQuery({ queryKey: SECRET_ASSETS_QUERY_KEY, queryFn: fetchSecretAssets });
-  const domains = useQuery({ queryKey: ["domains"], queryFn: fetchDomains });
   useOperationError(secrets.error, t("secrets.loadError"));
-  useOperationError(domains.error, t("domains.loadError"));
 
   const runtime = useQuery({
     queryKey: ["application-runtime", application.id],
@@ -136,7 +139,7 @@ export function ApplicationDetail({
     const snapshot = runtime.data;
     if (!snapshot || !workspace.project?.id) return;
     queryClient.setQueryData<ProjectWorkspace>(
-      ["project-workspace", workspace.project.id],
+      ["deployment-workspace", application.id],
       (current) => {
         if (!current) return current;
         const previous = current.applications.find(
@@ -163,7 +166,8 @@ export function ApplicationDetail({
         (dirty || save.isPending) &&
         (current.pathname !== next.pathname ||
           a.projectId !== b.projectId ||
-          a.applicationId !== b.applicationId)
+          a.applicationId !== b.applicationId ||
+          a.deploymentId !== b.deploymentId)
       );
     },
   });
@@ -173,28 +177,20 @@ export function ApplicationDetail({
   }, [blocker, dirty, save.isPending]);
 
   const disabled = save.isPending;
-  const sourceForm = useApplicationSourceControls(
-    application.id,
-    tab === "source",
-    form,
-    save.mutateAsync,
-  );
+  const saveSection = async (patch: Partial<ApplicationForm>) => {
+    await save.mutateAsync({ ...formValues(config), ...patch });
+  };
   const shared = { form, disabled };
   const servers = workspace.servers ?? [];
   const assets = secrets.data?.items ?? [];
-  const managerId = form.watch("deploymentManagerServerId");
-  const managerMetrics = servers.find((server) => server.id === managerId)?.health?.metrics as
-    | ServerRuntimeMetrics
-    | undefined;
-  const gateways = managerOptions(servers, t, managerMetrics?.swarmClusterId ?? "");
 
   return (
     <>
-      <div
-        className="ops-application-page"
-        data-ops-guide-form={sourceForm.open && tab === "source" ? "application.source" : undefined}
-      >
-        <header className="ops-application-page__header">
+      <div className="ops-application-page">
+        <header
+          className="ops-application-page__header"
+          data-ops-guide-application={applicationContextId}
+        >
           <div className="ops-application-page__heading">
             <div className="ops-application-page__breadcrumb">
               <IqujiButton
@@ -205,10 +201,14 @@ export function ApplicationDetail({
                 {workspace.project?.name}
               </IqujiButton>
               <span className="ops-application-page__separator">/</span>
-              <span className="ops-application-page__current">{application.name}</span>
+              <span className="ops-application-page__current">
+                {application.deploymentName ?? application.name}
+              </span>
             </div>
             <div className="ops-application-page__title-row">
-              <h1 data-ops-guide-object={application.id}>{application.name}</h1>
+              <h1 data-ops-guide-object={application.id}>
+                {application.deploymentName ?? application.name}
+              </h1>
               <ApplicationInputStatus
                 status={application.inputStatus}
                 changes={application.inputChanges}
@@ -222,6 +222,7 @@ export function ApplicationDetail({
                     : t("apps.statusChecking")}
               </IqujiBadge>
             </div>
+            {subtitle ? <p className="ops-application-page__subtitle">{subtitle}</p> : null}
           </div>
           <div className="ops-application-page__toolbar">
             <IqujiDropdownMenu
@@ -242,7 +243,7 @@ export function ApplicationDetail({
                 },
                 {
                   key: "rename",
-                  label: t("apps.rename"),
+                  label: t("deployments.rename"),
                   icon: <IqujiIcon decorative name="pencil" size={16} />,
                   disabled: dirty || disabled,
                   onSelect: () => {
@@ -275,13 +276,10 @@ export function ApplicationDetail({
                   <span className="ops-row">
                     {t("apps.tabSource")}
                     <OperationActivityDot
-                      scope={{
-                        applicationId: application.id,
-                        action:
-                          form.watch("source.provider") !== "git"
-                            ? "deploy_application"
-                            : "request_jenkins_release",
-                      }}
+                      scopes={[
+                        { applicationId: application.id, action: "deploy_application" },
+                        { applicationId: application.id, action: "request_jenkins_release" },
+                      ]}
                     />
                   </span>
                 ),
@@ -289,17 +287,6 @@ export function ApplicationDetail({
               },
               { label: t("apps.tabRuntime"), value: "runtime" },
               { label: t("projects.containerSettings"), value: "container" },
-              {
-                label: (
-                  <span className="ops-row">
-                    {t("apps.tabRoutes")}
-                    <OperationActivityDot
-                      scope={{ applicationId: application.id, section: "application-routes" }}
-                    />
-                  </span>
-                ),
-                value: "routes",
-              },
               {
                 label: (
                   <span className="ops-row">
@@ -317,7 +304,13 @@ export function ApplicationDetail({
         <div className="ops-application-page__content" data-tab={tab}>
           <div hidden={tab !== "source"}>
             <div className="ops-source-layout">
-              <ApplicationSourceSection {...shared} servers={servers} secrets={assets} />
+              <ApplicationSourceOverview
+                config={config}
+                servers={servers}
+                secrets={assets}
+                disabled={dirty || disabled}
+                onEdit={() => setSourceOpen(true)}
+              />
               <ApplicationBuildSection
                 action={
                   config.sourceConfig?.provider && config.sourceConfig.provider !== "git"
@@ -338,12 +331,20 @@ export function ApplicationDetail({
             </div>
           </div>
           <div hidden={tab !== "runtime"}>
-            <div className="ops-form-stack">
+            <div className="ops-workspace-stack">
+              <ApplicationRuntimeOverview
+                config={config}
+                servers={servers}
+                disabled={dirty || disabled}
+                onEdit={() => setServicesOpen(true)}
+              />
               <ApplicationRuntimeSection
                 applicationId={application.id}
+                selectedServiceSlotKey={selectedServiceSlotKey}
                 runtime={runtime.data}
                 servers={servers}
-                loading={runtime.isLoading}
+                configuredServices={config.swarmRuntime?.services ?? []}
+                loading={runtime.isFetching}
                 error={runtime.error}
                 onChanged={() => {
                   void runtime.refetch();
@@ -358,60 +359,19 @@ export function ApplicationDetail({
                       Boolean(route.pendingRemote)),
                 )}
               />
-              <ApplicationServicesSection
-                {...shared}
-                servers={servers}
-                applicationId={application.id}
-              />
+              <ApplicationGenerations applicationId={application.id} />
             </div>
           </div>
           <div hidden={tab !== "container"}>
-            <ContainerFields {...shared} ports={ports} />
-          </div>
-          <div hidden={tab !== "routes"}>
-            <div className="ops-form-stack">
-              <ApplicationDirectPorts
-                {...shared}
-                portRows={ports.fields}
-                runtime={runtime.data}
-                loading={runtime.isLoading}
-                error={runtime.error}
-              />
-              <ProjectRoutesTab
-                ports={
-                  config.swarmRuntime?.ports?.length ||
-                  (config.swarmRuntime?.containerPort === undefined &&
-                    config.swarmRuntime?.publishedPort === undefined)
-                    ? config.swarmRuntime?.ports
-                    : undefined
-                }
-                applicationId={application.id}
-                routes={(workspace.routes ?? []).filter(
-                  (item) => item.applicationId === application.id,
-                )}
-                services={config.swarmRuntime?.services ?? []}
-                domains={domains.data?.items ?? []}
-                onChanged={onChanged}
-                dirty={dirty}
-                gatewayReady={Boolean(
-                  config.gatewayServerId &&
-                    gateways.some(
-                      (option) => option.value === config.gatewayServerId && !option.disabled,
-                    ),
-                )}
-                gatewayField={
-                  <FormSelect
-                    {...shared}
-                    name="gatewayServerId"
-                    label={t("apps.gatewayServer")}
-                    options={gateways}
-                  />
-                }
-              />
-            </div>
+            <ApplicationContainerOverview
+              config={config}
+              disabled={dirty || disabled}
+              saving={save.isPending}
+              onSave={saveSection}
+            />
           </div>
           <div hidden={tab !== "variables"}>
-            <div className="ops-form-stack">
+            <div className="ops-workspace-stack">
               <ApplicationVariablesSection
                 {...shared}
                 secrets={assets}
@@ -438,50 +398,23 @@ export function ApplicationDetail({
           ) : null}
         </div>
 
-        {dirty || save.isPending || (sourceForm.open && tab === "source") ? (
+        {dirty || save.isPending ? (
           <footer className="ops-application-page__footer">
             <span className="ops-muted" aria-live="polite">
               {save.isPending ? t("apps.saving") : dirty ? t("common.unsavedChanges") : null}
             </span>
             <div className="ops-row">
-              <IqujiButton
-                data-ops-guide-command="close"
-                disabled={disabled}
-                onClick={sourceForm.close}
-                variant="secondary"
-              >
-                {dirty ? t("common.discardChanges") : t("common.close")}
+              <IqujiButton disabled={disabled} onClick={() => form.reset()} variant="secondary">
+                {t("common.discardChanges")}
               </IqujiButton>
               <IqujiButton
-                data-ops-guide-command="submit"
                 disabled={!dirty || disabled}
                 loading={save.isPending}
                 onClick={() =>
                   void form.handleSubmit(
-                    (value) => save.mutate(value, { onSuccess: () => sourceForm.setOpen(false) }),
+                    (value) => save.mutate(value),
                     (errors) => {
-                      const section =
-                        errors.source || errors.buildServerId
-                          ? "source"
-                          : errors.gatewayServerId ||
-                              errors.publishedPort ||
-                              (Array.isArray(errors.ports) &&
-                                errors.ports.some((error) => error?.publishedPort)) ||
-                              (Array.isArray(errors.services) &&
-                                errors.services.some((error) => error?.publishedPort))
-                            ? "routes"
-                            : errors.outputs || errors.variables
-                              ? "variables"
-                              : errors.ports ||
-                                  errors.volumes ||
-                                  errors.command ||
-                                  errors.healthCommand ||
-                                  errors.logCommand ||
-                                  errors.initializeCommand ||
-                                  errors.containerPort
-                                ? "container"
-                                : "runtime";
-                      onTabChange(section);
+                      if (errors.outputs || errors.variables) onTabChange("variables");
                     },
                   )()
                 }
@@ -492,26 +425,46 @@ export function ApplicationDetail({
           </footer>
         ) : null}
       </div>
+      <ApplicationSourceEditDrawer
+        open={sourceOpen}
+        visible={tab === "source"}
+        applicationId={application.id}
+        config={config}
+        servers={servers}
+        secrets={assets}
+        saving={save.isPending}
+        onOpenChange={setSourceOpen}
+        onSave={saveSection}
+      />
+      <ApplicationServicesEditDrawer
+        open={servicesOpen}
+        applicationId={application.id}
+        config={config}
+        servers={servers}
+        saving={save.isPending}
+        onOpenChange={setServicesOpen}
+        onSave={saveSection}
+      />
       <TerminalDrawer
         open={terminalOpen}
         onOpenChange={setTerminalOpen}
         kind="application"
         id={application.id}
-        name={application.name}
+        name={application.deploymentName ?? application.name}
         runtime={runtime.data}
         servers={servers}
       />
-      <ApplicationDialog
-        application={application}
-        projectId={application.projectId}
+      <DeploymentDialog
+        deployment={application}
+        applicationId={application.id}
         open={renameOpen}
         onOpenChange={setRenameOpen}
         onSaved={onChanged}
       />
       <IqujiConfirmDialog
         open={deleteOpen}
-        title={t("apps.deleteTitle")}
-        description={t("apps.deleteDesc")}
+        title={t("deployments.deleteTitle")}
+        description={t("deployments.deleteDesc")}
         closeLabel={t("apps.deleteCloseLabel")}
         cancelLabel={t("common.cancel")}
         confirmLabel={t("apps.deleteConfirm")}

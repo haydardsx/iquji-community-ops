@@ -14,7 +14,7 @@ import { InspectorDrawer } from "@/shared/ui/inspector-drawer";
 import { useOperationNotice } from "@/shared/ui/use-operation-feedback";
 import { rotateSecretAsset, SECRET_ASSETS_QUERY_KEY } from "./api";
 import { SecretCopySnippet } from "./components/SecretCopySnippet";
-import { assetTypeLabel, assetTypeTone, materialLabel, materialTone } from "./secrets-model";
+import { materialLabel, materialTone, secretSupports } from "./secrets-model";
 
 export interface SecretRotationDrawerProps {
   open: boolean;
@@ -55,7 +55,9 @@ export function SecretRotationDrawer({
         create: async (requestKey) => {
           const result = await rotateSecretAsset(
             asset.id,
-            asset.assetType === "application_secret" || asset.assetType === "registry_secret"
+            asset.assetType === "secret" ||
+              asset.assetType === "application_secret" ||
+              asset.assetType === "registry_secret"
               ? secretValue
               : secretValue.trim(),
             requestKey,
@@ -109,8 +111,8 @@ export function SecretRotationDrawer({
       }
       headerMeta={
         <div className="ops-drawer-header-badges">
-          <IqujiBadge tone={assetTypeTone(asset.assetType)}>
-            {assetTypeLabel(asset.assetType, t)}
+          <IqujiBadge tone="info">
+            {t(secretSupports(asset, "ssh_key") ? "secrets.typeSshKey" : "secrets.generic")}
           </IqujiBadge>
           <IqujiBadge tone={materialTone(asset.materialStatus)}>
             {materialLabel(asset.materialStatus, t)}
@@ -124,7 +126,7 @@ export function SecretRotationDrawer({
       size="md"
       title={t("secrets.rotateDrawerTitle", { name: asset.name })}
     >
-      <div className="ops-form-stack">
+      <div className="ops-form-stack ops-form-reading">
         <div className="ops-rotation-state-card">
           <div className="ops-rotation-state-row">
             <span className="ops-rotation-state-label">{t("secrets.currentFingerprint")}</span>
@@ -144,17 +146,9 @@ export function SecretRotationDrawer({
         </div>
 
         <IqujiField
-          label={
-            asset.assetType === "ssh_key"
-              ? t("secrets.newSshKeyLabel")
-              : asset.assetType === "application_secret" || asset.assetType === "registry_secret"
-                ? t(
-                    asset.assetType === "registry_secret"
-                      ? "secrets.typeRegistrySecret"
-                      : "secrets.typeApplicationSecret",
-                  )
-                : t("secrets.newGitTokenLabel")
-          }
+          label={t(
+            secretSupports(asset, "ssh_key") ? "secrets.newSshKeyLabel" : "secrets.credentialValue",
+          )}
           required
         >
           <IqujiTextarea
@@ -162,13 +156,7 @@ export function SecretRotationDrawer({
             className="ops-font-mono"
             disabled={operation.isPending}
             onChange={(event) => setSecretValue(event.currentTarget.value)}
-            placeholder={
-              asset.assetType === "ssh_key"
-                ? t("secrets.privateKeyPlaceholder")
-                : asset.assetType === "application_secret" || asset.assetType === "registry_secret"
-                  ? ""
-                  : t("secrets.newGitTokenPlaceholder")
-            }
+            placeholder={secretSupports(asset, "ssh_key") ? t("secrets.privateKeyPlaceholder") : ""}
             rows={7}
             spellCheck={false}
             value={secretValue}

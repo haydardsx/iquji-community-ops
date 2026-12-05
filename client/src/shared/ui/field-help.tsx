@@ -43,14 +43,15 @@ export function SettingFieldLabel({ label, help }: HelpProps) {
 export function FieldWithHelp({
   label,
   help,
+  className,
   ...props
-}: Omit<IqujiFieldProps, "description" | "label" | "className"> & {
+}: Omit<IqujiFieldProps, "description" | "label"> & {
   label: string;
   help?: string;
 }) {
-  if (!help) return <IqujiField {...props} label={label} />;
+  if (!help) return <IqujiField {...props} className={className} label={label} />;
   return (
-    <div className="ops-field-with-help">
+    <div className={["ops-field-with-help", className].filter(Boolean).join(" ")}>
       <FieldHelp label={label} help={help} />
       <IqujiField {...props} label={label} description={help} />
     </div>

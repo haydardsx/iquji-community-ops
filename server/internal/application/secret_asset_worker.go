@@ -40,7 +40,7 @@ func (r *Runtime) executeSecretAssetOperation(ctx context.Context, task domain.T
 	if strings.TrimSpace(material) == "" {
 		return "凭据材料为空", errors.New("SECRET_MATERIAL_REQUIRED")
 	}
-	if err := validateSecretAssetMaterial(assetType, material); err != nil {
+	if err := validateSecretAssetMaterial(secretValidationKind(asset), material); err != nil {
 		return "SSH 私钥材料无效", errors.New("SSH_PRIVATE_KEY_INVALID")
 	}
 	if task.Action == string(domain.TaskActionRotateSecretAsset) {

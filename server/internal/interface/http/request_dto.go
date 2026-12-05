@@ -12,18 +12,21 @@ type releasePlanRequest struct {
 }
 
 type secretAssetCreateRequest struct {
-	Name         string `json:"name"`
-	AssetType    string `json:"assetType"`
-	Purpose      string `json:"purpose,omitempty"`
-	Description  string `json:"description,omitempty"`
-	SecretValue  string `json:"secretValue"`
-	BindServerID string `json:"bindServerId,omitempty"`
+	TagIDs       []string `json:"tagIds,omitempty"`
+	MaterialKind string   `json:"materialKind,omitempty"`
+	Name         string   `json:"name"`
+	AssetType    string   `json:"assetType"`
+	Purpose      string   `json:"purpose,omitempty"`
+	Description  string   `json:"description,omitempty"`
+	SecretValue  string   `json:"secretValue"`
+	BindServerID string   `json:"bindServerId,omitempty"`
 }
 
 type secretAssetUpdateRequest struct {
-	Name        string `json:"name,omitempty"`
-	Description string `json:"description,omitempty"`
-	Purpose     string `json:"purpose,omitempty"`
+	TagIDs      *[]string `json:"tagIds,omitempty"`
+	Name        string    `json:"name,omitempty"`
+	Description string    `json:"description,omitempty"`
+	Purpose     string    `json:"purpose,omitempty"`
 }
 
 type secretAssetRotateRequest struct {

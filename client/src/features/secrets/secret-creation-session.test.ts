@@ -42,7 +42,9 @@ describe("新建凭据确认入队", () => {
     api.confirm.mockRejectedValueOnce(new Error("确认连接中断"));
     await expect(session.save(input)).rejects.toThrow("确认连接中断");
     expect(session.hasAsset).toBe(true);
+    expect(session.receipt).toBeNull();
     await expect(session.save(input)).resolves.toBe(true);
+    expect(session.receipt).toEqual(run);
     expect(create).toHaveBeenCalledTimes(1);
     expect(api.confirm).toHaveBeenCalledTimes(2);
     expect(create.mock.calls[0][0]).toEqual(expect.any(String));

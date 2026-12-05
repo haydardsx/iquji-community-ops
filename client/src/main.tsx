@@ -9,6 +9,7 @@ import "./shared/styles/theme-override.css";
 import "./shared/styles/app.css";
 import "./shared/styles/ops-form.css";
 import "./shared/styles/ops-shell.css";
+import "./shared/styles/ops-error.css";
 import "./shared/styles/ops-project.css";
 import "./shared/styles/ops-project-variables.css";
 import "./shared/styles/ops-scope.css";

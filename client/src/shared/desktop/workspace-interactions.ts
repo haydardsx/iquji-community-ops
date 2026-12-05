@@ -47,17 +47,17 @@ export function listenToWorkspace(onReload: (ignoreCache: boolean) => void) {
     "keydown",
     (event) => {
       restoreGuard();
+      const mac = /Mac|iPhone|iPad/.test(navigator.platform);
+      const modifier = mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
       if (
         event.defaultPrevented ||
         event.isComposing ||
-        !event.ctrlKey ||
-        event.metaKey ||
+        !modifier ||
         event.altKey ||
         event.key.toLowerCase() !== "r"
       )
         return;
-      // Windows 和 Linux 浏览器原生处理这两组按键。
-      if (!isTauriDesktop() && !/Mac|iPhone|iPad/.test(navigator.platform)) return;
+      // 统一接管平台刷新快捷键，先确认未保存表单，再交给宿主执行刷新。
       event.preventDefault();
       if (!event.repeat) onReload(event.shiftKey);
     },
@@ -69,7 +69,7 @@ export function listenToWorkspace(onReload: (ignoreCache: boolean) => void) {
 export async function reloadWorkspace(ignoreCache: boolean, discardDrafts: boolean) {
   const desktop = isTauriDesktop();
   if (ignoreCache && !desktop) {
-    // macOS 浏览器的原生强刷使用 ⌘。Control 组合键重新获取当前文档和已载入的同源打包资源。
+    // 浏览器强刷重新获取当前文档和已载入的同源打包资源。
     const urls = new Set([window.location.href.split("#")[0]]);
     for (const entry of performance.getEntriesByType("resource")) {
       const url = new URL(entry.name, window.location.href);

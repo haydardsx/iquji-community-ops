@@ -34,7 +34,9 @@ func (e *SystemServerRuntimeExecutor) CollectMonitoringReport(ctx context.Contex
 		return monitoringCollection{}, errors.New("MONITORING_AGENT_REPORT_UNAVAILABLE")
 	}
 	result := domain.Object{"metrics": domain.Object{}, "checks": []domain.Object{}}
-	applyRemoteSwarmProbe(ctx, client, input, result)
+	if containsString(objectStringSlice(report["capabilities"]), "docker") || serverRuntimeMetrics(input.Server)["swarm"] == true {
+		applyRemoteSwarmProbe(ctx, client, input, result)
+	}
 	return monitoringCollection{Report: report, SwarmMetrics: objectMapFromAny(result["metrics"])}, nil
 }
 
@@ -92,12 +94,19 @@ func (r *Runtime) CollectMonitoringOnce(ctx context.Context) error {
 
 func monitoringAgentInstalled(agent domain.Object) bool {
 	status := stringValue(agent["status"])
-	return status != "" && status != "not_installed" && status != "uninstalled" && status != "installing"
+	return status != "" && status != "not_installed" && status != "uninstalled" && status != "installing" && status != "stopped"
 }
 
 func monitoringAgentOperationActive(state domain.State, serverID string) bool {
 	for _, task := range state.Tasks {
-		if task.TargetID == serverID && (task.Action == "install_monitoring_agent" || task.Action == "uninstall_monitoring_agent") && (task.Status == "executing" || task.Status == "running" || task.Status == "queued") {
+		if task.Action == string(domain.TaskActionRebindMonitoringAgent) && (task.TargetID == serverID || task.Payload["oldServerId"] == serverID) {
+			phase := stringValue(objectMapFromAny(task.Payload["monitoringRebind"])["phase"])
+			if domain.IsTaskActive(task.Status) || phase == "prepared" || phase == "remote_changed" || phase == "recovery_required" {
+				return true
+			}
+		}
+		plugin := objectMapFromAny(objectMapFromAny(task.Payload["packageSnapshot"])["manifest"])["id"] == "iquops-health"
+		if task.TargetID == serverID && (plugin || task.Action == "install_monitoring_agent" || task.Action == "uninstall_monitoring_agent") && (task.Status == "executing" || task.Status == "running" || task.Status == "queued") {
 			return true
 		}
 	}

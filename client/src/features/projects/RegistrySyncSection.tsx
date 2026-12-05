@@ -1,6 +1,5 @@
 import type { SecretAsset } from "@/contracts/types";
 import { useI18n } from "@/shared/i18n";
-import { ApplicationConfigPanel } from "./ApplicationConfigPanel";
 import { type ConfigFormProps, FormSelect, FormText } from "./ApplicationFields";
 import { applicationCredentialOptions, variableReferenceOptions } from "./ApplicationVariableTable";
 
@@ -11,11 +10,11 @@ export function RegistrySyncSection({
 }: ConfigFormProps & { secrets: SecretAsset[] }) {
   const { t } = useI18n();
   return (
-    <ApplicationConfigPanel
-      icon="container"
-      title={t("projects.registrySync")}
-      description={t("projects.registrySyncHint")}
-    >
+    <section className="ops-form-section">
+      <div className="ops-form-section__header">
+        <h3 className="ops-form-section__title">{t("projects.registrySync")}</h3>
+        <p className="ops-form-section__description">{t("projects.registrySyncHint")}</p>
+      </div>
       <FormSelect
         form={form}
         disabled={disabled}
@@ -36,7 +35,7 @@ export function RegistrySyncSection({
             placeholder="registry.example.org/team/service"
             required
           />
-          <div className="ops-source-grid--2">
+          <div className="ops-form-grid">
             <FormText
               form={form}
               disabled={disabled}
@@ -60,6 +59,6 @@ export function RegistrySyncSection({
           </div>
         </>
       )}
-    </ApplicationConfigPanel>
+    </section>
   );
 }

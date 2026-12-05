@@ -41,6 +41,9 @@ func (s *Server) Handler() http.Handler {
 }
 
 func (s *Server) routes() {
+	s.RegisterPluginRoutes()
+	s.mux.HandleFunc("GET /platform/releases/latest", s.handleReleaseCheck)
+	s.registerDeploymentRoutes()
 	s.mux.HandleFunc("GET /desktop/preferences", s.desktopPreferences)
 	s.mux.HandleFunc("PUT /desktop/preferences", s.desktopPreferences)
 	s.mux.HandleFunc("POST /servers/terminal-tickets", s.handleTerminalTicket)
@@ -75,6 +78,8 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("/servers/tunnels", s.handleFrpTunnels)
 	s.mux.HandleFunc("/servers/tunnels/", s.handleFrpTunnelID)
 	s.mux.HandleFunc("/servers/", s.handleServersNested)
+	s.mux.HandleFunc("/secrets/tags", s.handleSecretTags)
+	s.mux.HandleFunc("/secrets/tags/", s.handleSecretTags)
 	s.mux.HandleFunc("/secrets/assets", s.handleSecretAssets)
 	s.mux.HandleFunc("/secrets/assets/", s.handleSecretAssetID)
 	s.mux.HandleFunc("/secrets/domains", s.handleDomains)
@@ -86,6 +91,9 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("/secrets/ingresses", s.handleIngresses)
 	s.mux.HandleFunc("/secrets/ingresses/", s.handleIngressID)
 	s.mux.HandleFunc("/monitoring/agents", s.list("monitoringAgents"))
+	s.mux.HandleFunc("/monitoring/agents/rebind-candidates", s.handleMonitoringAgentRebindCandidates)
+	s.mux.HandleFunc("/monitoring/agents/rebind-preview", s.handleMonitoringAgentRebindPreview)
+	s.mux.HandleFunc("/monitoring/agents/rebind", s.handleMonitoringAgentRebind)
 	s.mux.HandleFunc("/monitoring/agents/install", s.handleMonitoringAgentInstall)
 	s.mux.HandleFunc("/monitoring/agents/uninstall", s.handleMonitoringAgentUninstall)
 	s.mux.HandleFunc("/monitoring/agents/orphan-cleanup", s.handleMonitoringAgentOrphanCleanup)

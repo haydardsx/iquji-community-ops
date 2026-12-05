@@ -41,7 +41,9 @@ export function MonitoringStatCards({
         <div className="ops-stat-modern__head">
           <span className="ops-stat-modern__title">
             {t("monitoring.servicesTitle")}
-            <OperationActivityDot scope={{ navigation: "projects" }} />
+            <OperationActivityDot
+              scope={{ pluginId: "iquops-deploy", targetKind: "application" }}
+            />
           </span>
           <span className="ops-stat-modern__icon" data-color="blue">
             <IqujiIcon decorative name="boxes" size={16} />

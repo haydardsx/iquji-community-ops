@@ -14,19 +14,28 @@ func (r *Runtime) publicFrpTunnel(tunnel domain.FrpTunnel, state domain.State, h
 	runs := domain.FrpTunnelRunsFor(state.FrpTunnelRuns, tunnel.ID)
 	legacyIngress := len(runs) > 0 && runs[0].Status.NeedsCleanup() && !runs[0].ManagedFrps
 	result := domain.Object{
-		"id":            tunnel.ID,
-		"name":          tunnel.Name,
-		"serverId":      tunnel.ServerID,
-		"frpsBindPort":  tunnel.FrpsBindPort,
-		"mappings":      publicFrpTunnelMappings(tunnel.Mappings, server, r.Config.TraefikHTTPPort, r.Config.TraefikHTTPSPort, legacyIngress),
-		"status":        frpTunnelStatusStopped,
-		"runCount":      0,
-		"probeHitCount": hitCount,
-		"createdAt":     tunnel.CreatedAt,
-		"updatedAt":     tunnel.UpdatedAt,
+		"id":              tunnel.ID,
+		"name":            tunnel.Name,
+		"serverId":        tunnel.ServerID,
+		"gatewayServerId": domain.FrpGatewayServerID(tunnel.ServerID, tunnel.GatewayServerID, tunnel.Mappings),
+		"frpsBindPort":    tunnel.FrpsBindPort,
+		"mappings":        publicFrpTunnelMappings(tunnel.Mappings, server, r.Config.TraefikHTTPPort, r.Config.TraefikHTTPSPort, legacyIngress),
+		"status":          frpTunnelStatusStopped,
+		"runCount":        0,
+		"probeHitCount":   hitCount,
+		"createdAt":       tunnel.CreatedAt,
+		"updatedAt":       tunnel.UpdatedAt,
 	}
 	if server != nil {
 		result["server"] = tunnelServerSummary(server)
+	}
+	if gateway := findObject(state.Servers, domain.FrpGatewayServerID(tunnel.ServerID, tunnel.GatewayServerID, tunnel.Mappings)); gateway != nil {
+		result["gatewayServer"] = tunnelServerSummary(gateway)
+	}
+	for index, mapping := range tunnel.Mappings {
+		if mapping.PublicDomain != "" && tunnel.GatewayServerID != "" {
+			objectSlice(result["mappings"])[index]["publicUrl"] = frpTunnelPublicURL(frpPublicMappingServer(state, server, tunnel.GatewayServerID, mapping), mapping, r.Config.TraefikHTTPPort, r.Config.TraefikHTTPSPort, legacyIngress)
+		}
 	}
 	result["runCount"] = len(runs)
 	if len(runs) > 0 {
@@ -39,11 +48,12 @@ func (r *Runtime) publicFrpTunnel(tunnel domain.FrpTunnel, state domain.State, h
 
 func publicFrpTunnelRun(run domain.FrpTunnelRun) domain.Object {
 	result := domain.Object{
-		"id":        run.ID,
-		"tunnelId":  run.TunnelID,
-		"status":    run.Status,
-		"createdAt": run.CreatedAt,
-		"updatedAt": run.UpdatedAt,
+		"id":              run.ID,
+		"tunnelId":        run.TunnelID,
+		"gatewayServerId": domain.FrpGatewayServerID(run.ServerID, run.GatewayServerID, run.Mappings),
+		"status":          run.Status,
+		"createdAt":       run.CreatedAt,
+		"updatedAt":       run.UpdatedAt,
 	}
 	if run.Status.NeedsCleanup() && !run.ManagedFrps {
 		result["legacyIngress"] = true
@@ -91,10 +101,11 @@ func publicFrpTunnelDraft(draft frpTunnelDraft) domain.Object {
 		mappings = append(mappings, item)
 	}
 	return domain.Object{
-		"name":         draft.Name,
-		"serverId":     draft.ServerID,
-		"frpsBindPort": draft.FrpsBindPort,
-		"mappings":     mappings,
+		"name":            draft.Name,
+		"serverId":        draft.ServerID,
+		"gatewayServerId": draft.GatewayServerID,
+		"frpsBindPort":    draft.FrpsBindPort,
+		"mappings":        mappings,
 	}
 }
 
@@ -112,9 +123,11 @@ func publicFrpTunnelMappings(mappings []domain.FrpTunnelMapping, server domain.O
 
 func normalizeFrpTunnelRequest(input domain.FrpTunnelInput, probeHost string, probePort int) (frpTunnelDraft, []string) {
 	draft := frpTunnelDraft{
-		Name:         strings.TrimSpace(input.Name),
-		ServerID:     strings.TrimSpace(input.ServerID),
-		FrpsBindPort: input.FrpsBindPort,
+		PrepareFrps:     input.PrepareFrps,
+		Name:            strings.TrimSpace(input.Name),
+		ServerID:        strings.TrimSpace(input.ServerID),
+		GatewayServerID: strings.TrimSpace(input.GatewayServerID),
+		FrpsBindPort:    input.FrpsBindPort,
 	}
 	if draft.FrpsBindPort == 0 {
 		draft.FrpsBindPort = 7000
@@ -216,6 +229,7 @@ func normalizeFrpTunnelRequest(input domain.FrpTunnelInput, probeHost string, pr
 			PublicDomain: publicDomain, PublicPathPrefix: publicPathPrefix, Entrypoint: entrypoint, PublicScheme: publicScheme,
 		})
 	}
+	draft.GatewayServerID = domain.FrpGatewayServerID(draft.ServerID, draft.GatewayServerID, draft.Mappings)
 	return draft, uniqueStrings(errorsList)
 }
 
@@ -337,6 +351,7 @@ func validPublishedPort(port int) bool {
 func tunnelServerSummary(server domain.Object) domain.Object {
 	return domain.Object{
 		"id": stringValue(server["id"]), "name": firstNonEmptyString(stringValue(server["name"]), stringValue(server["id"])), "publicHost": stringValue(server["publicHost"]),
+		"health": domain.Object{"metrics": domain.Object{"traefikHttpPort": traefikExternalPort(server, "http", 80, 443), "traefikHttpsPort": traefikExternalPort(server, "https", 80, 443)}},
 	}
 }
 

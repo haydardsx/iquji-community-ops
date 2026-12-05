@@ -29,7 +29,7 @@ func activateManagedFrps(ctx context.Context, client *ssh.Client, input FrpTunne
 		if err := remoteRun(ctx, client, frpsSwarmServiceReadyCommand(service.Service)); err != nil {
 			return errors.New("FRPS_SWARM_SERVICE_NOT_READY")
 		}
-		return nil
+		return syncFRPGateway(ctx, client, input, service.Service, true)
 	}
 	if frpUsesTraefik(input.Run.Mappings) {
 		if err := remoteRun(ctx, client, frpTraefikNetworkCheckCommand(frpTraefikNetwork(input))); err != nil {
@@ -52,7 +52,7 @@ func activateManagedFrps(ctx context.Context, client *ssh.Client, input FrpTunne
 	if err := remoteRun(ctx, client, frpsSwarmServiceReadyCommand(service.Service)); err != nil {
 		return errors.New("FRPS_SWARM_SERVICE_NOT_READY")
 	}
-	return nil
+	return syncFRPGateway(ctx, client, input, service.Service, true)
 }
 
 func frpsActivateArgs(input FrpTunnelExecutionInput, service managedFrps) []string {
@@ -65,7 +65,11 @@ func frpsActivateArgs(input FrpTunnelExecutionInput, service managedFrps) []stri
 	}
 	if frpUsesTraefik(input.Run.Mappings) {
 		args = append(args, "--network-add "+shellQuote(frpTraefikNetwork(input)))
-		for _, label := range frpsTraefikLabels(input) {
+		labels := frpsTraefikLabels(input)
+		if tinySLBSocket(frpExecutionGateway(input)) != "" {
+			labels = []string{"traefik.enable=false", "traefik.swarm.network=" + frpTraefikNetwork(input)}
+		}
+		for _, label := range labels {
 			args = append(args, "--label-add "+shellQuote(label))
 		}
 	} else {
@@ -107,6 +111,9 @@ func parkRemoteFrps(ctx context.Context, client *ssh.Client, input FrpTunnelExec
 	}
 	if service.ID != "" && service.RunID == input.Run.ID && service.labels["iquops.tunnelId"] != input.Run.TunnelID {
 		return errors.New("FRPS_SERVICE_OWNERSHIP_MISMATCH")
+	}
+	if err := removeFRPGateway(ctx, client, input); err != nil {
+		return err
 	}
 	if service.ID != "" && service.RunID == input.Run.ID &&
 		(input.Run.ManagedFrps || service.Replicas != 0 || service.labels["traefik.enable"] == "true") {

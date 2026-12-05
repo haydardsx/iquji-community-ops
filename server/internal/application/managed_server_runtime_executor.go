@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"strconv"
 	"strings"
 
 	"github.com/haydardsx/iquji-community-ops/server/internal/domain"
@@ -163,13 +162,6 @@ func applyRemoteJenkinsProbe(ctx context.Context, client sshSessionClient, input
 	setMetric(result, "jenkins", true)
 	setMetric(result, "jenkinsStatus", "running")
 	appendServerRuntimeCheck(result, "jenkins", serverRuntimeCheckSuccess, "Managed Jenkins is ready")
-}
-
-func remoteHTTPReady(ctx context.Context, client sshSessionClient, port int, path string) bool {
-	url := "http://127.0.0.1:" + strconv.Itoa(port) + path
-	command := "if command -v curl >/dev/null 2>&1; then curl -fsS --max-time 5 " + shellQuote(url) + " >/dev/null; else wget -q -T 5 -O /dev/null " + shellQuote(url) + "; fi"
-	_, err := remoteOutput(ctx, client, command)
-	return err == nil
 }
 
 func (e *SystemServerRuntimeExecutor) InstallDockerSwarm(ctx context.Context, input ServerRuntimeExecutionInput) (domain.Object, error) {

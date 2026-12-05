@@ -1,0 +1,4 @@
+[
+  {"name":"tunnel_preview","description":"核对指定服务器的隧道与依赖准备；input 为隧道声明，prepareFrps 显式允许安装缺失的内置穿透实例","fields":["target","input"],"required":["target","input"],"confirm":false,"group":"operations","guide":true},
+  {"name":"tunnel_create","description":"确认后由 Worker 准备已批准的穿透实例并创建隧道；target 是服务器，安装还需该服务器的 plugin_install 直接授权","fields":["target","input","requestKey"],"required":["target","input","requestKey"],"confirm":true,"group":"operations","guide":true}
+]

@@ -1,6 +1,7 @@
 import { IqujiDrawer } from "@iquji-community/web-component";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { useI18n } from "@/shared/i18n";
+import { ActionGuideCard } from "@/shared/tutorial/ActionGuideOverlay";
 
 export function InspectorDrawer({
   actionBarLayout,
@@ -32,11 +33,12 @@ export function InspectorDrawer({
   title: ReactNode;
 }) {
   const { t } = useI18n();
+  const [guideContainer, setGuideContainer] = useState<HTMLSpanElement | null>(null);
   return (
     <IqujiDrawer
       actionBarLayout={actionBarLayout}
       actions={footer}
-      bodyClassName={bodyClassName}
+      bodyClassName={bodyClassName ?? "ops-inspector-body"}
       className={className}
       closeLabel={closeLabel ?? t("common.closeDrawer")}
       description={description}
@@ -49,6 +51,8 @@ export function InspectorDrawer({
       size={size}
       title={title}
     >
+      <span hidden ref={setGuideContainer} />
+      {open && guideContainer ? <ActionGuideCard container={guideContainer} /> : null}
       {children}
     </IqujiDrawer>
   );

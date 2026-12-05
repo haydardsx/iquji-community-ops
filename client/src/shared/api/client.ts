@@ -36,6 +36,7 @@ export type RequestOptions = {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   body?: unknown;
   form?: FormData;
+  binary?: Blob;
   signal?: AbortSignal;
   requestKey?: string;
 };
@@ -55,7 +56,10 @@ async function send(path: string, options: RequestOptions = {}): Promise<Respons
   if (bearer) headers.set("Authorization", `Bearer ${bearer}`);
   if (options.requestKey) headers.set("Idempotency-Key", options.requestKey);
   let body: BodyInit | undefined;
-  if (options.form) {
+  if (options.binary) {
+    headers.set("content-type", "application/zip");
+    body = options.binary;
+  } else if (options.form) {
     body = options.form;
   } else if (options.body !== undefined) {
     headers.set("content-type", "application/json");
@@ -99,6 +103,9 @@ export async function fetchDownload(
 }
 
 export function errorMessage(error: unknown, t?: (key: any, params?: any) => string): string {
+  if (error instanceof z.ZodError) {
+    return t ? t("common.responseInvalid") : "返回的数据格式有误，请刷新后重试。";
+  }
   if (error instanceof ApiError) {
     if (error.errorCode) return operationErrorMessage(error.errorCode, error.body?.details, t);
     return error.message;

@@ -34,8 +34,42 @@ func TestDeploymentManifestPortableConfigAndRemoteOwnership(t *testing.T) {
 	if err := checkDeploymentPredecessor(previous, domain.Object{"deploymentPredecessor": manifestContentRevision(raw)}, "new"); err != nil {
 		t.Fatal(err)
 	}
+	if err := checkDeploymentPredecessor(previous, domain.Object{
+		"deploymentPredecessor":          "stale",
+		"deploymentPredecessorRevisions": []string{manifestContentRevision(raw)},
+	}, "new"); err != nil {
+		t.Fatal("历史发布修订应可作为重试的前序版本", err)
+	}
 	if err := checkDeploymentPredecessor(previous, domain.Object{}, raw); err != nil {
 		t.Fatal("同一修订的重试必须收敛")
+	}
+}
+
+func TestKnownDeploymentPredecessorRevisionsUseTerminalPlansForSameApplication(t *testing.T) {
+	state := domain.EmptyState()
+	state.Projects = []domain.Object{{"id": "project_a", "name": "基础服务"}}
+	app := domain.Object{"id": "app_a", "projectId": "project_a", "name": "Runner"}
+	config := domain.Object{
+		"deploymentManagerServerId": "server_a",
+		"sourceConfig":              domain.Object{"provider": "image", "image": "gitea/runner:6.0.0"},
+		"swarmRuntime": domain.Object{
+			"services": []domain.Object{{"slotKey": "main", "serviceName": "runner", "serverId": "server_a", "replicas": 1}},
+		},
+	}
+	raw, err := encodedDeploymentManifest(buildDeploymentManifest(state, app, config))
+	if err != nil {
+		t.Fatal(err)
+	}
+	known := manifestContentRevision(raw)
+	state.Applications = []domain.Object{{"id": "app_a", "discoveryRevision": "1234567890abcdef12345678"}}
+	state.ReleasePlans = []domain.Object{
+		{"applicationId": "app_a", "status": "failed", "deploymentManifest": raw},
+		{"applicationId": "app_a", "status": "executing", "deploymentManifest": raw},
+		{"applicationId": "app_other", "status": "failed", "deploymentManifest": raw},
+	}
+	revisions := knownDeploymentPredecessorRevisions(state, "app_a")
+	if len(revisions) != 2 || revisions[0] != "1234567890abcdef12345678" || revisions[1] != known {
+		t.Fatalf("历史前序修订筛选错误：%v", revisions)
 	}
 }
 

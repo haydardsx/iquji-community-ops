@@ -3,7 +3,6 @@ import {
   IqujiAsyncStateFrame,
   IqujiButton,
   IqujiEmptyState,
-  IqujiLoadingState,
   IqujiLogViewer,
   IqujiPagination,
   IqujiSelect,
@@ -14,7 +13,9 @@ import { useEffect, useLayoutEffect, useState } from "react";
 import type { ApplicationRuntime, SwarmServiceConfig } from "@/contracts/types";
 import { errorMessage, operationErrorMessage } from "@/shared/api/client";
 import { useI18n } from "@/shared/i18n";
+import { RequestErrorNotice } from "@/shared/ui/request-error-notice";
 import { SectionPanel } from "@/shared/ui/section-panel";
+import { SectionSkeleton } from "@/shared/ui/section-skeleton";
 import { fetchApplicationCommandLogs, fetchServiceLogs } from "./api";
 
 import { bindLogGuide } from "./application-log-guide";
@@ -215,14 +216,15 @@ export function ApplicationLogsSection({
 
         {isInitialLoading ? (
           <div className="ops-application-logs__loading">
-            <IqujiLoadingState label={loadingLabel} />
+            <SectionSkeleton label={loadingLabel} rows={6} />
           </div>
         ) : null}
 
         {logs.error ? (
-          <IqujiAlert title={t("projects.readLogsFailed")} tone="danger">
-            {errorMessage(logs.error)}
-          </IqujiAlert>
+          <RequestErrorNotice
+            title={t("projects.readLogsFailed")}
+            message={errorMessage(logs.error)}
+          />
         ) : null}
 
         {logs.data?.availability !== "available" && logs.data ? (

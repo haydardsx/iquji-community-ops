@@ -7,11 +7,11 @@ import {
   IqujiInput,
 } from "@iquji-community/web-component";
 import { useEffect, useState } from "react";
+import { limits } from "@/contracts/automation";
 import { useWorkspaceUnloadGuard } from "@/shared/desktop/workspace-interactions";
 import { useI18n } from "@/shared/i18n";
 import { InspectorDrawer } from "@/shared/ui/inspector-drawer";
 import { RecordSnippet } from "@/shared/ui/record-snippet";
-import { limits } from "../../../../server/internal/automation/commands.json";
 import { AutomationPermissions } from "./AutomationPermissions";
 import {
   type Client,
@@ -22,6 +22,8 @@ import {
   type Rule,
   summarizeDraft,
 } from "./automation-permissions";
+import { applyPermissionPreset, type PermissionPreset } from "./automation-presets";
+import { McpPermissionPresets } from "./McpPermissionPresets";
 
 type McpClientDrawerProps = {
   open: boolean;
@@ -53,6 +55,8 @@ export function McpClientDrawer({
   const [draft, setDraft] = useState(() => policyDraft(client ?? undefined));
   const [dirty, setDirty] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [preset, setPreset] = useState<PermissionPreset>("custom");
+  const [showPermissions, setShowPermissions] = useState(Boolean(client));
 
   useEffect(() => {
     if (!open) return;
@@ -60,6 +64,8 @@ export function McpClientDrawer({
     setDraft(policyDraft(client ?? undefined));
     setDirty(false);
     setConfirmDiscard(false);
+    setPreset("custom");
+    setShowPermissions(Boolean(client));
   }, [open, client]);
 
   useWorkspaceUnloadGuard(open && (dirty || busy));
@@ -114,7 +120,7 @@ export function McpClientDrawer({
         size="lg"
         title={client ? t("automation.editClient") : t("automation.newClient")}
       >
-        <div className="ops-form-stack">
+        <div className="ops-form-stack ops-form-reading">
           {error ? <IqujiDiagnosticBanner title={error} tone="danger" /> : null}
           {!policy.valid ? (
             <IqujiDiagnosticBanner compact title={t("automation.invalidScope")} tone="warning" />
@@ -136,13 +142,34 @@ export function McpClientDrawer({
             </IqujiField>
           </section>
 
-          <section className="ops-form-section">
-            <div className="ops-mcp-drawer-tools-head">
-              <h3 className="ops-form-section__title">{t("automation.toolsSectionTitle")}</h3>
+          <McpPermissionPresets
+            disabled={busy}
+            onChange={(next) => {
+              setPreset(next);
+              if (next === "custom") {
+                setShowPermissions(true);
+                return;
+              }
+              setDraft(applyPermissionPreset(draft, commands, next));
+              setDirty(true);
+            }}
+            value={preset}
+          />
+
+          <details
+            className="ops-mcp-permission-details"
+            onToggle={(event) => setShowPermissions(event.currentTarget.open)}
+            open={showPermissions}
+          >
+            <summary className="ops-mcp-drawer-tools-head">
+              <span className="ops-form-section__title">{t("automation.toolsSectionTitle")}</span>
               <IqujiBadge tone={stats.granted > 0 ? "info" : "neutral"}>
                 {t("automation.grantedRatio", { granted: stats.granted, total: stats.total })}
               </IqujiBadge>
-            </div>
+              <span className="ops-mcp-permission-details__hint">
+                {t("automation.reviewPermissions")}
+              </span>
+            </summary>
             <AutomationPermissions
               commands={commands}
               disabled={busy}
@@ -151,9 +178,10 @@ export function McpClientDrawer({
               setDraft={(next) => {
                 setDraft(next);
                 setDirty(true);
+                setPreset("custom");
               }}
             />
-          </section>
+          </details>
         </div>
       </InspectorDrawer>
 

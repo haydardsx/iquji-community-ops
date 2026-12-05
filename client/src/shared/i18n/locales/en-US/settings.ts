@@ -1,6 +1,16 @@
 import type { zhCNSettings } from "../zh-CN/settings";
 
 export const enUSSettings: { [K in keyof typeof zhCNSettings]: string } = {
+  "settings.releaseUpdate": "Software updates",
+  "settings.releaseCheck": "Check for updates",
+  "settings.releaseDownload": "Open download page",
+  "settings.releaseAvailable": "Version {version} is available",
+  "settings.releaseCurrent": "You are on the latest stable version",
+  "settings.releaseSource": "Check stable releases on GitHub. Downloads open in your browser.",
+
+  "domains.expandBranch": "Expand {name}",
+  "domains.collapseBranch": "Collapse {name}",
+  "domains.signingReleased": "Renewal stopped",
   "automation.addRule": "Add authorization rule",
   "automation.title": "MCP Settings",
   "automation.externalAccess": "MCP Clients",
@@ -40,6 +50,14 @@ export const enUSSettings: { [K in keyof typeof zhCNSettings]: string } = {
   "templates.searchPlaceholder": "Search by template name, ID, or description...",
   "templates.portsCount": "Ports · {count}",
   "templates.variablesCount": "Variables · {count}",
+  "templates.dependenciesCount": "{count} plugins",
+  "templates.detailsTitle": "Template details",
+  "templates.viewDetails": "Details",
+  "templates.sourceSummary": "Default source",
+  "templates.portsSummary": "Ports",
+  "templates.volumesSummary": "Volumes",
+  "templates.variablesSummary": "Environment variables",
+  "templates.noDescription": "No description provided",
   "templates.countBadge": "{count} templates total",
   "templates.filteredBadge": "Matched {filtered} / {total} templates",
   "templates.noMatch": "No matching application templates found",
@@ -81,7 +99,7 @@ export const enUSSettings: { [K in keyof typeof zhCNSettings]: string } = {
   "settings.activeEndpoint": "Local address",
   "settings.publicBaseUrl": "External URL",
   "settings.activeDataDirectory": "Data directory",
-  "settings.secrets": "Secrets & Credentials",
+  "settings.secrets": "Secrets",
   "settings.domainCertificates": "Domains & SSL",
   "settings.networkProxy": "Network Proxy",
   "settings.backupMaintenance": "Backup & Maintenance",
@@ -131,6 +149,7 @@ export const enUSSettings: { [K in keyof typeof zhCNSettings]: string } = {
 
   // Certificates & Domains
   "domains.title": "Domains & SSL",
+  "domains.domainsListLabel": "Domain hierarchy",
   "domains.desc":
     "Centrally manage bound domain names and automated Let's Encrypt certificate issuance.",
   "domains.loadError": "Failed to load domain list",
@@ -180,7 +199,7 @@ export const enUSSettings: { [K in keyof typeof zhCNSettings]: string } = {
   "domains.certSaved": 'Certificate saved. Click "Issue" to request it on the gateway.',
   "domains.certSaveFailed": "Failed to save certificate",
   "domains.certSectionDesc":
-    "Select domains requiring HTTPS and the target gateway server; issuance is automated by managed Traefik.",
+    "Select HTTPS domains and an issuing account. The certificate plugin issues and distributes certificates to the gateway.",
   "domains.editCert": "Edit Certificate",
   "domains.applyCert": "Request Certificate",
   "domains.certNameField": "Certificate Name",
@@ -193,7 +212,11 @@ export const enUSSettings: { [K in keyof typeof zhCNSettings]: string } = {
   "domains.gatewayHint":
     "The gateway server is determined by the original entrypoint; delete and recreate to change gateway.",
   "domains.validateGateway": "Validation Gateway Server",
-  "domains.selectTraefikServer": "Select a server with Traefik installed",
+  "domains.selectTraefikServer": "Select a server with an available gateway plugin",
+  "domains.signingOwner": "Certificate owner",
+  "domains.signingOwnerLegacy": "Existing Traefik issuer",
+  "domains.signingOwnerHint":
+    "Verify the certificate after changing its owner. For existing certificates, disable the old issuer during maintenance first; existing material is migrated securely.",
   "domains.certNotice":
     "Domains must resolve to the gateway public IP with ports 80/443 open. The status becomes Valid once issued.",
   "domains.assetDeleted": "Asset deleted.",
@@ -220,7 +243,8 @@ export const enUSSettings: { [K in keyof typeof zhCNSettings]: string } = {
   "domains.redirectSaved": "Saved and ready to publish.",
   "domains.redirectPublish": "Publish redirect",
   "domains.redirectRemove": "Revoke and remove",
-  "domains.redirectNoGateway": "No Traefik gateways are available.",
+  "domains.redirectNoGateway":
+    "No gateway plugin instance is available. Configure one under Servers & Instances in the gateway plugin.",
   "domains.redirectApplyConfirm": "Publish the redirect for {name} on the gateway?",
   "domains.redirectRemoveConfirm":
     "Revoke the gateway configuration for {name} and remove the redirect?",
@@ -245,7 +269,7 @@ export const enUSSettings: { [K in keyof typeof zhCNSettings]: string } = {
   "domains.loadingAssets": "Loading domain and certificate assets",
   "domains.unassociatedCertsTitle": "Unassociated Standalone Certificates ({count})",
   "domains.unassociatedCertsDesc":
-    "These certificates are not bound to any domain above, but remain managed by Traefik and can be bound anytime.",
+    "These certificates are not linked to domains yet. Select them in your domain assets to create a binding.",
   "domains.emptyUnassociatedCerts": "No standalone certificates",
   "domains.unassociatedCertsListLabel": "Standalone certificates list",
   "domains.closeDeleteConfirm": "Close delete confirmation",

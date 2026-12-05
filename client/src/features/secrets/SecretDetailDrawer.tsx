@@ -1,34 +1,32 @@
 import {
-  IqujiAlert,
   IqujiBadge,
   IqujiButton,
   IqujiDrawer,
   IqujiField,
   IqujiInput,
   IqujiMultiSelect,
+  IqujiTextarea,
   useIqujiNotification,
 } from "@iquji-community/web-component";
 import { IqujiIcon } from "@iquji-community/web-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { SecretAsset, Server } from "@/contracts/types";
+import { useEntityEditorGuard } from "@/features/domains/use-entity-editor-guard";
 import { errorMessage } from "@/shared/api/client";
 import { useI18n } from "@/shared/i18n";
+import { ActionGuideCard } from "@/shared/tutorial/ActionGuideOverlay";
+import { FieldHelp } from "@/shared/ui/field-help";
 import { useOperationError, useOperationNotice } from "@/shared/ui/use-operation-feedback";
 import {
-  bindSecretToServer,
   fetchSecretDeletePreview,
+  fetchSecretTags,
   SECRET_ASSETS_QUERY_KEY,
+  SECRET_TAGS_QUERY_KEY,
   updateSecretAsset,
 } from "./api";
 import { SecretCopySnippet } from "./components/SecretCopySnippet";
-import {
-  assetTypeLabel,
-  assetTypeTone,
-  materialLabel,
-  materialTone,
-  purposeLabel,
-} from "./secrets-model";
+import { linkedServers, materialLabel, materialTone, secretSupports } from "./secrets-model";
 
 export interface SecretDetailDrawerProps {
   asset: SecretAsset | null;
@@ -40,95 +38,67 @@ export interface SecretDetailDrawerProps {
   onOpenRotate?: (asset: SecretAsset) => void;
 }
 
-export function SecretDetailDrawer({
+export function SecretDetailDrawer(props: SecretDetailDrawerProps) {
+  return props.asset ? (
+    <SecretDetailEditor key={props.asset.id} {...props} asset={props.asset} />
+  ) : null;
+}
+
+function SecretDetailEditor({
   asset,
   servers,
   onChanged,
   onOpenChange,
-}: SecretDetailDrawerProps) {
+}: SecretDetailDrawerProps & { asset: SecretAsset }) {
   const { t, locale } = useI18n();
   const queryClient = useQueryClient();
   const notify = useOperationNotice();
   const notification = useIqujiNotification();
-
-  const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
-  const [boundIds, setBoundIds] = useState<string[]>([]);
+  // 同一密钥的后台刷新不覆盖正在编辑的元数据。
+  const [original] = useState(asset);
+  const [name, setName] = useState(asset.name);
+  const [description, setDescription] = useState(asset.description ?? "");
+  const [tagIds, setTagIds] = useState<string[]>(asset.tagIds ?? []);
   const [saving, setSaving] = useState(false);
-
-  const boundSignature = asset
-    ? servers
-        .filter((server) => server.secretAssetIds?.includes(asset.id))
-        .map((server) => server.id)
-        .join(",")
-    : "";
-
-  useEffect(() => {
-    if (!asset) return;
-    setName(asset.name);
-    setDescription(asset.description ?? "");
-    setBoundIds(boundSignature ? boundSignature.split(",") : []);
-  }, [asset, boundSignature]);
-
+  const [guideContainer, setGuideContainer] = useState<HTMLDivElement | null>(null);
+  const tags = useQuery({ queryKey: SECRET_TAGS_QUERY_KEY, queryFn: fetchSecretTags });
   const preview = useQuery({
-    queryFn: () => fetchSecretDeletePreview(asset?.id ?? ""),
-    queryKey: ["secret-delete-preview", asset?.id],
-    enabled: Boolean(asset?.id),
+    queryFn: () => fetchSecretDeletePreview(asset.id),
+    queryKey: ["secret-delete-preview", asset.id],
   });
   useOperationError(preview.error, t("secrets.readImpactFailed"));
-
-  if (!asset) return null;
-
-  const materialReady = asset.materialStatus === "available";
-  const originallyBound = new Set(
-    servers
-      .filter((server) => server.secretAssetIds?.includes(asset.id))
-      .map((server) => server.id),
-  );
-  const hasForbiddenBinding = !materialReady && boundIds.some((id) => !originallyBound.has(id));
-  const metaDirty = name.trim() !== asset.name || description.trim() !== (asset.description ?? "");
-  const bindDirty = [...boundIds].sort().join(",") !== boundSignature;
-  const isDirty = metaDirty || bindDirty;
-
-  const refresh = async () => {
-    await Promise.all([
-      queryClient.invalidateQueries({ queryKey: SECRET_ASSETS_QUERY_KEY }),
-      queryClient.invalidateQueries({ queryKey: ["servers"] }),
-      queryClient.invalidateQueries({ queryKey: ["secret-delete-preview", asset.id] }),
-    ]);
-    onChanged();
-  };
+  useOperationError(tags.error, t("secrets.loadTagsFailed"));
+  const metaDirty =
+    name.trim() !== original.name ||
+    description.trim() !== (original.description ?? "") ||
+    JSON.stringify(tagIds) !== JSON.stringify(original.tagIds ?? []);
+  const guard = useEntityEditorGuard({
+    open: true,
+    dirty: metaDirty,
+    pending: saving,
+    onClose: () => onOpenChange(false),
+  });
 
   const saveAll = async () => {
     setSaving(true);
     try {
-      if (hasForbiddenBinding) throw new Error(t("operations.bindingMaterialNotReady"));
-      if (metaDirty) {
-        await updateSecretAsset(asset.id, {
-          name: name.trim(),
-          description: description.trim(),
-        });
-      }
-      if (bindDirty && asset.assetType === "ssh_key") {
-        await Promise.all(
-          servers.map((server) => {
-            const current = server.secretAssetIds ?? [];
-            const shouldBind = boundIds.includes(server.id);
-            if (shouldBind === current.includes(asset.id)) return Promise.resolve(null);
-            const next = shouldBind
-              ? [...new Set([...current, asset.id])]
-              : current.filter((id) => id !== asset.id);
-            return bindSecretToServer({ serverId: server.id, secretAssetIds: next });
-          }),
-        );
-      }
+      await updateSecretAsset(asset.id, {
+        name: name.trim(),
+        description: description.trim(),
+        tagIds,
+      });
       notify(t("secrets.savedSuccess"));
-      await refresh();
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: SECRET_ASSETS_QUERY_KEY }),
+        queryClient.invalidateQueries({ queryKey: ["servers"] }),
+        queryClient.invalidateQueries({ queryKey: ["secret-delete-preview", asset.id] }),
+      ]);
+      onChanged();
       onOpenChange(false);
     } catch (error) {
       notification.open({
         title: t("secrets.saveFailed"),
-        description: errorMessage(error),
+        description: errorMessage(error, t),
         tone: "danger",
         duration: 0,
       });
@@ -136,151 +106,160 @@ export function SecretDetailDrawer({
       setSaving(false);
     }
   };
-
-  const registry = asset.assetType === "registry_secret";
-  const apps =
-    (registry ? preview.data?.usage.registryApplications : preview.data?.usage.gitApplications) ??
-    [];
+  const references = [
+    { title: "secrets.sectionGitApps", items: preview.data?.usage.gitApplications ?? [] },
+    { title: "secrets.sectionRegistryApps", items: preview.data?.usage.registryApplications ?? [] },
+    {
+      title: "secrets.applicationReferences",
+      items: preview.data?.usage.applicationVariables ?? [],
+    },
+  ].filter((group) => group.items.length > 0);
+  const boundServers = linkedServers(asset.id, servers);
 
   return (
-    <IqujiDrawer
-      actions={
-        <div className="ops-drawer-footer-actions ops-drawer-footer-actions--end">
-          <IqujiButton disabled={saving} onClick={() => onOpenChange(false)} variant="secondary">
-            {t("common.cancel")}
-          </IqujiButton>
-
-          <IqujiButton
-            disabled={!isDirty || !name.trim() || saving || hasForbiddenBinding}
-            loading={saving}
-            onClick={() => void saveAll()}
-            variant="primary"
-          >
-            {t("common.saveChanges")}
-          </IqujiButton>
-        </div>
-      }
-      closeLabel={t("secrets.closeDrawer")}
-      description={purposeLabel(asset.assetType, asset.purpose, t)}
-      headerMeta={
-        <div className="ops-drawer-header-badges">
-          <IqujiBadge tone={assetTypeTone(asset.assetType)}>
-            {assetTypeLabel(asset.assetType, t)}
-          </IqujiBadge>
-          <IqujiBadge tone={materialTone(asset.materialStatus)}>
-            {materialLabel(asset.materialStatus, t)}
-          </IqujiBadge>
-        </div>
-      }
-      onOpenChange={onOpenChange}
-      open
-      size="md"
-      title={asset.name}
-    >
-      <div className="ops-form-stack">
-        <section className="ops-form-section">
-          <h3 className="ops-form-section__title">{t("secrets.sectionMetaTitle")}</h3>
-          <div className="ops-secret-meta-grid">
-            <div className="ops-secret-meta-item">
-              <span className="ops-secret-meta-item__label">{t("secrets.secretRef")}</span>
-              <SecretCopySnippet label={t("secrets.secretRef")} value={asset.secretRef ?? ""} />
-            </div>
-            <div className="ops-secret-meta-item">
-              <span className="ops-secret-meta-item__label">{t("secrets.maskedSummary")}</span>
-              <SecretCopySnippet
-                label={t("secrets.maskedSummary")}
-                value={asset.maskedSummary ?? "—"}
-              />
-            </div>
-            <div className="ops-secret-meta-item">
-              <span className="ops-secret-meta-item__label">
-                {t("secrets.materialFingerprint")}
-              </span>
-              <SecretCopySnippet
-                label={t("secrets.materialFingerprint")}
-                value={asset.fingerprint ?? ""}
-              />
-            </div>
-            <div className="ops-secret-meta-item">
-              <span className="ops-secret-meta-item__label">{t("secrets.latestRotatedTime")}</span>
-              <span className="ops-secret-meta-item__text">
-                {asset.rotatedAt
-                  ? new Date(asset.rotatedAt).toLocaleString(locale)
-                  : t("secrets.neverRotated")}
-              </span>
-            </div>
+    <>
+      <IqujiDrawer
+        className="ops-secret-detail-drawer"
+        actions={
+          <>
+            <IqujiButton disabled={saving} onClick={guard.close} variant="secondary">
+              {t("common.cancel")}
+            </IqujiButton>
+            <IqujiButton
+              disabled={!metaDirty || !name.trim() || saving}
+              loading={saving}
+              onClick={() => void saveAll()}
+            >
+              {t("common.saveChanges")}
+            </IqujiButton>
+          </>
+        }
+        closeLabel={t("secrets.closeDrawer")}
+        headerMeta={
+          <div className="ops-drawer-header-badges">
+            <IqujiBadge tone="neutral">
+              {t(secretSupports(asset, "ssh_key") ? "secrets.typeSshKey" : "secrets.generic")}
+            </IqujiBadge>
+            <IqujiBadge tone={materialTone(asset.materialStatus)}>
+              {materialLabel(asset.materialStatus, t)}
+            </IqujiBadge>
           </div>
-        </section>
-
-        <section className="ops-form-section">
-          <h3 className="ops-form-section__title">{t("secrets.sectionBasicTitle")}</h3>
-          <IqujiField label={t("common.name")} required>
-            <IqujiInput onChange={(event) => setName(event.currentTarget.value)} value={name} />
-          </IqujiField>
-          <IqujiField label={t("secrets.remark")}>
-            <IqujiInput
-              onChange={(event) => setDescription(event.currentTarget.value)}
-              placeholder={t("secrets.remarkPlaceholder")}
-              value={description}
-            />
-          </IqujiField>
-        </section>
-
-        {asset.assetType === "ssh_key" ? (
+        }
+        onOpenChange={(open) => {
+          if (!open) guard.close();
+        }}
+        open
+        size="lg"
+        title={asset.name}
+      >
+        <div className="ops-secret-detail" data-ops-guide-object={asset.id} ref={setGuideContainer}>
+          {guideContainer ? <ActionGuideCard container={guideContainer} /> : null}
           <section className="ops-form-section">
-            <h3 className="ops-form-section__title">{t("secrets.sectionServerBinding")}</h3>
-            {!materialReady ? (
-              <IqujiAlert tone="info" title={t("operations.bindingMaterialNotReady")}>
-                {t("operations.bindingCanUnbind")}
-              </IqujiAlert>
-            ) : null}
-            <div className="ops-stack-xs">
-              <IqujiMultiSelect
-                emptyLabel={t("secrets.noAvailableServers")}
-                label={t("secrets.boundServers")}
-                onChange={(value) =>
-                  setBoundIds(value.filter((id) => materialReady || originallyBound.has(id)))
-                }
-                options={servers.map((server) => ({
-                  label: server.name,
-                  value: server.id,
-                  description: server.publicHost,
-                  disabled: !materialReady && !originallyBound.has(server.id),
-                }))}
-                placeholder={t("secrets.selectServersPlaceholder")}
-                value={boundIds}
+            <IqujiField label={t("common.name")} required>
+              <IqujiInput
+                disabled={saving}
+                onChange={(event) => setName(event.currentTarget.value)}
+                value={name}
               />
-            </div>
+            </IqujiField>
+            <IqujiMultiSelect
+              label={t("secrets.tags")}
+              value={tagIds}
+              onChange={setTagIds}
+              disabled={saving || tags.isPending || Boolean(tags.error)}
+              placeholder={t("secrets.chooseTags")}
+              options={(tags.data?.items ?? []).map((tag) => ({ value: tag.id, label: tag.name }))}
+            />
+            <IqujiField label={t("secrets.remark")}>
+              <IqujiTextarea
+                disabled={saving}
+                onChange={(event) => setDescription(event.currentTarget.value)}
+                placeholder={t("secrets.remarkPlaceholder")}
+                value={description}
+                rows={3}
+              />
+            </IqujiField>
           </section>
-        ) : null}
-
-        {registry || asset.assetType === "git_token" ? (
-          <section className="ops-form-section">
-            <div className="ops-form-section__header">
-              <h3 className="ops-form-section__title">
-                {t(registry ? "secrets.sectionRegistryApps" : "secrets.sectionGitApps")}
-              </h3>
-              <span className="ops-form-section__description">
-                {t(registry ? "secrets.registryPurpose" : "secrets.gitAppsDesc")}
-              </span>
-            </div>
-            {apps.length > 0 ? (
-              <div className="ops-secret-tag-list">
-                {apps.map((app) => (
-                  <span className="ops-secret-tag" key={app}>
-                    <IqujiIcon decorative name="rocket" size={12} />
-                    {app}
+          {secretSupports(asset, "ssh_key") || references.length > 0 ? (
+            <section className="ops-form-section">
+              <header className="ops-form-section__header ops-secret-detail__section-heading">
+                <h3 className="ops-form-section__title">{t("secrets.usageTitle")}</h3>
+                {secretSupports(asset, "ssh_key") ? (
+                  <FieldHelp
+                    label={t("secrets.boundServers")}
+                    help={t("secrets.serverBindingHint")}
+                  />
+                ) : null}
+              </header>
+              {secretSupports(asset, "ssh_key") ? (
+                <div className="ops-secret-reference-row">
+                  <span className="ops-muted">{t("secrets.boundServers")}</span>
+                  <div className="ops-secret-tag-list">
+                    {boundServers.map((server) => (
+                      <span className="ops-secret-tag" key={server}>
+                        <IqujiIcon decorative name="server" size={12} />
+                        {server}
+                      </span>
+                    ))}
+                    {!boundServers.length ? (
+                      <span className="ops-muted">{t("secrets.unbound")}</span>
+                    ) : null}
+                  </div>
+                </div>
+              ) : null}
+              {references.map((group) => (
+                <div className="ops-secret-reference-row" key={group.title}>
+                  <span className="ops-muted">{t(group.title)}</span>
+                  <div className="ops-secret-tag-list">
+                    {group.items.map((reference) => (
+                      <span className="ops-secret-tag" key={reference}>
+                        {reference}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </section>
+          ) : null}
+          <details className="ops-secret-technical">
+            <summary>
+              <IqujiIcon decorative name="chevron-right" size={15} />
+              {t("secrets.technicalDetails")}
+            </summary>
+            <div className="ops-secret-meta-grid">
+              {[
+                ["secrets.secretRef", asset.secretRef],
+                ["secrets.maskedSummary", asset.maskedSummary],
+                ["secrets.materialFingerprint", asset.fingerprint],
+              ].map(([label, value]) => (
+                <div className="ops-secret-meta-item" key={label}>
+                  <span className="ops-secret-meta-item__label">
+                    {t(label ?? "secrets.secretRef")}
                   </span>
-                ))}
+                  <SecretCopySnippet label={t(label ?? "secrets.secretRef")} value={value ?? ""} />
+                </div>
+              ))}
+              <div className="ops-secret-meta-item">
+                <span className="ops-secret-meta-item__label">
+                  {t("secrets.latestRotatedTime")}
+                </span>
+                <span className="ops-secret-meta-item__text">
+                  {asset.rotatedAt
+                    ? new Date(asset.rotatedAt).toLocaleString(locale)
+                    : t("secrets.neverRotated")}
+                </span>
               </div>
-            ) : (
-              <p className="ops-muted ops-text-body-sm">
-                {t(registry ? "secrets.noRegistryApps" : "secrets.noGitApps")}
-              </p>
-            )}
-          </section>
-        ) : null}
-      </div>
-    </IqujiDrawer>
+              <div className="ops-secret-meta-item">
+                <span className="ops-secret-meta-item__label">{t("secrets.lastModified")}</span>
+                <span className="ops-secret-meta-item__text">
+                  {new Date(asset.updatedAt).toLocaleString(locale)}
+                </span>
+              </div>
+            </div>
+          </details>
+        </div>
+      </IqujiDrawer>
+      {guard.confirmation}
+    </>
   );
 }

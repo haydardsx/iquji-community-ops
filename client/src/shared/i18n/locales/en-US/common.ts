@@ -1,6 +1,15 @@
 import type { zhCNCommon } from "../zh-CN/common";
 
 export const enUSCommon: { [K in keyof typeof zhCNCommon]: string } = {
+  "common.responseInvalid": "The response has an unexpected format. Refresh and try again.",
+  "common.requestFailed": "Requests could not be completed",
+  "pageError.title": "This page couldn’t be displayed",
+  "pageError.description":
+    "Something went wrong while loading this page. Try again, or return home to continue.",
+  "pageError.retry": "Reload page",
+  "pageError.home": "Return home",
+  "pageError.support": "If the problem continues, share this error code with support.",
+  "pageError.code": "Error code:",
   "terminal.server": "Terminal",
   "terminal.container": "Container terminal",
   "terminal.ended": "Session ended",
@@ -124,12 +133,20 @@ export const enUSCommon: { [K in keyof typeof zhCNCommon]: string } = {
   "common.discardConfirmDesc": "Leaving this page will discard all unsaved changes.",
   "common.unnamed": "Unnamed",
   "common.closeDrawer": "Close drawer",
+  "common.expandDialog": "Expand dialog",
+  "common.collapseDialog": "Collapse dialog",
+  "common.notConfigured": "Not configured",
   "common.copyTarget": "Copy {target}",
   "common.copyContent": "Copy content",
   "common.noLogs": "No logs available",
   "common.opFailedRetry": "Operation failed, please try again.",
   "common.requestFailedStatus": "Request failed (HTTP {status})",
   "activity.readFailed": "Failed to load task status",
+  "activity.failedUnread": "Logs for {count} failed operations have not been viewed",
+  "activity.succeededUnread": "Logs for {count} successful operations have not been viewed",
+  "activity.inProgress": "{count} operations are queued or running",
+  "activity.unreadResults": "{count} unread",
+  "activity.activeTasks": "{count} active",
   "activity.markReadFailed": "Failed to acknowledge logs. Refresh to retry.",
   "activity.description":
     "{active} queued or running, {succeeded} unread successes, {failed} unread failures",

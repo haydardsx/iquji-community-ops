@@ -44,6 +44,16 @@ func (s *Server) handleServersNested(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch {
+	case rest == "certificate-handover":
+		s.handleCertificateHandover(w, r, id)
+	case rest == "shared-environment" && r.Method == http.MethodGet:
+		value, err := s.runtime.ServerSharedEnvironment(r.Context(), id)
+		writeResult(w, r, value, err)
+	case rest == "gateway/health" && r.Method == http.MethodGet:
+		value, err := s.runtime.GatewayHealth(r.Context(), id)
+		writeResult(w, r, value, err)
+	case rest == "plugins" || rest == "plugins/operations":
+		s.handleServerPlugins(w, r, id, rest)
 	case rest == "deployments" || rest == "deployments/refresh" || rest == "deployments/adopt":
 		s.handleDeploymentDiscovery(w, r, id, rest)
 	case rest == "jenkins/access":
@@ -263,6 +273,20 @@ func (s *Server) handleDomainID(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case rest == "":
 		s.idDeleteUpdate("domains")(w, r)
+	case rest == "certificate" && r.Method == http.MethodPut:
+		var input struct {
+			CertificateID         string  `json:"certificateId"`
+			ExpectedCertificateID *string `json:"expectedCertificateId"`
+		}
+		if !decodeStrict(w, r, &input) {
+			return
+		}
+		if input.ExpectedCertificateID == nil {
+			writeError(w, r, http.StatusBadRequest, "DOMAIN_CERTIFICATE_BINDING_REQUIRED")
+			return
+		}
+		value, err := s.runtime.BindDomainCertificate(r.Context(), id, input.CertificateID, *input.ExpectedCertificateID)
+		writeResult(w, r, value, err)
 	case rest == "redirect" && r.Method == http.MethodPut:
 		var input domain.Object
 		if !decodeStrict(w, r, &input) {

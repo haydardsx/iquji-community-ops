@@ -1,65 +1,96 @@
 # iQuji Ops
 
-[简体中文](README.zh-CN.md) · [Download installers](https://github.com/haydardsx/iquji-community-ops/releases) · [Report an issue](https://github.com/haydardsx/iquji-community-ops/issues)
+[简体中文](README.zh-CN.md) · [Download](https://github.com/haydardsx/iquji-community-ops/releases) · [Changelog](CHANGELOG.md) · [Report an issue](https://github.com/haydardsx/iquji-community-ops/issues)
 
-iQuji Ops is a desktop application for deploying and monitoring self-hosted services on Linux servers. Connect a server over SSH, build an application with Jenkins or deploy a container image, and follow its Docker Swarm replicas, routes and logs from the same workspace. The source is available under a [personal, noncommercial license](LICENSE).
+iQuji Ops is a desktop workspace for deploying and operating services on Linux servers over SSH. Organize your assets, publish applications through plugins, manage HTTPS entrances and tunnels, and follow runtime metrics and operation logs. English and Simplified Chinese interfaces are included. Original content is available under [CC BY-NC-ND 4.0](LICENSE).
 
-![Server monitoring dashboard showing CPU, memory, disk usage and agent heartbeats for three demo servers](resources/screenshots/monitoring.png)
+![Current OPS home dashboard with three fictional servers, resource usage and monitoring agent status](resources/screenshots/monitoring.png)
 
-The screenshots show the English interface with fictional data. The app also supports Simplified Chinese.
+Screenshots show the current application with isolated, fictional data. Example addresses are not live services.
 
-## Install
+## Install and update
 
-Choose an installer for your operating system and processor from [GitHub Releases](https://github.com/haydardsx/iquji-community-ops/releases). The release includes `SHA256SUMS` for verifying downloads.
+Choose an installer from [GitHub Releases](https://github.com/haydardsx/iquji-community-ops/releases). Each release includes `SHA256SUMS` and GitHub build provenance.
 
 | Platform | Installer |
 | --- | --- |
 | macOS, Apple silicon | `macos-arm64.dmg` |
 | macOS, Intel | `macos-x64.dmg` |
-| Windows, x64 | `windows-x64.exe` (NSIS) |
-| Linux, amd64 | `linux-amd64.deb` for Debian-compatible systems with WebKitGTK 4.1 |
+| Windows, x64 | `windows-x64.exe` (NSIS; requires WebView2) |
+| Linux, amd64 | `linux-amd64.deb` for Debian-compatible systems with WebKitGTK 4.1; built and tested on Ubuntu 24.04 |
 
-Official installers are built from a tagged source revision on native GitHub-hosted runners for macOS, Windows and Linux. Each installer is tested on its target platform before publication. See the release notes for signature and system requirements.
+Official packages are built from a version tag on native GitHub-hosted runners and verified on each target platform. macOS packages use an ad-hoc signature without Apple notarization; Windows packages do not have an Authenticode signature. Check the corresponding release notes for installation requirements.
+
+In **Settings → General**, use **Check for updates** to compare your version with the latest stable GitHub release. When an update is available, the download button opens its release page in your browser. OPS does not automatically replace the application or upload workspace data during this check.
+
+## Your assets and workflows
+
+The main navigation is **Home, Secrets, Projects, Domains, Servers, Plugins**, with **Application templates** and **Settings** at the bottom.
+
+- **Secrets** stores reusable credentials with editable tags. Bind a secret to a server or application where it is needed.
+- **Projects** contains application definitions and deployment summaries. An application can have separately configured deployments.
+- **Domains** manages domain assets and their hierarchy. Certificate accounts and certificate operations live in the certificate plugin.
+- **Servers** manages SSH connections, platform information, shared environment summaries and installed plugin instances.
+- **Plugins** provides separate workspaces for deployment, gateway, tunneling, certificates and server monitoring.
+
+![Application asset page with its project tree, editable information and deployment summary](resources/screenshots/projects.png)
+
+Docker and Swarm are shared server and cluster resources. Plugins reuse their approved capabilities; removing a plugin does not grant permission to remove another application's resources. Shared environment details have one management location, accessible from the server and plugin instance views.
 
 ## Deploy an application
 
-1. In **Servers**, add a Linux host you administer. Verify its SSH host fingerprint, then check the host's runtime components. Configure Docker Swarm for deployment and Jenkins for builds from Git.
-2. In **Projects**, create a project and add an application. Select a template, then choose a Git repository or container image as the source. Configure service placement, ports, environment variables and any credentials the application needs.
-3. Open **Source & release** to build or release the application. Use **Runtime Service** to inspect the running replicas, **Access Endpoints** to manage routes and **Runtime Logs** to inspect service output.
+1. Add a Linux server in **Servers**, bind its SSH credential and verify the host fingerprint.
+2. Open **Application templates** to choose a template and plugin combination, or create an application in **Projects**. Select the target servers and review the installation work before confirming.
+3. In **Plugins → Application deployment**, select the application in the left tree. Configure its source, service slots, runtime inputs and deployment placement. **Servers & instances** manages its deployment instance and optional **Jenkins builder**.
+4. Build from Git or deploy an image/package, then inspect **Runtime Service**, generations and logs. Configure HTTP/HTTPS routes in **Plugins → Gateway**.
 
-![Demo backend running two Swarm service slots with replica counts, task status and named ports](resources/screenshots/application-runtime.png)
+![Deployment plugin showing application selection, placement, runtime service slots and healthy replicas](resources/screenshots/application-runtime.png)
 
-The monitoring dashboard groups applications by project. Switch to the server view for resource usage and heartbeat times, or to Swarm for cluster, node, service and task information.
+Continuous releases create a new generation, wait for readiness, switch gateway traffic and keep the previous generation running. This applies to gateway-served HTTP/HTTPS applications in one Swarm cluster that have a readiness check and allow old and new versions to coexist. Existing connections can continue on the retained generation. Clean it up explicitly when appropriate; cleanup can interrupt remaining connections, and a pending old generation blocks the next generation release.
 
-## Connecting a new computer
+Use maintenance releases for exclusive published ports, single-writer storage or incompatible data migrations. Gateway host failover and cross-cluster scheduling are not included.
 
-Add the host under **Servers**, bind its SSH deployment credential and verify its host fingerprint. In the server’s **Actions** menu, open **Managed deployments** to browse discovered applications. Expand a deployment to inspect its services, volumes and domains. Connect a Swarm manager to read the cluster inventory. Connect the gateway as well when it runs on a separate host.
+## Plugins and access
 
-Deployments created with 0.2.0 carry their published configuration. Bind any missing credentials in the application settings. For older Ops services, choose **Adopt deployment** and confirm the project and application name after reviewing their services and routes. Local Ops data defaults to `~/.iquji-ops`.
+| Plugin | Responsibility |
+| --- | --- |
+| Application deployment | Sources, Jenkins builds, deployments, rollback and retained generations |
+| Gateway | Application routes, domain redirects, backend readiness and traffic switching |
+| Tunneling | FRPS instances, local-service mappings and HTTP probe requests |
+| Certificates | ACME accounts, HTTP-01 issuance, renewal and certificate delivery |
+| Server monitoring | Independent monitoring agents for CPU, memory, disk and network metrics |
 
-The local MCP commands `server_deployments`, `server_deployments_refresh` and `server_deployment_adopt` read, refresh and adopt managed deployments. Each command supports permissions scoped to a server ID.
+Use the plugin switcher at the top of the left sidebar. Its list follows that plugin's objects: applications and service slots, routes, tunnels, domains/accounts or servers. **Servers & instances** manages where each plugin runs. **Manage packages** at the bottom imports external plugin packages. See the [plugin SDK and installable example](resources/plugins/README.md).
+
+![Gateway plugin with project and route navigation, gateway binding and HTTPS route status](resources/screenshots/gateway.png)
+
+The gateway currently uses Traefik as its forwarding scheme. nginx, Caddy and Cloud SLB are reserved options and are not implemented. Other plugins request routes through the gateway interface. For example, the deployment plugin configures its Jenkins entrance through a gateway instance on that server; it does not install a second forwarding stack.
+
+The certificate plugin supports Let's Encrypt, its staging directory, ZeroSSL and custom HTTPS ACME directories with optional EAB. ZeroSSL requires EAB. Buypass remains visible as discontinued and cannot issue new certificates. HTTP-01 requires public port 80 to reach the configured challenge responder; wildcard issuance, DNS-01 and manual certificate upload are not implemented. Gateway readiness and certificate renewal continue on the server when the desktop is closed.
+
+![Tunneling plugin with a frontend preview and webhook probe exposed through two example HTTPS addresses](resources/screenshots/tunnels.png)
 
 ## Application templates
 
-The built-in catalogue includes **Demo backend**, **Demo frontend**, **PMail** and **Gitea**. The demo backend defines two API service slots. The frontend consumes their routes. PMail and Gitea start from container images. In **Settings → Application templates**, you can edit templates or export and import the catalogue as JSON. Changes apply to applications created afterwards.
+The built-in catalog includes **Demo backend**, **Demo frontend**, **PMail** and **Gitea**. Templates combine application configuration with plugin requirements and server bindings. Import and export them as JSON from the dedicated **Application templates** page. Updating a template does not rewrite existing deployments.
 
-![Application templates screen with the demo backend, demo frontend, PMail and Gitea entries](resources/screenshots/application-templates.png)
+![Current template catalog with installation actions and JSON import/export controls](resources/screenshots/application-templates.png)
 
-The two demo repositories are independent MIT-licensed projects. Their templates build from the source in those repositories. [Demo backend](https://github.com/haydardsx/demo_deploy_backend) · [Demo frontend](https://github.com/haydardsx/demo_deploy_frontend)
+The two demo repositories are independent MIT-licensed projects: [backend](https://github.com/haydardsx/demo_deploy_backend) and [frontend](https://github.com/haydardsx/demo_deploy_frontend).
 
-## Tunnels and routing
+## Existing servers and backups
 
-Use **Tunnels** to forward a local service through a managed server with FRP. Give each mapping a public route, or direct incoming requests to the built-in HTTP probe for webhook testing. The detail view shows the public endpoints, received probe requests and run history. Manage application domains and HTTPS certificates in **Settings**.
+Add an existing host, bind SSH credentials and verify its fingerprint. Under the server's **Actions → Managed deployments**, inspect discovered services, volumes and routes before adopting a deployment. Connect a Swarm manager to read cluster inventory, and the gateway server when it is separate. Discovery alone does not take ownership of an existing environment.
 
-![FRP tunnel mapping a frontend preview and an HTTP webhook probe to two example HTTPS endpoints](resources/screenshots/tunnels.png)
+Local OPS data defaults to `~/.iquji-ops`. In **Settings → Backup & Maintenance**, preview the selected resources before export. Secret material requires an encryption passphrase. During restoration, choose the scopes and review conflicts before applying changes. Keep a backup before updating or moving to another computer.
 
-## Backups and local MCP
+## Local MCP
 
-In **Settings → Backup & Maintenance**, select the resources to export, preview the backup and optionally include operation logs. Including secret material requires an encryption passphrase. Restore an archive by choosing its scopes and reviewing conflicts before applying it.
+In **Settings → MCP Settings**, create a client with a **Guide only**, **Read only**, **Daily operations** or **Custom** permission template. A template fills the draft; you can still change individual commands and target scopes before saving. Guidance and direct execution remain separate permissions. Destructive operations and confirmation exemptions are not silently granted by a preset.
 
-In **Settings → MCP Settings**, create a client for the local Model Context Protocol (MCP) interface. Select its commands and allowed targets, then copy the connection configuration. Guidance permission lets the client point to a release control for a particular application. Direct execution requires its own grant and can require confirmation.
+The bundled MCP interface covers asset queries, plugin lifecycle/actions, gateway health, certificates, deployments and update checking. Read the command catalog for input schemas. Server operations can be scoped to server IDs; deployment actions can be scoped to their deployment targets. Revocation, confirmations and idempotency remain enforced.
 
-For a guided walkthrough, grant the tutorial commands for the `project-create` target. The bundled client uses the executable and environment shown in the connection configuration.
+For example, authorize tutorial commands for `project-create`, then use the executable and environment from the client's connection configuration:
 
 ```sh
 iquops-mcp call tutorial_start '{"target":"project-create"}'
@@ -100,4 +131,4 @@ For a personal build using local runtime files, set `IQUOPS_FRP_ARCHIVE` to the 
 
 ## License
 
-iQuji Ops uses a source-available license. Individuals may read, build and run the unmodified application free of charge for personal, noncommercial use. Company, organization or team use, modification, redistribution and commercial use require separate permission from the relevant copyright holder. Third-party components retain their own licenses. [License](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md) · [Contribution guide](CONTRIBUTING.md)
+iQuji Ops’s authorized original content is licensed under **Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International (CC BY-NC-ND 4.0)**. You may share the unadapted material for noncommercial purposes with attribution and the required notices. The license permits producing and reproducing adapted material for noncommercial purposes, but does not permit sharing it. Commercial use or sharing adapted material requires separate permission. Third-party components retain their own licenses; earlier grants remain in effect. The full license governs. [License](LICENSE) · [Attribution and scope](NOTICE) · [Third-party notices](THIRD_PARTY_NOTICES.md) · [Contribution guide](CONTRIBUTING.md)

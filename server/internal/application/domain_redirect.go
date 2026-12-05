@@ -187,10 +187,10 @@ func buildDomainRedirectRoute(input RouteRuntimeInput) ([]byte, error) {
 	if !validDomainName(source) || !validDomainName(target) {
 		return nil, errors.New("DOMAIN_REDIRECT_TARGET_INVALID")
 	}
-	prefix := "iquops-" + routeRevision(input.Route["id"])
+	prefix := "iquops-" + deploymentRouteMarker(input.Route)
 	marker, redirect := prefix+"-revision", prefix+"-redirect"
 	middlewares := domain.Object{
-		marker:   domain.Object{"headers": domain.Object{"customResponseHeaders": domain.Object{"X-IQuOps-Route": routeRevision(input.Route["id"]) + ":" + input.Revision}}},
+		marker:   domain.Object{"headers": domain.Object{"customResponseHeaders": domain.Object{"X-IQuOps-Route": deploymentRouteMarker(input.Route) + ":" + input.Revision}}},
 		redirect: redirectMiddleware(source, input.Redirect),
 	}
 	router := domain.Object{"rule": "Host(" + strconv.Quote(source) + ")", "entryPoints": []string{"web"}, "priority": 10000, "middlewares": []string{marker, redirect}, "service": "noop@internal"}

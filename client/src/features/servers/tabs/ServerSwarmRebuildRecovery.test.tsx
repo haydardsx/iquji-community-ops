@@ -122,7 +122,7 @@ describe("Swarm 继续恢复入口", () => {
       [
         "operation-runs",
         "history",
-        { serverId: original.targetId, section: "server-runtime" },
+        { serverId: original.targetId, section: "server-runtime", pluginId: "iquops-tinyslb" },
         1,
         "",
       ],
@@ -143,7 +143,7 @@ describe("Swarm 继续恢复入口", () => {
     const markup = renderToStaticMarkup(
       <QueryClientProvider client={client}>
         <IqujiOverlayProvider>
-          <ServerOperationHistory serverId={original.targetId} />
+          <ServerOperationHistory serverId={original.targetId} pluginId="iquops-tinyslb" />
         </IqujiOverlayProvider>
       </QueryClientProvider>,
     );

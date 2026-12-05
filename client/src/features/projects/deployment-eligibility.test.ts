@@ -26,7 +26,7 @@ const eligibility: DeploymentEligibility = {
 };
 
 describe("应用部署服务器资格", () => {
-  it("部署管理节点独立于 Traefik，HTTP 网关还需要属于同一集群", () => {
+  it("部署管理节点独立于网关转发方案", () => {
     const managers = ["a", "b", "c"].map((id, index) => ({
       ...servers[index],
       id,
@@ -48,16 +48,11 @@ describe("应用部署服务器资格", () => {
         .slice(1)
         .map((option) => option.disabled),
     ).toEqual([false, false, false]);
-    expect(
-      managerOptions(managers, String, "same")
-        .slice(1)
-        .map((option) => option.disabled),
-    ).toEqual([true, false, true]);
   });
   it("同集群 manager 和 worker 可选，异群服务器展示具体原因", () => {
     const options = deploymentServerOptions(servers, eligibility, []);
     expect(options.map((option) => option.disabled)).toEqual([false, false, true]);
-    expect(options[2].label).toContain("属于其他 Swarm 集群");
+    expect(options[2].label).toContain("不在同一部署集群");
   });
 
   it("保留已选但失效的服务器及已移出项目的旧引用", () => {
@@ -79,6 +74,21 @@ describe("应用部署服务器资格", () => {
   it("资格未返回时不会仅凭旧 Swarm 标志开放选择", () => {
     expect(deploymentServerOptions(servers, undefined, []).every((option) => option.disabled)).toBe(
       true,
+    );
+  });
+  it("选择器按能力展示诊断，英文不直接输出服务端中文", () => {
+    const blocked = {
+      ...eligibility,
+      servers: [
+        {
+          ...eligibility.servers[0],
+          eligible: false,
+          reasons: [{ code: "DEPLOYMENT_SERVER_DOCKER_UNAVAILABLE", message: "Docker 不可用" }],
+        },
+      ],
+    };
+    expect(deploymentServerOptions(servers, blocked, [], undefined, String)[0].reason).toBe(
+      "deployments.pluginUnavailable",
     );
   });
 });

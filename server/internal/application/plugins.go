@@ -1,0 +1,373 @@
+package application
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+
+	"github.com/haydardsx/iquji-community-ops/server/internal/domain"
+	"github.com/haydardsx/iquji-community-ops/server/internal/plugins"
+)
+
+type PluginOperationInput struct {
+	HostBindings []plugins.HostBinding `json:"hostBindings,omitempty"`
+	Action       string                `json:"action"`
+	InstanceID   string                `json:"instanceId,omitempty"`
+	PackageID    string                `json:"packageId,omitempty"`
+	Config       domain.Object         `json:"config,omitempty"`
+	Permissions  []string              `json:"permissions,omitempty"`
+	PluginAction string                `json:"pluginAction,omitempty"`
+	Arguments    domain.Object         `json:"arguments,omitempty"`
+}
+
+func pluginObject(value any) domain.Object {
+	data, _ := json.Marshal(value)
+	var out domain.Object
+	_ = json.Unmarshal(data, &out)
+	return out
+}
+func pluginManifest(item domain.Object) (plugins.Manifest, error) {
+	data, _ := json.Marshal(item["manifest"])
+	return plugins.DecodeManifest(data, item["builtin"] == true)
+}
+func builtinPackages() []domain.Object {
+	items := []domain.Object{}
+	for _, m := range plugins.Builtins() {
+		items = append(items, domain.Object{"id": m.ID + "@" + m.Version, "manifest": pluginObject(m), "builtin": true, "digest": "builtin"})
+	}
+	return items
+}
+func allPluginPackages(state domain.State) []domain.Object {
+	return append(builtinPackages(), state.PluginPackages...)
+}
+func pluginPackage(state domain.State, id string) domain.Object {
+	return findObject(allPluginPackages(state), id)
+}
+
+func (r *Runtime) PluginPackages(ctx context.Context) (domain.Object, error) {
+	state, err := r.Store.LoadState(ctx)
+	if err != nil {
+		return nil, err
+	}
+	items := allPluginPackages(state)
+	for index, item := range items {
+		items[index] = cloneObject(item)
+		delete(items[index], "frontendHtml")
+	}
+	return domain.Object{"items": items, "total": len(items)}, nil
+}
+
+func (r *Runtime) PluginInstances(ctx context.Context, serverID string) (domain.Object, error) {
+	state, err := r.Store.LoadState(ctx)
+	if err != nil {
+		return nil, err
+	}
+	items := []domain.Object{}
+	for _, item := range state.PluginInstances {
+		if serverID == "" || item["serverId"] == serverID {
+			public := cloneObject(item)
+			if public["config"] == nil {
+				public["config"] = domain.Object{}
+			}
+			public["canRetryInstall"] = failedPluginInstallation(state, item) != nil
+			public["sharedDependencies"] = pluginEnvironmentBindings(state, item)
+			if item["pluginId"] == "iquops-health" && !monitoringPluginBound(state, item) && objectMapFromAny(item["health"])["runtimeKind"] != monitoringPluginRuntime {
+				health := cloneObject(objectMapFromAny(item["health"]))
+				if health == nil {
+					health = domain.Object{}
+				}
+				health["runtimeKind"], health["status"] = "legacy-health", "pending_configuration"
+				public["health"] = health
+			}
+			items = append(items, public)
+		}
+	}
+	return domain.Object{"items": items, "total": len(items)}, nil
+}
+
+func (r *Runtime) ImportPluginPackage(ctx context.Context, input io.Reader) (domain.Task, error) {
+	pkg, err := plugins.ReadPackage(input)
+	if err != nil {
+		return domain.Task{}, err
+	}
+	if err = plugins.StorePackage(filepath.Join(r.Config.StateDir, "plugins", "packages"), pkg); err != nil {
+		return domain.Task{}, err
+	}
+	id := pkg.Manifest.ID + "@" + pkg.Manifest.Version
+	task := newTask("import_plugin_package", "plugin_package", id, pkg.Manifest.Name, domain.Object{"package": domain.Object{"id": id, "manifest": pluginObject(pkg.Manifest), "digest": pkg.Digest, "builtin": false, "frontendHtml": string(pkg.Files["ui/index.html"])}})
+	err = r.Store.MutateState(ctx, func(state *domain.State) error {
+		if old := pluginPackage(*state, id); old != nil && old["digest"] != pkg.Digest {
+			return errors.New("PLUGIN_PACKAGE_VERSION_CONFLICT")
+		}
+		return enqueueTaskRequest(ctx, state, &task)
+	})
+	return task, err
+}
+
+func (r *Runtime) RemovePluginPackage(ctx context.Context, id string) (domain.Task, error) {
+	task := newTask("remove_plugin_package", "plugin_package", id, id, nil)
+	err := r.Store.MutateState(ctx, func(state *domain.State) error {
+		item := pluginPackage(*state, id)
+		if item == nil {
+			return errors.New("PLUGIN_PACKAGE_NOT_FOUND")
+		}
+		if item["builtin"] == true {
+			return errors.New("PLUGIN_BUILTIN_PACKAGE_REQUIRED")
+		}
+		for _, pending := range state.Tasks {
+			if domain.IsTaskActive(pending.Status) && objectMapFromAny(pending.Payload["packageSnapshot"])["id"] == id {
+				return errors.New("PLUGIN_PACKAGE_IN_USE")
+			}
+		}
+		for _, instance := range state.PluginInstances {
+			if instance["packageId"] == id {
+				return errors.New("PLUGIN_PACKAGE_IN_USE")
+			}
+		}
+		return enqueueTaskRequest(ctx, state, &task)
+	})
+	return task, err
+}
+
+func (r *Runtime) RequestPluginOperation(ctx context.Context, serverID string, input PluginOperationInput) (domain.Task, error) {
+	if !slices.Contains([]string{"install_plugin", "configure_plugin", "start_plugin", "stop_plugin", "upgrade_plugin", "uninstall_plugin", "invoke_plugin_action"}, input.Action) {
+		return domain.Task{}, errors.New("PLUGIN_OPERATION_UNSUPPORTED")
+	}
+	requested := input
+	if input.Config == nil {
+		input.Config = domain.Object{}
+	}
+	if input.Arguments == nil {
+		input.Arguments = domain.Object{}
+	}
+	if input.Permissions == nil {
+		input.Permissions = []string{}
+	}
+	task := newTask(input.Action, "server", serverID, "插件", pluginObject(input))
+	// 空配置也是有效对象，不能被 omitempty 丢成 null。
+	task.Payload["config"] = input.Config
+	err := r.Store.MutateState(ctx, func(state *domain.State) error {
+		if findObject(state.Servers, serverID) == nil {
+			return errors.New("SERVER_NOT_FOUND")
+		}
+		if reused, e := reuseTaskRequest(ctx, *state, &task); reused || e != nil {
+			return e
+		}
+		instance := findObject(state.PluginInstances, input.InstanceID)
+		if input.Action == "install_plugin" && input.InstanceID == "" {
+			input.InstanceID = domain.NewID("plugin")
+			task.Payload["instanceId"] = input.InstanceID
+		} else {
+			if instance == nil || instance["serverId"] != serverID {
+				return errors.New("PLUGIN_INSTANCE_NOT_FOUND")
+			}
+			if input.PackageID == "" {
+				input.PackageID = stringValue(instance["packageId"])
+				task.Payload["packageId"] = input.PackageID
+			}
+		}
+		pkg := pluginPackage(*state, input.PackageID)
+		if pkg == nil {
+			return errors.New("PLUGIN_PACKAGE_NOT_FOUND")
+		}
+		m, e := pluginManifest(pkg)
+		if e != nil {
+			return e
+		}
+		if instance != nil && instance["pluginId"] != m.ID {
+			return errors.New("PLUGIN_ID_MISMATCH")
+		}
+		if instance != nil && input.Action != "upgrade_plugin" && instance["packageId"] != input.PackageID {
+			return errors.New("PLUGIN_PACKAGE_MISMATCH")
+		}
+		if input.Action == "install_plugin" {
+			for _, existing := range state.PluginInstances {
+				if existing["serverId"] == serverID && existing["pluginId"] == m.ID && existing["id"] != input.InstanceID {
+					return errors.New("PLUGIN_INSTANCE_ALREADY_EXISTS")
+				}
+			}
+			if instance != nil {
+				if e = preparePluginInstallRetry(*state, instance, requested, &input, &task); e != nil {
+					return e
+				}
+			}
+		}
+		if m.ID == "iquops-tinyslb" && stringValue(input.Config["driver"]) != "" && input.Config["driver"] != "traefik" {
+			return errors.New("GATEWAY_CAPABILITY_NOT_IMPLEMENTED")
+		}
+		if m.ID == "iquops-cert" && (input.Action == "configure_plugin" || input.Action == "install_plugin") {
+			if e = resolveCertificateAccount(*state, &input, &task); e != nil {
+				return e
+			}
+		}
+		if input.Action == "configure_plugin" || input.Action == "install_plugin" || input.Action == "upgrade_plugin" {
+			if e = plugins.ValidateValue(m.ConfigSchema, input.Config); e != nil {
+				return e
+			}
+		}
+		for _, permission := range input.Permissions {
+			if !slices.Contains(m.Permissions, permission) {
+				return errors.New("PLUGIN_PERMISSION_INVALID")
+			}
+		}
+		if e = validatePluginHostBindings(*state, m, input.HostBindings, input.Permissions); e != nil {
+			return e
+		}
+		if m.ID == "iquops-cert" && slices.Contains([]string{"install_plugin", "configure_plugin", "upgrade_plugin"}, input.Action) {
+			if e = validateCertificateAuthorityConfig(input.Config, input.HostBindings, input.Permissions); e != nil {
+				return e
+			}
+		}
+		if input.Action == "upgrade_plugin" {
+			if e = validatePluginUpgrade(*state, instance, m, input.HostBindings); e != nil {
+				return e
+			}
+			for _, b := range input.HostBindings {
+				if !slices.Contains(pluginBindings(instance["hostBindings"]), b) {
+					return errors.New("PLUGIN_NEW_PERMISSION_REQUIRES_CONFIGURE")
+				}
+			}
+			for _, p := range input.Permissions {
+				if !slices.Contains(objectStringSlice(instance["permissions"]), p) {
+					return errors.New("PLUGIN_NEW_PERMISSION_REQUIRES_CONFIGURE")
+				}
+			}
+		}
+		if input.Action == "invoke_plugin_action" {
+			if e = validatePluginAction(m, instance, input); e != nil {
+				return e
+			}
+			if e = validateCertificatePluginAction(*state, instance, input); e != nil {
+				return e
+			}
+		}
+		if input.Action == "stop_plugin" || input.Action == "uninstall_plugin" {
+			if e = pluginLifecycleRemovalGuard(*state, instance, input.Action); e != nil {
+				return e
+			}
+		}
+		if input.Action == "install_plugin" || input.Action == "configure_plugin" || input.Action == "upgrade_plugin" {
+			if e = pluginDependencies(*state, serverID, m); e != nil {
+				return e
+			}
+		}
+		if instance != nil {
+			task.Payload["expectedPackageId"] = instance["packageId"]
+		}
+		task.TargetName = m.Name
+		task.Payload["packageSnapshot"] = pkg
+		return enqueueTaskRequest(ctx, state, &task)
+	})
+	return task, err
+}
+
+func validatePluginAction(m plugins.Manifest, instance domain.Object, input PluginOperationInput) error {
+	for _, action := range m.Actions {
+		if action.ID == input.PluginAction {
+			if !slices.Contains(objectStringSlice(instance["permissions"]), action.Permission) {
+				return errors.New("PLUGIN_PERMISSION_DENIED")
+			}
+			return plugins.ValidateValue(action.InputSchema, input.Arguments)
+		}
+	}
+	return errors.New("PLUGIN_ACTION_UNDECLARED")
+}
+
+func pluginDependencies(state domain.State, serverID string, m plugins.Manifest) error {
+	if m.ID == "iquops-health" {
+		return nil
+	}
+	if err := pluginEnvironmentVersionGuard(serverRuntimeMetrics(findObject(state.Servers, serverID)), m); err != nil {
+		return err
+	}
+	for _, dep := range m.Dependencies {
+		found := false
+		for _, i := range state.PluginInstances {
+			if i["serverId"] == serverID && i["pluginId"] == dep.ID && i["version"] == dep.Version && i["status"] == "running" {
+				found = true
+			}
+		}
+		if !found {
+			return errors.New("PLUGIN_DEPENDENCY_UNAVAILABLE")
+		}
+	}
+	return nil
+}
+
+func pluginRemovalGuard(state domain.State, instance domain.Object) error {
+	if err := deploymentPluginRemovalGuard(state, instance); err != nil {
+		return err
+	}
+	if err := certificatePluginRemovalGuard(state, instance); err != nil {
+		return err
+	}
+	for _, i := range state.PluginInstances {
+		if i["serverId"] != instance["serverId"] || i["id"] == instance["id"] {
+			continue
+		}
+		m, err := pluginManifest(pluginPackage(state, stringValue(i["packageId"])))
+		if err != nil {
+			return err
+		}
+		for _, d := range m.Dependencies {
+			if d.ID == instance["pluginId"] {
+				return errors.New("PLUGIN_INSTANCE_IN_USE")
+			}
+		}
+	}
+	serverID := stringValue(instance["serverId"])
+	if instance["pluginId"] == "iquops-tinyslb" && tinySLBBusinessReference(state, serverID) {
+		return errors.New("PLUGIN_INSTANCE_IN_USE")
+	}
+	if instance["pluginId"] == "iquops-frps" {
+		_, err := frpsUninstallImpact(state, serverID)
+		return err
+	}
+	if instance["pluginId"] == "iquops-tinyslb" || instance["pluginId"] == "iquops-cert" {
+		for _, config := range state.ApplicationDeploymentConfigs {
+			if config["gatewayServerId"] == serverID {
+				return errors.New("PLUGIN_INSTANCE_IN_USE")
+			}
+		}
+		for _, ingress := range state.Ingresses {
+			if containsString(objectStringSlice(ingress["serverIds"]), serverID) {
+				return errors.New("PLUGIN_INSTANCE_IN_USE")
+			}
+		}
+	}
+	return nil
+}
+
+func (r *Runtime) PluginFrontend(ctx context.Context, instanceID string) (domain.Object, error) {
+	state, err := r.Store.LoadState(ctx)
+	if err != nil {
+		return nil, err
+	}
+	instance := findObject(state.PluginInstances, instanceID)
+	if instance == nil {
+		return nil, errors.New("PLUGIN_INSTANCE_NOT_FOUND")
+	}
+	pkg := pluginPackage(state, stringValue(instance["packageId"]))
+	m, err := pluginManifest(pkg)
+	if err != nil {
+		return nil, err
+	}
+	if m.Frontend == "" {
+		if len(m.Actions) == 0 {
+			return nil, errors.New("PLUGIN_FRONTEND_UNAVAILABLE")
+		}
+		return domain.Object{"html": "", "manifest": pluginObject(m), "instance": cloneObject(instance)}, nil
+	}
+	if html, ok := pkg["frontendHtml"].(string); ok {
+		return domain.Object{"html": html, "manifest": pluginObject(m), "instance": cloneObject(instance)}, nil
+	}
+	content, err := os.ReadFile(filepath.Join(r.Config.StateDir, "plugins", "packages", stringValue(pkg["digest"]), "ui", "index.html"))
+	if err != nil {
+		return nil, err
+	}
+	return domain.Object{"html": string(content), "manifest": pluginObject(m), "instance": cloneObject(instance)}, nil
+}

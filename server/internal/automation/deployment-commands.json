@@ -1,0 +1,20 @@
+[
+  {
+    "name": "deployment_list",
+    "description": "列出指定应用资产的独立部署；target 为应用资产 ID",
+    "fields": ["target"],
+    "required": ["target"],
+    "confirm": false,
+    "guide": true,
+    "group": "data"
+  },
+  {
+    "name": "deployment_get",
+    "description": "读取独立部署摘要；target 为部署 ID",
+    "fields": ["target"],
+    "required": ["target"],
+    "confirm": false,
+    "guide": true,
+    "group": "data"
+  }
+]

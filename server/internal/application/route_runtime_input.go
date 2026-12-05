@@ -31,6 +31,8 @@ type RouteRuntimeInput struct {
 	HTTPSOnly          bool
 	TraefikName        string
 	PossibleSnapshots  []domain.Object
+	Readiness          domain.Object
+	Generation         string
 	Log                func(string, string, string, string)
 }
 
@@ -67,7 +69,7 @@ func (r *Runtime) routeRuntimeInput(ctx context.Context, state domain.State, rou
 			if err != nil {
 				return RouteRuntimeInput{}, err
 			}
-			if objectMapFromAny(asset["redirectRuntime"])["legacyUpgrade"] == true {
+			if inheritedDomainUpgrade(asset, gatewayID) {
 				domainSnapshot["inheritedUpgrade"] = true
 			}
 			domains = append(domains, domainSnapshot)
@@ -125,6 +127,7 @@ func (r *Runtime) routeRuntimeInput(ctx context.Context, state domain.State, rou
 		Domains: domains, Services: services, Rules: rules, Network: r.Config.SwarmNetwork,
 		ClusterID: stringValue(serverRuntimeMetrics(gateway)["swarmClusterId"]), HTTPPort: r.Config.TraefikHTTPPort,
 		HTTPSPort: r.Config.TraefikHTTPSPort, TraefikName: r.Config.TraefikService,
+		Readiness: objectMapFromAny(objectMapFromAny(config["swarmRuntime"])["readiness"]),
 		Log: func(source, phase, level, message string) {
 			r.appendRuntimeMessage(task, source, phase, level, message)
 		},
@@ -137,7 +140,21 @@ func (r *Runtime) routeRuntimeInput(ctx context.Context, state domain.State, rou
 	if port := int(numberValue(metrics["traefikHttpsPort"])); port > 0 {
 		input.HTTPSPort = port
 	}
-	input.Revision = routeRevision(domain.Object{"domains": domains, "services": services, "rules": rules, "gateway": gatewayID, "network": input.Network, "clusterId": input.ClusterID, "httpPort": input.HTTPPort, "httpsPort": input.HTTPSPort, "traefikName": input.TraefikName})
+	if !removing && tinySLBSocket(gateway) != "" {
+		current := objectMapFromAny(objectMapFromAny(application["deploymentGenerations"])["current"])
+		if current["id"] != "" {
+			input.Generation = stringValue(current["id"])
+			for i, service := range input.Services {
+				if physical := findObjectBy(objectSlice(current["services"]), "slotKey", stringValue(service["slotKey"])); physical != nil {
+					copy := cloneObject(service)
+					copy["logicalServiceName"] = service["serviceName"]
+					copy["serviceName"] = physical["serviceName"]
+					input.Services[i] = copy
+				}
+			}
+		}
+	}
+	input.Revision = routeRevision(domain.Object{"domains": domains, "services": input.Services, "generation": input.Generation, "readiness": input.Readiness, "rules": rules, "gateway": gatewayID, "network": input.Network, "clusterId": input.ClusterID, "httpPort": input.HTTPPort, "httpsPort": input.HTTPSPort, "traefikName": input.TraefikName})
 	if removing {
 		input.PossibleSnapshots = possibleRouteSnapshots(route)
 		input.Revision = stringValue(snapshot["revision"])
@@ -191,7 +208,7 @@ func routeDomainSnapshot(state domain.State, asset domain.Object, gatewayID stri
 		return result, nil
 	}
 	certificate := findObject(state.Certificates, certificateID)
-	if certificate == nil || stringValue(certificate["issuer"]) != "lets_encrypt" || stringValue(certificate["challengeType"]) != "http-01" || !containsString(objectStringSlice(certificate["domains"]), stringValue(asset["name"])) {
+	if !supportedManagedCertificate(certificate) || stringValue(certificate["signingReleasedAt"]) != "" || !containsString(objectStringSlice(certificate["domains"]), stringValue(asset["name"])) {
 		return nil, errors.New("ROUTE_CERTIFICATE_INVALID")
 	}
 	resolver := findObject(state.Resolvers, stringValue(certificate["resolverId"]))

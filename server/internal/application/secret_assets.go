@@ -8,8 +8,9 @@ import (
 	"github.com/haydardsx/iquji-community-ops/server/internal/domain"
 )
 
-// secretAssetPurposes 固定凭据类型与用途的对应关系，前端只选择类型。
+// secretAssetPurposes 保留旧资产兼容性，新建材料统一登记为通用密钥。
 var secretAssetPurposes = map[string]string{
+	"secret":             "general",
 	"application_secret": "application_variables",
 	"registry_secret":    "registry_push",
 	"git_token":          "git_auth",
@@ -19,7 +20,7 @@ var secretAssetPurposes = map[string]string{
 func normalizeSecretAssetType(assetType string) (string, string, error) {
 	normalizedType := strings.ToLower(strings.TrimSpace(assetType))
 	if normalizedType == "" {
-		normalizedType = "ssh_key"
+		normalizedType = "secret"
 	}
 	purpose, ok := secretAssetPurposes[normalizedType]
 	if !ok {
@@ -30,36 +31,47 @@ func normalizeSecretAssetType(assetType string) (string, string, error) {
 
 // UpdateSecretAsset 只允许修改展示信息，材料必须通过轮换接口变更。
 func (r *Runtime) UpdateSecretAsset(ctx context.Context, id string, input domain.Object) (domain.Object, error) {
-	patch := domain.Object{}
-	if name := strings.TrimSpace(stringValue(input["name"])); name != "" {
-		patch["name"] = name
-	}
-	if _, exists := input["description"]; exists {
-		patch["description"] = strings.TrimSpace(stringValue(input["description"]))
-	}
-	if purpose := strings.TrimSpace(stringValue(input["purpose"])); purpose != "" {
-		state, err := r.Store.LoadState(ctx)
-		if err != nil {
-			return nil, err
-		}
+	var result domain.Object
+	err := r.Store.MutateState(ctx, func(state *domain.State) error {
 		asset := findObject(state.SecretAssets, id)
 		if asset == nil {
-			return nil, errors.New("SECRET_ASSET_NOT_FOUND")
+			return errors.New("SECRET_ASSET_NOT_FOUND")
 		}
-		expected := secretAssetPurposes[stringValue(asset["assetType"])]
-		if purpose != expected {
-			return nil, errors.New("SECRET_ASSET_PURPOSE_INVALID")
+		patch := domain.Object{}
+		if name := strings.TrimSpace(stringValue(input["name"])); name != "" {
+			patch["name"] = name
 		}
-		patch["purpose"] = purpose
-	}
-	if len(patch) == 0 {
-		return nil, errors.New("SECRET_ASSET_UPDATE_EMPTY")
-	}
-	asset, err := r.UpdateObject(ctx, "secret_assets", id, patch)
+		if _, exists := input["description"]; exists {
+			patch["description"] = strings.TrimSpace(stringValue(input["description"]))
+		}
+		if purpose := strings.TrimSpace(stringValue(input["purpose"])); purpose != "" {
+			if purpose != secretAssetPurposes[stringValue(asset["assetType"])] {
+				return errors.New("SECRET_ASSET_PURPOSE_INVALID")
+			}
+			patch["purpose"] = purpose
+		}
+		if raw, exists := input["tagIds"]; exists {
+			ids, err := normalizeSecretTagIDs(*state, raw)
+			if err != nil {
+				return err
+			}
+			patch["tagIds"] = ids
+		}
+		if len(patch) == 0 {
+			return errors.New("SECRET_ASSET_UPDATE_EMPTY")
+		}
+		for key, value := range patch {
+			asset[key] = value
+		}
+		asset["updatedAt"] = domain.Now()
+		result = cloneObject(asset)
+		state.OperationLogs = append(state.OperationLogs, newOperationLog("update_secret_assets", "secret_assets", id, "succeeded", "已更新密钥资产", ""))
+		return nil
+	})
 	if err != nil {
 		return nil, err
 	}
-	return r.publicSecretAsset(ctx, asset), nil
+	return r.publicSecretAsset(ctx, result), nil
 }
 
 // SecretAssetUsage 汇总一个凭据资产的引用位置，用于删除前影响说明与阻断判断。
@@ -108,6 +120,18 @@ func collectSecretAssetUsage(state domain.State, assetID string, secretRef strin
 		}
 	}
 	if secretRef != "" {
+		for _, account := range state.CertificateAccounts {
+			for _, binding := range pluginBindings(account["hostBindings"]) {
+				if binding.SecretRef == secretRef { usage.ApplicationVariables = append(usage.ApplicationVariables, "签发账户 "+stringValue(account["name"])) }
+			}
+		}
+		for _, instance := range state.PluginInstances {
+			for _, binding := range pluginBindings(instance["hostBindings"]) {
+				if binding.SecretRef == secretRef {
+					usage.ApplicationVariables = append(usage.ApplicationVariables, "插件 "+stringValue(instance["id"]))
+				}
+			}
+		}
 		for _, application := range state.Applications {
 			if stringValue(objectMapFromAny(application["sourceConfig"])["authSecretRef"]) == secretRef {
 				usage.GitApplications = append(usage.GitApplications, firstNonEmptyString(stringValue(application["name"]), stringValue(application["id"])))

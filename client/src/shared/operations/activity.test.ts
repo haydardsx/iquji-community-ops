@@ -20,7 +20,8 @@ const build: OperationActivityItem = {
   active: true,
   unread: false,
   scope: {
-    navigation: "projects",
+    navigation: "plugins",
+    pluginId: "iquops-deploy",
     projectId: "project_example",
     applicationId: "application_example",
     targetKind: "application",
@@ -30,8 +31,11 @@ const build: OperationActivityItem = {
 };
 
 describe("操作活动归属", () => {
-  it("构建由项目和应用引导，不误亮只提供自有日志的服务器入口", () => {
-    expect(matchesOperationScope(build, { navigation: "projects" })).toBe(true);
+  it("构建由项目部署插件引导，不误亮资产和服务器入口", () => {
+    expect(matchesOperationScope(build, { navigation: "plugins", pluginId: "iquops-deploy" })).toBe(
+      true,
+    );
+    expect(matchesOperationScope(build, { navigation: "projects" })).toBe(false);
     expect(matchesOperationScope(build, { projectId: "project_example" })).toBe(true);
     expect(
       matchesOperationScope(build, {
@@ -74,6 +78,8 @@ describe("操作活动归属", () => {
   it("更新只刷新归属资源的查询，不刷新无关业务域", () => {
     const keys = operationQueryFamilies(build);
     expect(keys).toContain("application-builds");
+    expect(keys).toContain("deployments");
+    expect(keys).toContain("deployment-workspace");
     expect(keys).toContain("servers");
     expect(keys).not.toContain("tunnels");
     expect(keys).not.toContain("secrets");

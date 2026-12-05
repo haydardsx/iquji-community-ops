@@ -21,6 +21,7 @@ func (r *Runtime) RunWorkerOnce(ctx context.Context) (WorkerResult, error) {
 	// 远端清理优先于领取新任务，避免关联资源持续阻塞。
 	var cleanupErr error
 	if r.cleanupMu.TryLock() {
+		_ = r.reconcileCertificateHandovers(ctx)
 		cleaned, err := r.reconcileJenkinsCleanup(ctx)
 		cleanupErr = err
 		r.cleanupMu.Unlock()
@@ -100,6 +101,24 @@ func (r *Runtime) executeWorkerTask(ctx context.Context, task domain.Task) (stri
 
 func (r *Runtime) workerTaskHandlers() map[domain.TaskAction]taskHandler {
 	return map[domain.TaskAction]taskHandler{
+		certificateHandoverAction:    r.executeCertificateHandover,
+		templateInstallAction:        r.executeTemplateInstall,
+		"import_plugin_package":      r.executePluginTask,
+		"remove_plugin_package":      r.executePluginTask,
+		"install_plugin":             r.executePluginTask,
+		"configure_plugin":           r.executePluginTask,
+		"start_plugin":               r.executePluginTask,
+		"stop_plugin":                r.executePluginTask,
+		"upgrade_plugin":             r.executePluginTask,
+		"uninstall_plugin":           r.executePluginTask,
+		"invoke_plugin_action":       r.executePluginTask,
+		"save_certificate_account":   r.executeCertificateAccount,
+		"delete_certificate_account": r.executeCertificateAccount,
+
+		releaseGenerationRecover:           r.executeGenerationRecovery,
+		releaseGenerationCleanup:           r.executeGenerationCleanup,
+		domain.TaskActionSaveSecretTag:     r.executeSecretTag,
+		domain.TaskActionDeleteSecretTag:   r.executeSecretTag,
 		domain.TaskActionCreateSecretAsset: r.executeSecretAssetOperation,
 		domain.TaskActionRotateSecretAsset: r.executeSecretAssetOperation,
 		domain.TaskActionStartFrpTunnel: func(ctx context.Context, task domain.Task) (string, error) {
@@ -144,6 +163,7 @@ func (r *Runtime) workerTaskHandlers() map[domain.TaskAction]taskHandler {
 		domain.TaskActionUninstallJenkins: func(ctx context.Context, task domain.Task) (string, error) {
 			return r.executeUninstallJenkins(ctx, task)
 		},
+		domain.TaskActionRebindMonitoringAgent: r.executeMonitoringAgentRebind,
 		domain.TaskActionInstallMonitoringAgent: func(ctx context.Context, task domain.Task) (string, error) {
 			return r.executeInstallMonitoringAgent(ctx, task)
 		},

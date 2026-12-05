@@ -1,65 +1,96 @@
 # iQuji Ops
 
-[English](README.md) · [下载安装包](https://github.com/haydardsx/iquji-community-ops/releases) · [报告问题](https://github.com/haydardsx/iquji-community-ops/issues)
+[English](README.md) · [下载安装包](https://github.com/haydardsx/iquji-community-ops/releases) · [更新日志](CHANGELOG.md) · [报告问题](https://github.com/haydardsx/iquji-community-ops/issues)
 
-iQuji Ops 是一款桌面运维应用，用于在 Linux 服务器上部署和监控自托管服务。通过 SSH 连接服务器后，你可以用 Jenkins 从 Git 构建应用，也可以直接部署容器镜像，再在同一工作区查看 Docker Swarm 副本、访问路由和运行日志。应用采用允许个人非商业使用的[源码可见许可](LICENSE)。
+iQuji Ops 是通过 SSH 管理 Linux 服务器的桌面运维工作台。你可以整理资产，通过插件发布应用、配置 HTTPS 入口和内网穿透，并查看运行指标与操作日志。应用支持简体中文和英文，自有内容采用 [CC BY-NC-ND 4.0 许可](LICENSE)。
 
-![英文服务器监控界面，显示三台演示服务器的 CPU、内存、磁盘占用和探针心跳](resources/screenshots/monitoring.png)
+![新版 OPS 首页，展示三台虚构服务器的资源占用与监控 Agent 状态](resources/screenshots/monitoring.png)
 
-截图使用英文界面与虚构演示数据。应用也支持简体中文。
+截图来自当前应用，使用隔离的虚构数据；示例地址不对应真实服务。
 
-## 安装
+## 安装与更新
 
-在 [GitHub Releases](https://github.com/haydardsx/iquji-community-ops/releases) 中按系统和处理器选择安装包，可使用同一版本附带的 `SHA256SUMS` 核对下载文件。
+在 [GitHub Releases](https://github.com/haydardsx/iquji-community-ops/releases) 中选择安装包。每次发行附带 `SHA256SUMS` 校验文件和 GitHub 构建来源证明。
 
 | 系统 | 安装包 |
 | --- | --- |
 | macOS，Apple 芯片 | `macos-arm64.dmg` |
 | macOS，Intel 处理器 | `macos-x64.dmg` |
-| Windows，x64 | `windows-x64.exe`（NSIS 安装程序） |
-| Linux，amd64 | `linux-amd64.deb`，适用于带有 WebKitGTK 4.1 的 Debian 兼容系统 |
+| Windows，x64 | `windows-x64.exe`，NSIS 安装程序，需要 WebView2 |
+| Linux，amd64 | `linux-amd64.deb`，适用于带有 WebKitGTK 4.1 的 Debian 兼容系统，在 Ubuntu 24.04 上构建和验证 |
 
-正式安装包由 GitHub 托管的 macOS、Windows、Linux 原生运行器从版本标签对应的源码构建，在各自平台测试后发布。签名状态和系统要求见对应版本的发行说明。
+正式安装包由版本标签触发 GitHub 托管的原生运行器构建，并在各自平台核验。macOS 包采用 ad-hoc 签名，未进行 Apple 公证；Windows 包未使用 Authenticode 签名。安装要求以对应发行说明为准。
 
-## 部署第一个应用
+在「设置 → 通用设置」点击「检查更新」，可与 GitHub 最新稳定版比较。发现新版本后，下载按钮会在浏览器打开该版本的发行页面。检查更新不会自动替换应用，也不会上传工作区数据。
 
-1. 在「服务器」中添加你管理的 Linux 主机，核验 SSH 主机指纹，再检查运行组件。部署应用需要配置 Docker Swarm；从 Git 构建还需要配置 Jenkins。
-2. 在「项目」中新建项目并添加应用。选用模板后，根据应用需要设置 Git 仓库或容器镜像、目标节点、端口、环境变量与凭据。
-3. 在应用的「来源与发布」页构建或发布应用，随后可在「运行服务」中核对实际副本，在「访问入口」中管理路由，在「运行日志」中查看服务输出。
+## 资产与工作入口
 
-![英文应用运行界面，展示演示后端的两个 Swarm 服务槽位、运行副本数、任务状态及命名端口](resources/screenshots/application-runtime.png)
+主导航依次为「首页、密钥、项目、域名、服务器、插件」，底部固定「应用模板」和「设置」。
 
-监控首页可按项目查看应用状态，切换到服务器视图可比较资源占用和最近心跳，切换到 Swarm 视图可查看集群、节点、服务和任务。
+- **密钥**：以通用密钥和可编辑标签管理凭据，再在服务器或应用中绑定使用。
+- **项目**：维护应用定义，查看部署摘要；同一应用可以拥有独立配置的多个部署。
+- **域名**：维护域名资产及其层级。签发账户和证书操作统一放在证书插件。
+- **服务器**：管理 SSH 连接、平台信息、共享环境概况和已安装的插件实例。
+- **插件**：分别提供项目部署、网关、内网穿透、证书和服务器监控工作区。
 
-## 在新电脑上接入已有服务器
+![应用资产页，左侧为项目应用树，右侧为可编辑信息与部署摘要](resources/screenshots/projects.png)
 
-在「服务器」中添加主机，绑定部署 SSH 凭据并核验主机指纹。首次连接后，在服务器右上角选择「操作 → 受管部署」，查看已识别的应用，展开详情可核对服务、持久卷和域名。完整部署清单来自 Swarm 管理节点。入口位于独立网关时，也要连接对应网关。
+Docker 和 Swarm 是服务器、集群的共享资源。插件按授权复用能力，卸载某个插件不意味着可以删除其他应用使用的资源。共享环境只有一个管理位置，可从服务器与插件实例页面进入。
 
-0.2.0 生成的部署记录保留已发布配置。缺少的凭据在应用配置中重新绑定。旧服务可能只留下应用标识和槽位，选择「登记旧部署」可为它补齐项目和名称。操作前可先核对服务、卷和原有路由。当前电脑的 Ops 数据默认保存在 `~/.iquji-ops`。
+## 部署应用
 
-本地 MCP 的 `server_deployments` 读取上次盘点，`server_deployments_refresh` 刷新服务器数据，`server_deployment_adopt` 核验并登记旧部署。各命令可按服务器 ID 分配权限。
+1. 在「服务器」中添加 Linux 主机，绑定 SSH 密钥并核验主机指纹。
+2. 在「应用模板」中选择模板和插件组合，或在「项目」中新建应用。选择目标服务器，核对本次安装工作后确认。
+3. 进入「插件 → 项目部署」，从左侧选择应用，配置来源、服务槽位、运行参数和部署位置。「服务器与实例」管理部署实例及可选的 **Jenkins 构建器**。
+4. 从 Git 构建，或部署镜像、软件包，然后查看「运行服务」、发布代际和日志。HTTP/HTTPS 路由在「插件 → 网关」中配置。
+
+![项目部署插件，展示应用选择、部署位置、服务槽位和运行副本](resources/screenshots/application-runtime.png)
+
+不停机发布会创建新代，等待就绪后切换网关流量，并保留旧代继续运行。它适用于同一 Swarm 集群内经过网关访问、配置了就绪检查且允许新旧版本共存的 HTTP/HTTPS 应用；既有连接可以继续使用保留旧代。旧代由用户显式清理，清理可能中断剩余连接；存在待清理旧代时，下一次代际发布会被阻止。
+
+独占发布端口、单写存储或不兼容数据迁移应选择维护发布。本版不提供入口主机故障切换和跨集群调度。
+
+## 插件与访问入口
+
+| 插件 | 负责内容 |
+| --- | --- |
+| 项目部署 | 来源、Jenkins 构建、部署、回滚和保留旧代 |
+| 网关 | 应用路由、域名跳转、后端就绪探测和流量切换 |
+| 内网穿透 | FRPS 实例、本地服务映射和 HTTP 探针请求 |
+| 证书 | ACME 账户、HTTP-01 签发、续期和证书分发 |
+| 服务器监控 | 独立 Monitoring Agent，采集 CPU、内存、磁盘和网络指标 |
+
+左侧顶部切换插件，其下列表展示当前业务对象：应用与服务槽位、路由、隧道、域名与签发账户或服务器。「服务器与实例」管理各插件运行的位置；左侧底部的「管理插件包」导入外部插件。开发接入见[插件 SDK 与可安装示例](resources/plugins/README.zh-CN.md)。
+
+![网关插件，展示项目与路由导航、网关绑定和 HTTPS 路由状态](resources/screenshots/gateway.png)
+
+当前网关实现使用 Traefik 转发方案，nginx、Caddy 和 Cloud SLB 仅预留，尚未实现。其他插件通过网关接口申请路由。例如，项目部署插件通过同一服务器的网关实例为 Jenkins 配置入口，不再单独安装一套转发组件。
+
+证书插件支持 Let's Encrypt 及其 staging 环境、ZeroSSL、自定义 HTTPS ACME 目录和可选 EAB；ZeroSSL 必须提供 EAB。Buypass 保留为已停用选项，不能申请新证书。HTTP-01 要求公网 80 端口能够访问配置的 challenge responder；通配符签发、DNS-01 和手动证书上传尚未实现。关闭桌面后，远端网关探活和证书续期仍继续运行。
+
+![内网穿透插件，通过两个示例 HTTPS 地址访问前端预览和 Webhook 探针](resources/screenshots/tunnels.png)
 
 ## 应用模板
 
-内置模板包括**演示后端、演示前端、PMail 和 Gitea**。演示后端定义两个 API 服务槽位，演示前端使用它们的访问路由。PMail 与 Gitea 使用容器镜像。在「设置 → 应用模板」中可编辑模板，或以 JSON 文件导出和导入模板目录。修改模板只影响此后创建的应用。
+内置模板包含**演示后端、演示前端、PMail 和 Gitea**。模板将应用配置、插件依赖与服务器绑定组合起来，可从独立的「应用模板」页面导入、导出 JSON。修改模板不会重写已有部署。
 
-![英文应用模板目录，列出演示后端、演示前端、PMail 和 Gitea](resources/screenshots/application-templates.png)
+![新版模板目录，展示安装入口及 JSON 导入导出操作](resources/screenshots/application-templates.png)
 
-两个演示模板各自从独立的 MIT 许可项目构建，源码见[后端示例](https://github.com/haydardsx/demo_deploy_backend)和[前端示例](https://github.com/haydardsx/demo_deploy_frontend)。
+两个演示仓库各自采用 MIT 许可：[后端示例](https://github.com/haydardsx/demo_deploy_backend)、[前端示例](https://github.com/haydardsx/demo_deploy_frontend)。
 
-## 隧道与路由
+## 既有服务器与备份
 
-在「隧道」中可通过 FRP 和受管服务器转发本地服务。给各个映射配置公开路由，或者把请求指向内置 HTTP 探针，用于调试 Webhook。隧道详情展示公开入口、探针收到的请求和运行历史。应用使用的域名与 HTTPS 证书可在「设置」中管理。
+添加已有主机、绑定 SSH 凭据并核验指纹后，在服务器的「操作 → 受管部署」中先核对已发现的服务、持久卷与路由，再接管部署。连接 Swarm 管理节点才能读取完整集群清单；网关位于其他主机时，也需连接该网关。发现已有环境并不等于自动接管。
 
-![英文 FRP 隧道详情，两个示例 HTTPS 入口分别指向前端预览和 Webhook 探针](resources/screenshots/tunnels.png)
+本地 OPS 数据默认保存在 `~/.iquji-ops`。「设置 → 备份与数据维护」支持选择资源范围、预览并导出；包含凭据原文时必须使用加密口令。恢复时先选择范围并核对冲突，再应用变更。升级和更换电脑前请保留一份备份。
 
-## 备份与本地 MCP
+## 本地 MCP
 
-在「设置 → 备份与数据维护」中选择导出范围并预览备份内容，可按需加入操作日志。包含凭据原文时必须设置加密口令。恢复备份时可先选择范围并检查冲突，再执行恢复。
+在「设置 → MCP 设置」创建客户端时，可选择**仅引导、只读排查、日常运维或自定义**权限模板。模板只填入待保存草稿，仍可逐项调整命令与目标范围。「仅引导」和「直接操作」分别授权，模板不会静默授予破坏性操作或免确认权限。
 
-需要让 AI 协助操作时，在「设置 → MCP 设置」中新建本地 Model Context Protocol（MCP）客户端，选定命令及允许访问的目标，复制连接配置。给某个应用授予发布引导后，客户端可指出该应用的发布控件。直接执行发布需要单独授权，也可要求现场确认。
+随包 MCP 覆盖资产查询、插件生命周期与动作、网关健康、证书、部署及更新检查，参数以命令目录为准。服务器操作可限制到服务器 ID，部署操作可限制到具体部署；撤销、操作确认和幂等约束持续生效。
 
-例如，将教程命令授权给 `project-create` 目标后，使用连接配置中给出的随包程序和环境启动创建项目的引导。
+例如，将教程命令授权给 `project-create` 后，使用客户端连接配置提供的程序路径和环境启动引导：
 
 ```sh
 iquops-mcp call tutorial_start '{"target":"project-create"}'
@@ -100,4 +131,4 @@ bun run --cwd client desktop:build
 
 ## 许可
 
-iQuji Ops 使用源码可见许可。个人可免费阅读、构建和原样运行本软件，用于个人非商业用途。公司、组织或团队使用，以及修改、再分发和商业使用，均须取得相应权利人的单独许可。第三方组件沿用各自的许可。[许可正文](LICENSE) · [第三方声明](THIRD_PARTY_NOTICES.md) · [贡献说明](CONTRIBUTING.md)
+iQuji Ops 获权利人授权的自有内容采用 **Creative Commons 署名—非商业性使用—禁止演绎 4.0 国际许可（CC BY-NC-ND 4.0）**。在署名并保留所需声明的条件下，可以非商业性分享未经演绎的内容；许可允许为非商业目的制作和复制演绎内容，但不允许分享演绎内容。商业使用或分享演绎内容须另行取得授权。第三方组件沿用各自的许可，既有授权继续有效，具体以许可全文为准。[许可正文](LICENSE) · [署名与适用范围](NOTICE) · [第三方声明](THIRD_PARTY_NOTICES.md) · [贡献说明](CONTRIBUTING.md)

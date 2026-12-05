@@ -294,26 +294,6 @@ func objectStringSliceHTTP(value any) []string {
 	}
 }
 
-func objectSliceHTTP(value any) []domain.Object {
-	switch items := value.(type) {
-	case []domain.Object:
-		return items
-	case []any:
-		result := make([]domain.Object, 0, len(items))
-		for _, item := range items {
-			switch typed := item.(type) {
-			case domain.Object:
-				result = append(result, typed)
-			case map[string]any:
-				result = append(result, domain.Object(typed))
-			}
-		}
-		return result
-	default:
-		return []domain.Object{}
-	}
-}
-
 func objectMap(value any) domain.Object {
 	switch typed := value.(type) {
 	case domain.Object:

@@ -108,6 +108,11 @@ export const deploymentSchema = z
     deliveryConfig: z.record(z.unknown()).optional(),
     swarmRuntime: z
       .object({
+        releaseStrategy: z.enum(["maintenance", "continuous"]).optional(),
+        readiness: z
+          .object({ path: z.string(), statusCodes: z.array(z.number().int().min(200).max(399)) })
+          .optional(),
+        coexistenceConfirmed: z.boolean().optional(),
         ports: z.array(portSchema).optional(),
         volumes: z.array(z.object({ name: z.string(), target: z.string() })).optional(),
         command: z.array(z.string()).optional(),

@@ -45,7 +45,7 @@ func TestJenkinsAccessRollbackRetirementAndUnbind(t *testing.T) {
 	}
 	bind := func(password string) domain.Task {
 		t.Helper()
-		task, err := r.CreateJenkinsAccess(ctx, "build_demo", JenkinsAccessInput{"domain_demo", "gateway_demo", password}, false)
+		task, err := r.CreateJenkinsAccess(ctx, "build_demo", JenkinsAccessInput{"domain_demo", "build_demo", password}, false)
 		if err != nil {
 			t.Fatal(err)
 		}

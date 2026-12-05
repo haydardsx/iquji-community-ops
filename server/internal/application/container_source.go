@@ -60,6 +60,9 @@ func validateContainerSource(source domain.Object) (domain.Object, error) {
 }
 
 func validateContainerRuntime(config domain.Object) error {
+	if err := validateReleaseStrategy(config); err != nil {
+		return err
+	}
 	if !validShellEntrypoint(config) {
 		return errors.New("APPLICATION_CONTAINER_COMMAND_INVALID")
 	}

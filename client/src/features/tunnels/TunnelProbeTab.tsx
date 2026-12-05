@@ -16,6 +16,7 @@ import { useMemo, useState } from "react";
 import { errorMessage, operationErrorMessage } from "@/shared/api/client";
 import { openExternalUrl } from "@/shared/desktop/external-url";
 import { useI18n } from "@/shared/i18n";
+import { RequestErrorNotice } from "@/shared/ui/request-error-notice";
 import { clearTunnelProbeHits, type fetchTunnelProbeHits, fetchTunnelProbeStatus } from "./api";
 import { TunnelProbeDetailDrawer } from "./TunnelProbeDetailDrawer";
 import type { FrpProbeHit, FrpTunnelMapping } from "./types";
@@ -290,9 +291,10 @@ export function TunnelProbeTab({
               </IqujiAlert>
             ) : null}
             {probes.isError || clear.isError ? (
-              <IqujiAlert title={t("tunnels.probeLoadFailed")} tone="danger">
-                {errorMessage(probes.error ?? clear.error)}
-              </IqujiAlert>
+              <RequestErrorNotice
+                title={t("tunnels.probeLoadFailed")}
+                message={errorMessage(probes.error ?? clear.error)}
+              />
             ) : null}
           </div>
         ) : null}

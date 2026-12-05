@@ -34,6 +34,7 @@ type TraefikRuntimeExecutionInput struct {
 	HTTPPort            int
 	HTTPSPort           int
 	AdvertiseAddr       string
+	InitializeOnly      bool
 	LogStep             func(source string, phase string, level string, message string)
 }
 
@@ -44,6 +45,8 @@ func NewSystemRuntimeResourceExecutor() *SystemRuntimeResourceExecutor {
 }
 
 func (e *SystemRuntimeResourceExecutor) InstallTraefikGateway(ctx context.Context, input TraefikRuntimeExecutionInput) (domain.Object, error) {
+	// 兼容执行器也只能初始化缺失入口，不能恢复删除后重建的旧语义。
+	input.InitializeOnly = true
 	input = withTraefikLogStep(input)
 	client, err := sshClient(ctx, input.Server, input.SSHKey)
 	if err != nil {
@@ -85,25 +88,7 @@ func (e *SystemRuntimeResourceExecutor) InstallTraefikGateway(ctx context.Contex
 }
 
 func (e *SystemRuntimeResourceExecutor) UninstallTraefikGateway(ctx context.Context, input TraefikRuntimeExecutionInput) (domain.Object, error) {
-	input = withTraefikLogStep(input)
-	client, err := sshClient(ctx, input.Server, input.SSHKey)
-	if err != nil {
-		return nil, err
-	}
-	defer func() {
-		_ = client.Close()
-	}()
-	input.LogStep("docker", "uninstall-traefik", "info", "正在移除 Traefik 网关服务 "+input.Service)
-	if _, err := remoteOutput(ctx, client, traefikUninstallScript(input.Service)); err != nil {
-		return nil, errors.New(stableTraefikExecutionError(err, "REMOTE_TRAEFIK_UNINSTALL_FAILED"))
-	}
-	return domain.Object{
-		"metrics": domain.Object{"ssh": true, "traefik": false},
-		"checks": []domain.Object{
-			serverRuntimeCheck("ssh", serverRuntimeCheckSuccess, "SSH reachable"),
-			serverRuntimeCheck("traefik", serverRuntimeCheckSuccess, "Traefik removed"),
-		},
-	}, nil
+	return nil, errors.New("GATEWAY_DRIVER_LIFECYCLE_REQUIRED")
 }
 
 func traefikInstallScript(input TraefikRuntimeExecutionInput) string {
@@ -114,9 +99,21 @@ func traefikInstallScript(input TraefikRuntimeExecutionInput) string {
 	image := shellQuote(input.Image)
 	candidates := shellQuotedWords(input.ImagePullCandidates)
 	pullFailureMessage := shellQuote("Unable to pull Traefik image from candidates: " + strings.Join(input.ImagePullCandidates, ", "))
+	// 无论调用来源都只初始化缺失入口；在写文件前和创建前分别复核并发状态。
+	guard := strings.Join([]string{
+		"gateway_services=$(docker service ls --format '{{.Name}}')",
+		"if printf '%s\\n' \"$gateway_services\" | grep -Fqx -- \"$service_name\"; then printf 'GATEWAY_ADOPTION_MAINTENANCE_REQUIRED\\n'; exit 7; fi",
+		"gateway_containers=$(docker container ls -a --format '{{.Names}}')",
+		"if printf '%s\\n' \"$gateway_containers\" | grep -Fqx -- \"$service_name\"; then printf 'GATEWAY_ADOPTION_MAINTENANCE_REQUIRED\\n'; exit 7; fi",
+	}, "\n")
+	resolverArgs := " " + shellQuote(resolver+"storage="+traefikRemoteRoot+"/acme/acme.json") + " " + shellQuote(resolver+"httpchallenge.entrypoint=web")
+	if input.InitializeOnly {
+		resolverArgs = ""
+	}
 	return strings.Join([]string{
 		"set -e",
 		"service_name=" + service,
+		guard,
 		"test \"$(docker info --format '{{.Swarm.LocalNodeState}}')\" = active || { printf 'TRAEFIK_SWARM_REQUIRED\\n'; exit 2; }",
 		"test \"$(docker info --format '{{.Swarm.ControlAvailable}}')\" = true || { printf 'TRAEFIK_SWARM_MANAGER_REQUIRED\\n'; exit 3; }",
 		"manager_node=$(docker info --format '{{.Swarm.NodeID}}')",
@@ -146,10 +143,7 @@ func traefikInstallScript(input TraefikRuntimeExecutionInput) string {
 		"fi",
 		"if [ -z \"$resolved_image\" ]; then printf '%s\\n' " + pullFailureMessage + "; exit 1; fi",
 		"if [ \"$resolved_image\" != " + image + " ]; then docker tag \"$resolved_image\" " + image + "; fi",
-		"docker service inspect " + service + " >/dev/null 2>&1 && docker service rm " + service + " >/dev/null 2>&1 || true",
-		"for attempt in $(seq 1 30); do docker service inspect " + service + " >/dev/null 2>&1 || break; sleep 1; done",
-		"docker service inspect " + service + " >/dev/null 2>&1 && { printf 'TRAEFIK_SERVICE_REMOVE_TIMEOUT\\n'; exit 6; } || true",
-		"docker rm -f " + service + " >/dev/null 2>&1 || true",
+		guard,
 		"docker service create --name " + service +
 			" --replicas 1" +
 			" --constraint node.role==manager" +
@@ -174,8 +168,7 @@ func traefikInstallScript(input TraefikRuntimeExecutionInput) string {
 			" --providers.file.watch=true" +
 			" --entrypoints.web.address=:80" +
 			" --entrypoints.websecure.address=:443" +
-			" " + shellQuote(resolver+"storage="+traefikRemoteRoot+"/acme/acme.json") +
-			" " + shellQuote(resolver+"httpchallenge.entrypoint=web") +
+			resolverArgs +
 			" --api.dashboard=true",
 		"docker service inspect " + service + " >/dev/null",
 		"for attempt in $(seq 1 45); do replicas=$(docker service ls --filter name=" + service + " --format '{{.Name}}|{{.Replicas}}' | awk -F'|' -v expected=\"$service_name\" '$1 == expected { print $2 }'); test \"$replicas\" = \"1/1\" && break; sleep 2; done",
@@ -194,25 +187,13 @@ func stableTraefikExecutionError(err error, fallback string) string {
 		"TRAEFIK_SWARM_NODE_ID_REQUIRED",
 		"TRAEFIK_SWARM_NETWORK_INVALID",
 		"TRAEFIK_SERVICE_REMOVE_TIMEOUT",
+		"GATEWAY_ADOPTION_MAINTENANCE_REQUIRED",
 	} {
 		if strings.Contains(err.Error(), code) {
 			return code
 		}
 	}
 	return fallback
-}
-
-func traefikUninstallScript(service string) string {
-	quoted := shellQuote(service)
-	return strings.Join([]string{
-		"set -e",
-		"if docker service inspect " + quoted + " >/dev/null 2>&1; then docker service rm " + quoted + " >/dev/null; fi",
-		"docker rm -f " + quoted + " >/dev/null 2>&1 || true",
-		"rm -rf " + shellQuote(traefikRemoteRoot),
-		"if docker service inspect " + quoted + " >/dev/null 2>&1; then printf 'Traefik service still exists\\n'; exit 1; fi",
-		"if docker inspect " + quoted + " >/dev/null 2>&1; then printf 'Traefik container still exists\\n'; exit 1; fi",
-		"printf 'removed'",
-	}, "\n")
 }
 
 func shellQuotedWords(values []string) string {

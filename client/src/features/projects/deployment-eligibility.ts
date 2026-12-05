@@ -1,7 +1,7 @@
 import type { DeploymentEligibility, Server, ServerRuntimeMetrics } from "@/contracts/types";
 import { swarmIdentityVerified } from "@/features/servers/swarm-connection";
 
-export function managerOptions(servers: Server[], t: (key: any) => string, routeCluster?: string) {
+export function managerOptions(servers: Server[], t: (key: any) => string) {
   return [
     { label: t("projects.serverNone"), value: "", disabled: false },
     ...servers.map((server) => {
@@ -12,15 +12,10 @@ export function managerOptions(servers: Server[], t: (key: any) => string, route
         metrics.swarmRole === "manager" &&
         metrics.swarmControlAvailable === true &&
         Boolean(cluster);
-      const routing = routeCluster !== undefined;
-      const ready = manager && (!routing || (routeCluster === cluster && metrics.traefik === true));
-      const reason = !manager
-        ? t("projects.managerUnavailable")
-        : routing && routeCluster !== cluster
-          ? t("projects.routeClusterMismatch")
-          : t("projects.traefikNotReady");
+      const ready = manager;
+      const reason = t("projects.managerUnavailable");
       return {
-        label: [server.name, cluster, ready ? "" : reason].filter(Boolean).join(" · "),
+        label: [server.name, ready ? "" : reason].filter(Boolean).join(" · "),
         value: server.id,
         disabled: !ready,
       };
@@ -44,8 +39,14 @@ export function deploymentServerOptions(
       ? t
         ? t("projects.notInAllowedDeployScope")
         : "不在允许部署范围"
-      : result?.reasons.map((item) => item.message).join("、") ||
-        (t ? t("projects.waitingDeployCheck") : "等待部署资格检查");
+      : result?.reasons.length
+        ? deploymentBlockReason(
+            result.reasons.map((item) => item.code),
+            t,
+          )
+        : t
+          ? t("projects.waitingDeployCheck")
+          : "等待部署资格检查";
     const selected = selectedIds.includes(server.id);
     const eligibleLabel = t ? t("projects.deployable") : "可部署";
     const selectedReason = t
@@ -73,4 +74,15 @@ export function deploymentServerOptions(
     }
   }
   return options;
+}
+
+/** 业务选择器显示能力与可处理原因，底层诊断留在预检和实例详情。 */
+function deploymentBlockReason(codes: string[], t?: (key: any) => string) {
+  if (codes.some((code) => code.includes("SSH_UNAVAILABLE")))
+    return t ? t("deployments.connectionUnavailable") : "服务器连接不可用";
+  if (codes.includes("SWARM_CLUSTER_MISMATCH"))
+    return t ? t("deployments.clusterMismatch") : "不在同一部署集群";
+  if (codes.some((code) => code.includes("NOT_AVAILABLE_TO_PROJECT")))
+    return t ? t("projects.notBelongToProject") : "不属于项目可用服务器";
+  return t ? t("deployments.pluginUnavailable") : "项目部署插件不可用";
 }

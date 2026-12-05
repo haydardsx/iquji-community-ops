@@ -300,6 +300,17 @@ func (e *SystemServerRuntimeExecutor) UninstallFrps(ctx context.Context, input S
 	if err != nil {
 		return err
 	}
+	// 本地状态可能落后于远端，不能删除仍在接流或尚未清理的服务。
+	if stable.Installed {
+		if err := frpsPluginIdleGuard(stable); err != nil {
+			return err
+		}
+	}
+	for _, service := range legacy {
+		if service.Replicas != 0 || service.labels["traefik.enable"] == "true" {
+			return errors.New("FRPS_PLUGIN_BLOCKED_REMOTE_TUNNEL")
+		}
+	}
 	input.LogStep("swarm", "uninstall-frps", "info", "卸载该节点的受管 FRPS 服务")
 	if stable.Installed {
 		if frpsResourceIDPattern.MatchString(stable.RunID) {

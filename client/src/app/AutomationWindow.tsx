@@ -12,7 +12,14 @@ import { isTauriDesktop } from "@/shared/desktop/external-url";
 import { workspaceHasDrafts } from "@/shared/desktop/workspace-interactions";
 import { useI18n } from "@/shared/i18n";
 import { actionGuideActive } from "@/shared/tutorial/action-guide-state";
-import { awaitUI, navigateAutomationPage, pause, visibleDialog } from "./automation-navigation";
+import {
+  awaitUI,
+  ensureAutomationFormTarget,
+  jenkinsAutomationParent,
+  navigateAutomationPage,
+  pause,
+  visibleDialog,
+} from "./automation-navigation";
 import { router } from "./router";
 
 type Args = Record<string, string>;
@@ -25,8 +32,8 @@ type Ticket = {
   call: { name: string; arguments?: Args | null };
 };
 type Decision = (accepted: boolean) => void;
-function ensureFreeWorkspace() {
-  if (workspaceHasDrafts() || liveControls.forms.size || visibleDialog())
+function ensureFreeWorkspace(parent?: Element | null) {
+  if (workspaceHasDrafts() || liveControls.forms.size || visibleDialog(parent))
     throw Error("AUTOMATION_DRAFT_ACTIVE");
 }
 function state(client: string, pages: Pages) {
@@ -60,7 +67,7 @@ async function operate(ticket: Ticket, pages: Pages) {
     if (tutorialActive() || actionGuideActive()) throw Error("AUTOMATION_TUTORIAL_ACTIVE");
   }
   if (name === "page_open" || name === "form_open" || name === "page_control") {
-    ensureFreeWorkspace();
+    ensureFreeWorkspace(name === "form_open" ? jenkinsAutomationParent(a.target) : undefined);
   }
   if (name === "page_control") {
     const controls = liveControls.scopes.get(a.target)?.().controls;
@@ -74,13 +81,18 @@ async function operate(ticket: Ticket, pages: Pages) {
     return state(ticket.clientId, pages);
   }
   if (name === "form_open") {
+    const application = ensureAutomationFormTarget(a.target);
     const open = liveControls.openers.get(a.target);
     if (!open) throw Error("AUTOMATION_FORM_UNAVAILABLE");
     const id = a.target.split("/")[0];
     open();
     await awaitUI(() => liveControls.forms.has(id));
     const read = liveControls.forms.get(id);
-    if (!read || (id !== a.target && read().target !== a.target))
+    if (
+      !read ||
+      (id !== a.target && read().target !== a.target) ||
+      (application && read().target !== `${id}/${application}`)
+    )
       throw Error("AUTOMATION_FORM_UNAVAILABLE");
     editing = { id, target: read().target, client: ticket.clientId, read };
     return state(ticket.clientId, pages);

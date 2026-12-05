@@ -28,6 +28,99 @@
   gap: var(--iquji-space-2);
 }
 
+.ops-mcp-presets {
+  display: grid;
+  gap: var(--iquji-space-3);
+}
+
+.ops-mcp-presets__options {
+  background: var(--iquji-color-surface-muted);
+  border: 1px solid var(--iquji-color-border);
+  border-radius: var(--iquji-radius-control);
+  display: grid;
+  gap: 3px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 3px;
+}
+
+.ops-mcp-presets__option {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--iquji-radius-control);
+  color: var(--iquji-color-muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--iquji-font-size-body-sm);
+  font-weight: 500;
+  min-height: 36px;
+  padding: var(--iquji-space-2);
+}
+
+.ops-mcp-presets__option:hover:not(:disabled) {
+  color: var(--iquji-color-text);
+}
+
+.ops-mcp-presets__option[aria-pressed="true"] {
+  background: var(--iquji-color-surface);
+  border-color: var(--iquji-color-border);
+  color: var(--iquji-color-primary);
+}
+
+.ops-mcp-presets__option:focus-visible,
+.ops-mcp-permission-details > summary:focus-visible {
+  outline: 2px solid var(--iquji-color-primary);
+  outline-offset: 2px;
+}
+
+.ops-mcp-presets__option:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.ops-mcp-presets__description {
+  color: var(--iquji-color-muted);
+  font-size: var(--iquji-font-size-caption);
+  line-height: 1.6;
+  margin: 0;
+}
+
+.ops-mcp-permission-details {
+  border-top: 1px solid var(--iquji-color-border);
+}
+
+.ops-mcp-permission-details > summary {
+  cursor: pointer;
+  justify-content: flex-start;
+  list-style: none;
+  min-height: 52px;
+}
+
+.ops-mcp-permission-details > summary::-webkit-details-marker {
+  display: none;
+}
+
+.ops-mcp-permission-details > summary::after {
+  border-bottom: 1.5px solid currentColor;
+  border-right: 1.5px solid currentColor;
+  color: var(--iquji-color-muted);
+  content: "";
+  height: 5px;
+  margin: -3px 3px 0 1px;
+  transform: rotate(45deg);
+  width: 5px;
+}
+
+.ops-mcp-permission-details[open] > summary::after {
+  margin-top: 3px;
+  transform: rotate(225deg);
+}
+
+.ops-mcp-permission-details__hint {
+  color: var(--iquji-color-muted);
+  font-size: var(--iquji-font-size-caption);
+  margin-left: auto;
+}
+
 .ops-mcp-permissions {
   display: flex;
   flex-direction: column;
@@ -191,6 +284,10 @@
 }
 
 @media (max-width: 640px) {
+  .ops-mcp-presets__options {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .ops-mcp-toolbar {
     grid-template-columns: minmax(0, 1fr);
   }

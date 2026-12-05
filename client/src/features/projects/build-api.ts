@@ -55,7 +55,7 @@ export async function fetchApplicationBuilds(applicationId: string) {
 }
 export async function requestApplicationBuild(applicationId: string, requestKey?: string) {
   return operationSchema.parse(
-    await fetchJson(`projects/applications/${applicationId}/rebuild`, {
+    await fetchJson(`deployments/${applicationId}/rebuild`, {
       method: "POST",
       ...(requestKey ? { requestKey } : {}),
       body: {},

@@ -1,0 +1,19 @@
+<html lang="zh-CN"><head><meta charset="utf-8"><title>回声示例</title></head>
+<body><h2>回声插件</h2><p>动作将由宿主显示确认并加入操作队列。</p><label>消息 <input id="message" maxlength="200" value="你好"></label><button id="invoke" disabled>执行回声</button><pre id="result"></pre>
+<script>
+let session;
+window.addEventListener("message", (event) => {
+  if (event.source !== parent) return;
+  const value = event.data;
+  if (value?.type === "iquops.plugin.ready" && value.protocolVersion === 1) {
+    session = value;
+    document.querySelector("#invoke").disabled = !value.actions.some(action => action.id === "echo");
+  } else if (session && value?.type === "iquops.plugin.result" && value.session === session.session && value.instanceId === session.instanceId) {
+    document.querySelector("#result").textContent = JSON.stringify(value, null, 2);
+  }
+});
+document.querySelector("#invoke").addEventListener("click", () => {
+  if (!session) return;
+  parent.postMessage({type:"iquops.plugin.invoke", protocolVersion:1, session:session.session, instanceId:session.instanceId, requestId:crypto.randomUUID(), action:"echo", arguments:{message:document.querySelector("#message").value}}, "*");
+});
+</script></body></html>

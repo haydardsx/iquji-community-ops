@@ -1,6 +1,7 @@
 package automation
 
 import (
+	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -43,6 +44,16 @@ func (call Call) validateGuide() error {
 	}
 	for field := range call.Args {
 		if field != "action" && !cmd.GuideField(field) {
+			return errors.New("AUTOMATION_ARGUMENT_INVALID")
+		}
+	}
+	// 证书引导仅携带资源定位，不允许把动作业务参数填入界面或提交。
+	if raw, present := call.Args["arguments"]; present {
+		if cmd.Name != "plugin_invoke" || (call.Args["pluginAction"] != "request" && call.Args["pluginAction"] != "release") {
+			return errors.New("AUTOMATION_ARGUMENT_INVALID")
+		}
+		var fields map[string]string
+		if json.Unmarshal([]byte(raw), &fields) != nil || len(fields) != 1 || strings.TrimSpace(fields["certificateId"]) == "" {
 			return errors.New("AUTOMATION_ARGUMENT_INVALID")
 		}
 	}

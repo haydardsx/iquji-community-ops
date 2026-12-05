@@ -4,11 +4,10 @@ import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useState } from "react";
 import { workspacePages } from "@/contracts/pages";
 import { swarmSampleConnectionFacts } from "@/features/servers/swarm-connection";
-import type { SwarmNodeRecord } from "@/features/swarm/components/SwarmNodesTable";
-import type { SwarmTaskRecord } from "@/features/swarm/components/SwarmTasksTable";
 import { useI18n } from "@/shared/i18n";
 import { OperationActivityDot } from "@/shared/operations/activity";
 import type { MonitoringServer } from "../api";
+import type { SwarmNodeRecord, SwarmTaskRecord } from "../swarm-types";
 
 export interface MonitoringSwarmNodeRowProps {
   node: SwarmNodeRecord;

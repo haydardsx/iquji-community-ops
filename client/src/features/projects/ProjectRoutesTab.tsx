@@ -10,10 +10,12 @@ import {
 } from "@iquji-community/web-component";
 import { IqujiIcon } from "@iquji-community/web-icons";
 import type { ReactNode } from "react";
-import { useMemo, useState } from "react";
+import { useContext, useMemo, useState } from "react";
 import type { ContainerPort, Domain, RouteRow, SwarmServiceConfig } from "@/contracts/types";
+import { PluginActionSlot, PluginWorkspaceSlots } from "@/features/plugins/PluginWorkspaceSlots";
 import { useI18n } from "@/shared/i18n";
 import { useConfirmedOperation } from "@/shared/operations/use-confirmed-operation";
+import { FieldHelp } from "@/shared/ui/field-help";
 import { OperationHistoryButton } from "@/shared/ui/operation-history";
 import { SectionPanel } from "@/shared/ui/section-panel";
 import { deleteRoute, disableRoute, publishRoute } from "./api";
@@ -25,6 +27,7 @@ type Action = "publish" | "disable" | "delete";
 export function ProjectRoutesTab({
   ports,
   applicationId,
+  selectedRouteId,
   routes,
   domains,
   services,
@@ -34,6 +37,7 @@ export function ProjectRoutesTab({
   gatewayField,
 }: {
   applicationId: string;
+  selectedRouteId?: string;
   routes: RouteRow[];
   domains: Domain[];
   services: SwarmServiceConfig[];
@@ -44,6 +48,13 @@ export function ProjectRoutesTab({
   gatewayField?: ReactNode;
 }) {
   const { t } = useI18n();
+  const workspaceSlots = useContext(PluginWorkspaceSlots);
+  const selectedRoute = selectedRouteId
+    ? routes.find((route) => route.id === selectedRouteId)
+    : undefined;
+  const visibleRoutes = selectedRouteId
+    ? routes.filter((route) => route.id === selectedRouteId)
+    : routes;
   const [editor, setEditor] = useState<{ route: RouteRow | null } | null>(null);
   const [pending, setPending] = useState<{ action: Action; route: RouteRow } | null>(null);
   const [retryPending, setRetryPending] = useState<{ action: Action; route: RouteRow } | null>(
@@ -193,12 +204,23 @@ export function ProjectRoutesTab({
     },
   ];
   return (
-    <div className="ops-form-stack">
+    <div className="ops-workspace-stack">
+      <PluginActionSlot>
+        <IconButton
+          compact
+          variant="ghost"
+          icon={<IqujiIcon decorative name="plus" />}
+          label={t("projects.routesAddInlet")}
+          disabled={!canAddRoute || unresolved}
+          onClick={() => setEditor({ route: null })}
+        />
+      </PluginActionSlot>
       <SectionPanel
         className="ops-routes-panel"
         icon="network"
-        title={t("projects.httpRoutes")}
-        description={t("projects.routesDraftPrompt")}
+        title={
+          selectedRoute?.domains.map((domain) => domain.name).join(", ") || t("projects.httpRoutes")
+        }
         actions={
           <div className="ops-row">
             <OperationHistoryButton
@@ -209,7 +231,7 @@ export function ProjectRoutesTab({
               <IqujiButton compact variant="secondary" onClick={() => setPending(retryPending)}>
                 {t("projects.retryLastRunOp")}
               </IqujiButton>
-            ) : (
+            ) : !workspaceSlots ? (
               <IqujiButton
                 compact
                 variant="secondary"
@@ -219,27 +241,33 @@ export function ProjectRoutesTab({
               >
                 {t("projects.routesAddInlet")}
               </IqujiButton>
-            )}
+            ) : null}
           </div>
         }
       >
         <div className="ops-routes-panel__content">
           {gatewayField ? (
             <div className="ops-routes-panel__gateway-bar">
-              <div className="ops-routes-panel__gateway-field">{gatewayField}</div>
-              <div className="ops-routes-panel__gateway-hint">
-                <IqujiIcon
-                  decorative
-                  name={gatewayReady ? "check-circle" : "circle-info"}
-                  size={14}
-                  className={gatewayReady ? "ops-routes-icon--ready" : "ops-routes-icon--info"}
-                />
-                <span>
-                  {gatewayReady
-                    ? t("projects.gatewayConfiguredPrompt")
-                    : t("projects.gatewayUnconfiguredPrompt")}
-                </span>
+              <div className="ops-routes-panel__gateway-copy">
+                <div className="ops-routes-panel__gateway-title">
+                  <span>{t("slb.gatewayServer")}</span>
+                  <FieldHelp label={t("slb.gatewayServer")} help={t("slb.gatewayHint")} />
+                </div>
+                <div className="ops-routes-panel__gateway-hint">
+                  <IqujiIcon
+                    decorative
+                    name={gatewayReady ? "check-circle" : "circle-info"}
+                    size={14}
+                    className={gatewayReady ? "ops-routes-icon--ready" : "ops-routes-icon--info"}
+                  />
+                  <span>
+                    {gatewayReady
+                      ? t("projects.gatewayConfiguredPrompt")
+                      : t("projects.gatewayUnconfiguredPrompt")}
+                  </span>
+                </div>
               </div>
+              <div className="ops-routes-panel__gateway-field">{gatewayField}</div>
             </div>
           ) : null}
           {dirty ? (
@@ -248,23 +276,25 @@ export function ProjectRoutesTab({
             </p>
           ) : null}
           <div className="ops-routes-panel__table-wrapper">
-            {routes.length ? (
+            {visibleRoutes.length ? (
               <IqujiDataTable
                 label={t("projects.routesTableLabel")}
                 columns={columns}
-                data={routes}
+                data={visibleRoutes}
               />
             ) : (
               <IqujiEmptyState
                 icon={<IqujiIcon decorative name="network" size={32} />}
-                title={t("projects.noRoutes")}
+                title={t(selectedRouteId ? "pluginProject.routeUnavailable" : "projects.noRoutes")}
                 body={
-                  services.length
-                    ? t("projects.routesEmptyWithServices")
-                    : t("projects.routesEmptyNoServices")
+                  selectedRouteId
+                    ? undefined
+                    : services.length
+                      ? t("projects.routesEmptyWithServices")
+                      : t("projects.routesEmptyNoServices")
                 }
                 action={
-                  !unresolved ? (
+                  !unresolved && !workspaceSlots && !selectedRouteId ? (
                     <IqujiButton
                       compact
                       variant="secondary"

@@ -1,0 +1,226 @@
+.ops-shared-environment {
+  display: flex;
+  flex-direction: column;
+  gap: var(--iquji-space-4, 16px);
+  width: 100%;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.ops-shared-environment__meta {
+  color: var(--iquji-color-muted);
+  font-size: 12px;
+}
+
+.ops-shared-environment__summary {
+  display: grid;
+  gap: var(--iquji-space-3, 12px);
+}
+
+.ops-shared-environment__summary-row {
+  align-items: center;
+  display: flex;
+  gap: var(--iquji-space-3, 12px);
+  min-width: 0;
+}
+
+.ops-shared-environment__copy {
+  display: grid;
+  flex: 1;
+  gap: 3px;
+  min-width: 0;
+}
+
+.ops-shared-environment__copy strong {
+  font-size: 14px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.ops-shared-environment__copy span {
+  color: var(--iquji-color-muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.ops-environment-entry.iquji-button {
+  align-items: center;
+  display: flex;
+  gap: 10px;
+  width: 100%;
+  height: auto;
+  min-height: 48px;
+  padding: 12px 16px;
+  border: 1px solid var(--iquji-color-border-subtle, var(--iquji-color-border));
+  border-radius: var(--iquji-radius-control, 8px);
+  font-size: 14px;
+  font-weight: 400;
+  text-align: left;
+}
+
+.ops-environment-entry__name {
+  flex: 1;
+}
+
+.ops-environment-toolbar,
+.ops-environment-toolbar__actions,
+.ops-environment-detail__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.ops-environment-toolbar__actions {
+  margin-left: auto;
+  gap: 8px;
+}
+
+.ops-environment-list,
+.ops-environment-detail__sections {
+  border: 1px solid var(--iquji-color-border-subtle, var(--iquji-color-border));
+  border-radius: var(--iquji-radius-panel, 12px);
+  overflow: hidden;
+}
+
+.ops-environment-resource.iquji-button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  height: auto;
+  min-height: 84px;
+  padding: 18px 20px;
+  gap: 14px;
+  border-radius: 0;
+  text-align: left;
+  font-weight: 400;
+}
+
+.ops-environment-resource + .ops-environment-resource {
+  border-top: 1px solid var(--iquji-color-border-subtle, var(--iquji-color-border));
+}
+
+.ops-environment-resource__copy {
+  display: grid;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+
+.ops-environment-resource__copy strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.ops-environment-resource__copy > span {
+  font-size: 12px;
+  color: var(--iquji-color-muted);
+  white-space: normal;
+}
+
+.ops-environment-detail {
+  display: grid;
+  gap: 20px;
+}
+
+.ops-environment-detail__header {
+  padding: 4px 0;
+}
+
+.ops-environment-setup {
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.ops-environment-setup p {
+  margin: 0;
+}
+
+.ops-environment-disclosure + .ops-environment-disclosure {
+  border-top: 1px solid var(--iquji-color-border-subtle, var(--iquji-color-border));
+}
+
+.ops-environment-disclosure > summary {
+  padding: 16px 20px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.ops-environment-disclosure > summary > span + span {
+  margin-left: 8px;
+  color: var(--iquji-color-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.ops-environment-disclosure > p {
+  margin: 0;
+  padding: 0 20px 16px;
+}
+
+.ops-environment-detail__items {
+  list-style: none;
+  margin: 0;
+  padding: 0 20px 16px;
+  display: grid;
+  gap: 12px;
+}
+
+.ops-environment-detail__items li {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.ops-environment-detail__items li > span:last-child {
+  color: var(--iquji-color-muted);
+  font-size: 12px;
+}
+
+.ops-environment-detail__facts {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0 20px 16px;
+}
+
+.ops-environment-detail__facts > div {
+  display: grid;
+  grid-template-columns: 100px minmax(0, 1fr);
+  gap: 12px;
+}
+
+.ops-environment-detail__facts dt {
+  color: var(--iquji-color-muted);
+  font-size: 12px;
+}
+
+.ops-environment-detail__facts dd {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  min-width: 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 560px) {
+  .ops-environment-resource.iquji-button {
+    padding: 14px 12px;
+    gap: 10px;
+  }
+  .ops-environment-toolbar__actions {
+    margin-left: 0;
+  }
+  .ops-environment-detail__facts > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+}

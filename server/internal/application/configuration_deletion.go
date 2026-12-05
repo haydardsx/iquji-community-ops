@@ -14,7 +14,7 @@ func validateConfigurationDeletion(state domain.State, collection, id string) er
 		}
 	}
 	if collection == "projects" {
-		if len(filterObjectsBy(state.Applications, "projectId", id)) > 0 {
+		if len(filterObjectsBy(state.Applications, "projectId", id)) > 0 || len(filterObjectsBy(state.ApplicationAssets, "projectId", id)) > 0 {
 			return errors.New("PROJECT_HAS_APPLICATIONS")
 		}
 		for _, task := range state.Tasks {

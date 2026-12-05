@@ -107,8 +107,9 @@ func ensureManagedVerificationEntry(state *domain.State, serverIDs []string) (do
 		now := domain.Now()
 		ingress = domain.Object{
 			"id": domain.NewID("ingress"), "name": managedIngressName,
-			"serverIds": sortedUniqueServerIDs(serverIDs),
-			"createdAt": now, "updatedAt": now,
+			"managedVerificationEntry": true,
+			"serverIds":                sortedUniqueServerIDs(serverIDs),
+			"createdAt":                now, "updatedAt": now,
 		}
 		state.Ingresses = append(state.Ingresses, ingress)
 	}
@@ -129,7 +130,7 @@ func ensureManagedVerificationEntry(state *domain.State, serverIDs []string) (do
 func findManagedIngress(state *domain.State, serverIDs []string) domain.Object {
 	expected := sortedUniqueServerIDs(serverIDs)
 	for _, ingress := range state.Ingresses {
-		if stringValue(ingress["name"]) != managedIngressName {
+		if !isManagedVerificationIngress(ingress) {
 			continue
 		}
 		if equalStringSlices(sortedUniqueServerIDs(objectStringSlice(ingress["serverIds"])), expected) {
@@ -137,6 +138,11 @@ func findManagedIngress(state *domain.State, serverIDs []string) domain.Object {
 		}
 	}
 	return nil
+}
+
+// 派生身份独立于展示名称；旧资料在首次保存时补齐标记。
+func isManagedVerificationIngress(ingress domain.Object) bool {
+	return ingress != nil && (ingress["managedVerificationEntry"] == true || stringValue(ingress["name"]) == managedIngressName)
 }
 
 // 网关集合按去重排序比较，顺序不同不应产生重复入口。
@@ -219,7 +225,7 @@ func cascadeOrphanIngress(state *domain.State, ingressID string) {
 	if ingressID == "" {
 		return
 	}
-	if ingress := findObject(state.Ingresses, ingressID); ingress == nil || stringValue(ingress["name"]) != managedIngressName {
+	if !isManagedVerificationIngress(findObject(state.Ingresses, ingressID)) {
 		return
 	}
 	for _, other := range state.Resolvers {

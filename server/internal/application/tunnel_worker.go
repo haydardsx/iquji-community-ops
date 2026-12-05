@@ -3,7 +3,6 @@ package application
 import (
 	"context"
 	"errors"
-	"strconv"
 	"strings"
 	"time"
 
@@ -11,6 +10,12 @@ import (
 )
 
 func (r *Runtime) executeStartFrpTunnel(ctx context.Context, task domain.Task) (string, error) {
+	if err := r.prepareTunnelFrps(ctx, task); err != nil {
+		_ = r.patchFrpTunnelRun(context.WithoutCancel(ctx), task.TargetID, func(run *domain.FrpTunnelRun) {
+			run.Status, run.ErrorSummary, run.FailedAt = frpTunnelStatusFailed, stableErrorCode(err, "FRP_DEPENDENCY_PREPARATION_FAILED"), domain.Now()
+		})
+		return "穿透依赖准备失败，已完成的实例保留，可修复后重试", err
+	}
 	input, err := r.frpTunnelExecutionInput(ctx, task.TargetID, task, true)
 	if err != nil {
 		_ = r.patchFrpTunnelRun(ctx, task.TargetID, func(run *domain.FrpTunnelRun) {
@@ -210,6 +215,9 @@ func (r *Runtime) frpTunnelExecutionInput(ctx context.Context, runID string, tas
 
 func (r *Runtime) frpTunnelExecutionInputFromState(ctx context.Context, state domain.State, run domain.FrpTunnelRun, task domain.Task, requireToken bool) (FrpTunnelExecutionInput, error) {
 	if requireToken {
+		if err := frpsPluginTunnelGuard(state, run.ServerID); err != nil {
+			return FrpTunnelExecutionInput{}, err
+		}
 		if reasons := frpTunnelAssetBlockers(state, run.Mappings); len(reasons) > 0 {
 			return FrpTunnelExecutionInput{}, errors.New("FRP_TUNNEL_PREVIEW_BLOCKED:" + strings.Join(reasons, ","))
 		}
@@ -233,25 +241,39 @@ func (r *Runtime) frpTunnelExecutionInputFromState(ctx context.Context, state do
 	} else if requireToken {
 		return FrpTunnelExecutionInput{}, errors.New("FRP_TOKEN_SECRET_REQUIRED")
 	}
+	gatewayServer, gatewayKey, err := r.frpGatewayExecutionBinding(ctx, state, run, requireToken)
+	if err != nil {
+		return FrpTunnelExecutionInput{}, err
+	}
+	certificates := map[string]string{}
+	if requireToken {
+		certificates, err = frpGatewayCertificates(state, run.ServerID, run.GatewayServerID, run.Mappings)
+		if err != nil {
+			return FrpTunnelExecutionInput{}, err
+		}
+	}
 	proxyURL, err := r.frpcProxyURL(ctx, server)
 	if err != nil {
 		return FrpTunnelExecutionInput{}, err
 	}
 	return FrpTunnelExecutionInput{
 
-		CertResolver:     r.Config.TraefikCertResolver,
-		proxyURL:         proxyURL,
-		Run:              run,
-		Server:           cloneObject(server),
-		SSHKey:           sshKey,
-		Token:            token,
-		FrpcPath:         r.Config.FrpcPath,
-		FrpcDNSServer:    r.Config.FrpcDNSServer,
-		StateDir:         r.Config.StateDir,
-		RepositoryRoot:   r.Config.RepositoryRoot,
-		TraefikNetwork:   r.Config.SwarmNetwork,
-		TraefikHTTPPort:  r.Config.TraefikHTTPPort,
-		TraefikHTTPSPort: r.Config.TraefikHTTPSPort,
+		CertResolver:        r.Config.TraefikCertResolver,
+		proxyURL:            proxyURL,
+		Run:                 run,
+		Server:              cloneObject(server),
+		GatewayCertificates: certificates,
+		GatewayServer:       gatewayServer,
+		GatewaySSHKey:       gatewayKey,
+		SSHKey:              sshKey,
+		Token:               token,
+		FrpcPath:            r.Config.FrpcPath,
+		FrpcDNSServer:       r.Config.FrpcDNSServer,
+		StateDir:            r.Config.StateDir,
+		RepositoryRoot:      r.Config.RepositoryRoot,
+		TraefikNetwork:      r.Config.SwarmNetwork,
+		TraefikHTTPPort:     r.Config.TraefikHTTPPort,
+		TraefikHTTPSPort:    r.Config.TraefikHTTPSPort,
 		LogStep: func(source string, phase string, level string, message string) {
 			r.appendRuntimeMessage(task, source, phase, level, message)
 		},
@@ -289,8 +311,4 @@ func (r *Runtime) patchFrpTunnelRunWithSecretDeletion(ctx context.Context, runID
 
 func isLocalTCPPortUnreachable(err error) bool {
 	return err != nil && strings.Contains(err.Error(), "LOCAL_TCP_PORT_UNREACHABLE")
-}
-
-func intString(value int) string {
-	return strconv.Itoa(value)
 }

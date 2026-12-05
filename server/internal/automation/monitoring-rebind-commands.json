@@ -1,0 +1,4 @@
+[
+ {"name":"monitoring_agent_rebind_preview","description":"只读核验旧监控 Agent 与目标服务器的 SSH、配置、服务及现场报告身份，返回重绑定修订","fields":["target","sourceAgentId"],"required":["target","sourceAgentId"],"confirm":false,"guide":true,"group":"data"},
+ {"name":"monitoring_agent_rebind","description":"确认后仅重绑定指定监控 Agent 的服务器身份并保留安装身份及全部历史；中断后可指定 recoveryOperationId 恢复","fields":["target","sourceAgentId","revision","requestKey","recoveryOperationId"],"required":["target","sourceAgentId","revision","requestKey"],"confirm":true,"guide":true,"group":"operations"}
+]

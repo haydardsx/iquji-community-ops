@@ -66,7 +66,7 @@ func TestSensitiveBackupRestoreRoundTripUsesRealSecretMaterial(t *testing.T) {
 		t.Fatalf("preview restore: %v", err)
 	}
 	if len(restorePreview.Blockers) != 0 || len(restorePreview.MissingSecretRefs) != 0 {
-		t.Fatal("verified sensitive restore should be ready")
+		t.Fatalf("verified sensitive restore should be ready: blockers=%v conflicts=%v missing=%v", restorePreview.Blockers, restorePreview.Conflicts, restorePreview.MissingSecretRefs)
 	}
 	task, err := runtime.CreateRestoreTask(ctx, domain.RestoreExecuteRequest{
 		UploadID:      upload.UploadID,

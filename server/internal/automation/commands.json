@@ -1,5 +1,5 @@
 {
-  "version": 4,
+  "version": 5,
   "limits": {
     "maxClientNameBytes": 100,
     "maxTargetsPerCommand": 100,
@@ -20,20 +20,13 @@
     "projects": {
       "path": "/projects",
       "tabs": [
-        "applications",
-        "source",
-        "runtime",
-        "container",
-        "routes",
-        "variables",
-        "logs"
+        "applications"
       ]
     },
     "servers": {
       "path": "/servers",
       "tabs": [
-        "overview",
-        "runtime"
+        "overview"
       ]
     },
     "settings": {
@@ -41,22 +34,38 @@
       "tabs": [
         "appearance",
         "general",
-        "secrets",
-        "application-templates",
-        "domain-certificates",
         "network",
         "backup",
         "automation"
       ]
     },
-    "tunnels": {
-      "path": "/tunnels",
+    "plugins": {
+      "path": "/plugins",
       "tabs": [
-        "overview",
-        "probe",
-        "history",
-        "config"
+        "access",
+        "cluster",
+        "tunnels",
+        "certificates",
+        "accounts",
+        "readiness",
+        "monitoring",
+        "instances",
+        "extension",
+        "deployments",
+        "jenkins"
       ]
+    },
+    "domains": {
+      "path": "/domains",
+      "tabs": []
+    },
+    "secrets": {
+      "path": "/secrets",
+      "tabs": []
+    },
+    "application-templates": {
+      "path": "/application-templates",
+      "tabs": []
     }
   },
   "commands": [
@@ -161,7 +170,7 @@
     },
     {
       "name": "application_runtime",
-      "description": "查看应用运行服务与副本",
+      "description": "查看应用运行服务与副本；target 为部署 ID，旧应用 ID 仅在唯一部署且部署另有授权时兼容",
       "fields": [
         "target"
       ],
@@ -173,7 +182,7 @@
     },
     {
       "name": "container_logs",
-      "description": "读取服务的容器标准输出与错误输出",
+      "description": "读取服务的容器标准输出与错误输出；target 为部署 ID，旧应用 ID 仅在唯一部署且部署另有授权时兼容",
       "fields": [
         "target",
         "slot"
@@ -187,7 +196,7 @@
     },
     {
       "name": "application_log_configure",
-      "description": "设置应用日志查询命令，argv 为 JSON 字符串数组，空数组清除命令",
+      "description": "设置应用日志查询命令，argv 为 JSON 字符串数组，空数组清除命令；target 为部署 ID，旧应用 ID 仅在唯一部署且部署另有授权时兼容",
       "fields": [
         "target",
         "argv"
@@ -202,7 +211,7 @@
     },
     {
       "name": "application_logs",
-      "description": "在指定副本执行已配置的日志查询命令",
+      "description": "在指定副本执行已配置的日志查询命令；target 为部署 ID，旧应用 ID 仅在唯一部署且部署另有授权时兼容",
       "fields": [
         "target",
         "slot",
@@ -218,7 +227,7 @@
     },
     {
       "name": "application_release",
-      "description": "构建并发布应用，requestKey 用于重试",
+      "description": "构建并发布应用，requestKey 用于重试；target 为部署 ID，旧应用 ID 仅在唯一部署且部署另有授权时兼容",
       "fields": [
         "target",
         "requestKey"
@@ -233,7 +242,7 @@
     },
     {
       "name": "application_restart",
-      "description": "重启应用，requestKey 用于重试",
+      "description": "重启应用，requestKey 用于重试；target 为部署 ID，旧应用 ID 仅在唯一部署且部署另有授权时兼容",
       "fields": [
         "target",
         "requestKey"
@@ -383,12 +392,19 @@
     },
     {
       "name": "page_open",
-      "description": "定位页面和对象，page 取 home、projects、servers、tunnels、settings",
+      "description": "定位首页、资产、插件、模板或设置；projects target 为项目，application 为应用资产。plugins 使用 plugin；部署及 Tiny SLB 应用入口使用 target 项目、application 资产、deployment 部署；部署 section 为 source/runtime/container/variables/logs。实例 target 为服务器，certificate 为实例所属证书，domain 为域名，drawer 为 install/packages。",
       "fields": [
         "page",
         "target",
         "application",
-        "tab"
+        "tab",
+        "plugin",
+        "instance",
+        "section",
+        "certificate",
+        "deployment",
+        "domain",
+        "drawer"
       ],
       "required": [
         "page"
@@ -465,13 +481,84 @@
         "application",
         "field",
         "slot",
-        "task"
+        "task",
+        "instance",
+        "pluginAction",
+        "package",
+        "plugin",
+        "section",
+        "certificate",
+        "arguments",
+        "template",
+        "deployment",
+        "domain",
+        "drawer"
       ],
       "required": [
         "action"
       ],
       "confirm": false,
       "group": "window"
+    },
+    {
+      "group": "data",
+      "name": "application_generations",
+      "description": "查询应用当前代、待清理旧代和未完成发布；target 为部署 ID，旧应用 ID 仅在唯一部署且部署另有授权时兼容",
+      "fields": [
+        "target"
+      ],
+      "required": [
+        "target"
+      ],
+      "confirm": false,
+      "guide": true
+    },
+    {
+      "group": "operations",
+      "name": "application_generation_cleanup",
+      "description": "显式删除保留旧代，可能中断旧连接；target 为部署 ID，旧应用 ID 仅在唯一部署且部署另有授权时兼容",
+      "fields": [
+        "target",
+        "generation",
+        "requestKey"
+      ],
+      "required": [
+        "target",
+        "generation",
+        "requestKey"
+      ],
+      "confirm": true,
+      "guide": true
+    },
+    {
+      "group": "operations",
+      "name": "application_generation_recover",
+      "description": "恢复原发布代际，核验远端实际修订后完成切流；target 为部署 ID，旧应用 ID 仅在唯一部署且部署另有授权时兼容",
+      "fields": [
+        "target",
+        "generation",
+        "requestKey"
+      ],
+      "required": [
+        "target",
+        "generation",
+        "requestKey"
+      ],
+      "confirm": true,
+      "guide": true
+    },
+    {
+      "name": "release_check",
+      "description": "检查官方稳定版更新；仅返回版本和浏览器下载页面，不下载或安装",
+      "fields": [
+        "target"
+      ],
+      "required": [
+        "target"
+      ],
+      "confirm": false,
+      "group": "data",
+      "guide": true
     }
   ]
 }

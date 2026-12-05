@@ -190,7 +190,7 @@ export function RouteDialog({
           </>
         }
       >
-        <div className="ops-form-stack">
+        <div className="ops-form-stack ops-form-reading">
           <Controller
             control={form.control}
             name="domainIds"
@@ -317,8 +317,9 @@ export function RouteDialog({
               </IqujiButton>
             </div>
             {rows.fields.map((row, index) => (
-              <div className="ops-route-rule" key={row.id}>
+              <div className="ops-route-rule ops-form-grid" key={row.id}>
                 <IqujiField
+                  className="ops-col-span-2"
                   label={t("projects.routesPath")}
                   error={form.formState.errors.rules?.[index]?.path?.message}
                 >
@@ -345,8 +346,18 @@ export function RouteDialog({
                     </IqujiField>
                   )}
                 />
+                <IqujiButton
+                  className="ops-form-grid-action"
+                  compact
+                  variant="ghost"
+                  disabled={rows.fields.length === 1 || mutation.isPending}
+                  onClick={() => rows.remove(index)}
+                >
+                  {t("common.remove")}
+                </IqujiButton>
                 {rules[index]?.pathHandling === "rewrite" ? (
                   <IqujiField
+                    className="ops-col-span-2"
                     label={t("projects.routesRewriteTarget")}
                     error={form.formState.errors.rules?.[index]?.rewriteTargetPath?.message}
                   >
@@ -356,14 +367,6 @@ export function RouteDialog({
                     />
                   </IqujiField>
                 ) : null}
-                <IqujiButton
-                  compact
-                  variant="ghost"
-                  disabled={rows.fields.length === 1 || mutation.isPending}
-                  onClick={() => rows.remove(index)}
-                >
-                  {t("common.remove")}
-                </IqujiButton>
               </div>
             ))}
           </section>

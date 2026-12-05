@@ -1,0 +1,256 @@
+[
+  {
+    "name": "server_shared_environment",
+    "description": "查询指定服务器共享容器环境、集群成员、使用者与维护影响；不执行安装或维护",
+    "fields": [
+      "target"
+    ],
+    "required": [
+      "target"
+    ],
+    "confirm": false,
+    "guide": true,
+    "group": "data"
+  },
+  {
+    "name": "plugin_packages",
+    "description": "查询插件包及版本、权限、动作声明",
+    "fields": [
+      "target"
+    ],
+    "required": [
+      "target"
+    ],
+    "confirm": false,
+    "guide": true,
+    "group": "data"
+  },
+  {
+    "name": "plugin_instances",
+    "description": "查询指定服务器插件实例和健康状态",
+    "fields": [
+      "target"
+    ],
+    "required": [
+      "target"
+    ],
+    "confirm": false,
+    "guide": true,
+    "group": "data"
+  },
+  {
+    "name": "plugin_import",
+    "description": "导入固定摘要插件包；target 为插件ID@版本，内容使用Base64",
+    "fields": [
+      "target",
+      "packageBase64",
+      "requestKey"
+    ],
+    "required": [
+      "target",
+      "packageBase64",
+      "requestKey"
+    ],
+    "confirm": true,
+    "guide": true,
+    "group": "operations"
+  },
+  {
+    "name": "plugin_remove_package",
+    "description": "删除无业务引用的外部插件包",
+    "fields": [
+      "target",
+      "requestKey"
+    ],
+    "required": [
+      "target",
+      "requestKey"
+    ],
+    "confirm": true,
+    "guide": true,
+    "group": "operations"
+  },
+  {
+    "name": "plugin_install",
+    "description": "安装插件；target 为服务器ID。重试失败安装时传原instance及相同package，沿用原配置与权限",
+    "fields": [
+      "target",
+      "package",
+      "instance",
+      "config",
+      "permissions",
+      "hostBindings",
+      "requestKey"
+    ],
+    "required": [
+      "target",
+      "package",
+      "requestKey"
+    ],
+    "confirm": true,
+    "guide": true,
+    "group": "operations"
+  },
+  {
+    "name": "plugin_configure",
+    "description": "配置并批准实例权限插件；target 为服务器ID",
+    "fields": [
+      "target",
+      "instance",
+      "requestKey",
+      "package",
+      "config",
+      "permissions",
+      "hostBindings"
+    ],
+    "required": [
+      "target",
+      "instance",
+      "requestKey"
+    ],
+    "confirm": true,
+    "guide": true,
+    "group": "operations"
+  },
+  {
+    "name": "plugin_start",
+    "description": "启动插件；target 为服务器ID",
+    "fields": [
+      "target",
+      "instance",
+      "requestKey"
+    ],
+    "required": [
+      "target",
+      "instance",
+      "requestKey"
+    ],
+    "confirm": true,
+    "guide": true,
+    "group": "operations"
+  },
+  {
+    "name": "plugin_stop",
+    "description": "停止插件；target 为服务器ID",
+    "fields": [
+      "target",
+      "instance",
+      "requestKey"
+    ],
+    "required": [
+      "target",
+      "instance",
+      "requestKey"
+    ],
+    "confirm": true,
+    "guide": true,
+    "group": "operations"
+  },
+  {
+    "name": "plugin_upgrade",
+    "description": "升级且失败回退插件；target 为服务器ID",
+    "fields": [
+      "target",
+      "instance",
+      "requestKey",
+      "package",
+      "config",
+      "permissions",
+      "hostBindings"
+    ],
+    "required": [
+      "target",
+      "instance",
+      "requestKey"
+    ],
+    "confirm": true,
+    "guide": true,
+    "group": "operations"
+  },
+  {
+    "name": "plugin_uninstall",
+    "description": "卸载插件；target 为服务器ID",
+    "fields": [
+      "target",
+      "instance",
+      "requestKey"
+    ],
+    "required": [
+      "target",
+      "instance",
+      "requestKey"
+    ],
+    "confirm": true,
+    "guide": true,
+    "group": "operations"
+  },
+  {
+    "name": "plugin_invoke",
+    "description": "调用已声明且授权的动作插件；target 为服务器ID",
+    "fields": [
+      "target",
+      "instance",
+      "requestKey",
+      "pluginAction",
+      "arguments"
+    ],
+    "required": [
+      "target",
+      "instance",
+      "requestKey",
+      "pluginAction"
+    ],
+    "confirm": true,
+    "guide": true,
+    "group": "operations"
+  },
+  {
+    "name": "gateway_health",
+    "description": "回读指定服务器网关实际修订和目标健康状态",
+    "fields": [
+      "target"
+    ],
+    "required": [
+      "target"
+    ],
+    "confirm": false,
+    "guide": true,
+    "group": "data"
+  },
+  {
+    "name": "template_install_preview",
+    "description": "预览模板组合安装，target 为应用资产 ID；服务器另需 plugin_install 授权",
+    "fields": [
+      "target",
+      "template",
+      "input"
+    ],
+    "required": [
+      "target",
+      "template",
+      "input"
+    ],
+    "confirm": false,
+    "guide": true,
+    "group": "operations"
+  },
+  {
+    "name": "template_install",
+    "description": "按预览修订安装插件并创建独立部署；支持原操作恢复",
+    "fields": [
+      "target",
+      "template",
+      "input",
+      "requestKey"
+    ],
+    "required": [
+      "target",
+      "template",
+      "input",
+      "requestKey"
+    ],
+    "confirm": true,
+    "guide": true,
+    "group": "operations"
+  }
+]

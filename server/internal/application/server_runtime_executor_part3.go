@@ -90,6 +90,11 @@ func (r *Runtime) validateDockerUninstall(ctx context.Context, serverID string) 
 		return errors.New("SERVER_NOT_FOUND")
 	}
 	impact := calculateServerReferenceImpact(state, serverID)
+	for _, instance := range state.PluginInstances {
+		if instance["serverId"] == serverID && (instance["pluginId"] != "iquops-health" || monitoringPluginLegacyService(instance)) {
+			return errors.New("DOCKER_UNINSTALL_BLOCKED_PLUGIN")
+		}
+	}
 	for _, guard := range []struct {
 		reason string
 		code   string
@@ -136,6 +141,13 @@ func (r *Runtime) executeInstallMonitoringAgent(ctx context.Context, task domain
 }
 
 func (r *Runtime) executeUninstallMonitoringAgent(ctx context.Context, task domain.Task) (string, error) {
+	state, err := r.Store.LoadState(ctx)
+	if err != nil {
+		return "读取监控 Agent 引用失败", err
+	}
+	if err = monitoringAgentRemovalGuard(state, task.TargetID); err != nil {
+		return "监控 Agent 已由插件实例管理", err
+	}
 	if r.ServerRuntimeExecutor == nil {
 		return "server runtime executor is not configured", errors.New("SERVER_RUNTIME_EXECUTOR_NOT_CONFIGURED")
 	}
@@ -183,16 +195,18 @@ func (r *Runtime) applyMonitoringAgentInstallResult(ctx context.Context, serverI
 		}
 		prior := findObjectBy(state.MonitoringAgents, "serverId", serverID)
 		upsertStateObjectByKey(&state.MonitoringAgents, "serverId", serverID, domain.Object{
-			"id":              firstNonEmptyString(stringValue(prior["id"]), stringValue(agent["id"]), domain.NewID("agent")),
-			"serverId":        serverID,
-			"version":         agent["version"],
-			"protocolVersion": numberOrDefault(agent["protocolVersion"], 1),
-			"status":          "online",
-			"capabilities":    objectStringSlice(agent["capabilities"]),
-			"installedAt":     now,
-			"lastHeartbeatAt": now,
-			"createdAt":       firstNonEmptyString(stringValue(prior["createdAt"]), now),
-			"updatedAt":       now,
+			"id":               firstNonEmptyString(stringValue(prior["id"]), stringValue(agent["id"]), domain.NewID("agent")),
+			"pluginInstanceId": prior["pluginInstanceId"],
+			"serverId":         serverID,
+			"version":          agent["version"],
+			"protocolVersion":  numberOrDefault(agent["protocolVersion"], 1),
+			"status":           "online",
+			"capabilities":     objectStringSlice(agent["capabilities"]),
+			"installedAt":      firstNonEmptyString(stringValue(prior["installedAt"]), now),
+			"lifecycleAt":      now,
+			"lastHeartbeatAt":  now,
+			"createdAt":        firstNonEmptyString(stringValue(prior["createdAt"]), now),
+			"updatedAt":        now,
 		})
 		clearMonitoringPoll(findObjectBy(state.MonitoringAgents, "serverId", serverID))
 		delete(findObjectBy(state.MonitoringAgents, "serverId", serverID), "lastSampleAt")
@@ -215,6 +229,7 @@ func (r *Runtime) applyMonitoringAgentUninstallResult(ctx context.Context, serve
 			"status":          "not_installed",
 			"capabilities":    []string{},
 			"installedAt":     now,
+			"lifecycleAt":     now,
 			"createdAt":       now,
 			"updatedAt":       now,
 		})
@@ -292,18 +307,28 @@ func applyServerRuntimeMetrics(state *domain.State, serverID string, metrics dom
 	}
 	if agentValue, ok := metrics["agent"].(bool); ok && !agentValue {
 		agent := findObjectBy(state.MonitoringAgents, "serverId", serverID)
+		// 停止只改变运行状态，不得把保留的 Agent 身份和插件归属当作卸载清空。
+		if agent != nil && (agent["status"] == "stopped" || metrics["agentStatus"] == "stopped") {
+			agent["status"], agent["updatedAt"] = "stopped", now
+			clearMonitoringPoll(agent)
+			return
+		}
 		if monitoringAgentInstalled(agent) {
 			agent["status"] = "offline"
 			agent["updatedAt"] = now
 			clearMonitoringPoll(agent)
 			return
 		}
+		status := "not_installed"
+		if metrics["agentStatus"] == "stopped" {
+			status = "stopped"
+		}
 		upsertStateObjectByKey(&state.MonitoringAgents, "serverId", serverID, domain.Object{
 			"id":              domain.NewID("agent"),
 			"serverId":        serverID,
 			"version":         "local",
 			"protocolVersion": 1,
-			"status":          "not_installed",
+			"status":          status,
 			"capabilities":    []string{},
 			"installedAt":     now,
 			"createdAt":       now,

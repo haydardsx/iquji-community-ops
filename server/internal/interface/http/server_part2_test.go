@@ -438,6 +438,12 @@ func TestServerRuntimeEmptyActionBodiesAreStrictEmptyObject(t *testing.T) {
 		response := api.request(t, http.MethodPost, item.path, map[string]any{})
 		if response.StatusCode != http.StatusOK {
 			body := decodeTestJSON[map[string]any](t, response)
+			if item.action == "install_traefik_gateway" || item.action == "uninstall_traefik_gateway" {
+				if body["errorCode"] != "GATEWAY_DRIVER_LIFECYCLE_REQUIRED" {
+					t.Fatalf("旧组件接口没有拒绝绕过网关生命周期：%v", body)
+				}
+				continue
+			}
 			// Uninstall may be blocked by impact analysis; body contract is the focus.
 			if response.StatusCode == http.StatusConflict {
 				if body["errorCode"] == "INVALID_JSON" {

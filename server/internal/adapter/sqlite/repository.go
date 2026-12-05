@@ -129,6 +129,9 @@ func (s *Store) bootstrap(ctx context.Context) error {
 		if err := migrateReferencedApplicationCredentials(ctx, conn, &current); err != nil {
 			return err
 		}
+		if err := migrateGenericSecretRevisions(ctx, conn, &current); err != nil {
+			return err
+		}
 		current.StripUserReferences()
 		return writeCurrentStateConn(ctx, conn, current)
 	})

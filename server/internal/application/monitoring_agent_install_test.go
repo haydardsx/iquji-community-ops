@@ -58,19 +58,22 @@ func TestMonitoringAgentActivationAndRollbackUseAtomicFiles(t *testing.T) {
 			}
 			defer previous.Close()
 			write(".pending-install/new-binary", "new")
+			write(".pending-install/new-unit", monitoringAgentUnit())
 			if !update {
 				write(".pending-install/new-config", "new-config")
-				write(".pending-install/new-unit", "new-unit")
 			}
 			action("activate")
 			old := make([]byte, 3)
 			if _, err := previous.Read(old); err != nil || string(old) != "old" || read("iquops-monitoring-agent") != "new" {
 				t.Fatal("新上传改写了旧进程的文件")
 			}
-			if update && (read("config.json") != "old-config" || read("unit") != "old-unit" || strings.Contains(read("operations"), "daemon-reload")) {
-				t.Fatal("在线更新改写了配置或服务定义")
+			if update && read("config.json") != "old-config" {
+				t.Fatal("在线更新改写了既有身份配置")
 			}
-			if !update && (read("config.json") != "new-config" || read("unit") != "new-unit") {
+			if strings.Contains(read("unit"), "docker.service") || !strings.Contains(read("operations"), "daemon-reload") {
+				t.Fatal("监控 Agent 未采用独立于 Docker 的服务定义")
+			}
+			if !update && read("config.json") != "new-config" {
 				t.Fatal("重新安装未应用新配置")
 			}
 			action("recover")

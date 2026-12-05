@@ -108,6 +108,9 @@ func TestConfigurationDeletionRequiresRemoteCleanupAndPreservesHistory(t *testin
 	if len(state.Applications) != 0 || len(state.ApplicationDeploymentConfigs) != 0 || len(state.Routes) != 0 || len(state.RuntimeLogs) != 1 {
 		t.Fatal("空应用删除未原子清理草稿或删除了历史")
 	}
+	if err := runtime.DeleteApplicationAsset(ctx, "app_one"); err != nil {
+		t.Fatal(err)
+	}
 	if err := runtime.DeleteObject(ctx, "projects", "prj_one"); err != nil {
 		t.Fatal(err)
 	}

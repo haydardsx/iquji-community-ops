@@ -146,8 +146,11 @@ function ProjectBranch({
             {appCount}
           </span>
           <ApplicationInputStatus status={projectStatus} />
-          <OperationActivityDot scope={{ projectId: project.id }} />
         </IqujiButton>
+        <OperationActivityDot
+          scope={{ projectId: project.id, navigation: "projects" }}
+          interactive
+        />
 
         {!project.builtin && (
           <div className="ops-tree-actions">
@@ -208,8 +211,11 @@ function ProjectBranch({
                   {app.name}
                 </span>
                 <ApplicationInputStatus status={app.inputStatus} />
-                <OperationActivityDot scope={{ applicationId: app.id }} />
               </IqujiButton>
+              <OperationActivityDot
+                scope={{ assetApplicationId: app.id, navigation: "projects" }}
+                interactive
+              />
             </div>
           ))}
 

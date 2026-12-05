@@ -16,7 +16,15 @@ func persistServerProbeSnapshot(state *domain.State, serverID string, result dom
 	checkedAt := firstNonEmptyString(stringValue(result["checkedAt"]), domain.Now())
 	health := objectMapFromAny(server["health"])
 	health["checkedAt"] = checkedAt
-	health["checks"] = objectSlice(result["checks"])
+	raw := result["componentChecks"]
+	if raw == nil {
+		raw = result["checks"]
+	}
+	health["componentChecks"] = raw
+	if result["pluginProbes"] != nil {
+		health["pluginProbes"] = result["pluginProbes"]
+	}
+	health["checks"] = serverPluginChecks(*state, serverID, health)
 	metrics := objectMapFromAny(health["metrics"])
 	metrics["checkedAt"] = checkedAt
 	health["metrics"] = metrics
@@ -99,6 +107,7 @@ func (r *Runtime) ServerHealth(ctx context.Context, serverID string) (map[string
 		builder.Check("SERVER_SSH_UNVERIFIED", "server", "health", subject, domain.CheckOutcomeWarning, domain.CheckSeverityWarning, false, "尚未执行远端运行时探测", nil)
 		return processResponse(builder.Report(), "serverHealth", health), nil
 	}
+	health["checks"] = serverPluginChecks(state, serverID, health)
 	report := serverSnapshotReport(server, health)
 	health["checks"] = report.Checks
 	return processResponse(report, "serverHealth", health), nil

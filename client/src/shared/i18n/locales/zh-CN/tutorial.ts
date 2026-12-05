@@ -1,4 +1,17 @@
 export const zhCNTutorial = {
+  "tutorial.workspace.domains.title": "管理域名资产",
+  "tutorial.workspace.domains.description": "按照层级浏览域名资产；访问入口和证书由对应插件管理。",
+  "tutorial.workspace.secrets.title": "统一管理密钥",
+  "tutorial.workspace.secrets.description":
+    "创建通用密钥并用标签分类，在需要凭据的资源中安全引用。",
+  "tutorial.workspace.application-templates.title": "组合应用模板",
+  "tutorial.workspace.application-templates.description":
+    "组合应用与插件依赖，选择服务器批量安装，并导入或导出可复用模板。",
+
+  "tutorial.guide.pluginOperation": "在此查看或操作指定插件；由你确认后执行。",
+  "tutorial.guide.application_generation_recover": "选择未完成代际，确认后恢复原发布。",
+  "tutorial.guide.application_generations": "查看当前版本和待清理版本。",
+  "tutorial.guide.application_generation_cleanup": "选择保留的服务，确认连接中断风险后清理。",
   "tutorial.guide.server_deployments": "读取指定服务器最近一次盘点及待补齐项。",
   "tutorial.guide.server_deployments_refresh": "读取受管服务与网关并更新本机项目清单。",
   "tutorial.guide.server_deployment_adopt": "点击高亮的登记按钮，核对项目和应用后确认。",
@@ -36,12 +49,12 @@ export const zhCNTutorial = {
   "tutorial.workspace.projects.description": "使用新建项目按钮组织应用，或从左侧列表进入现有项目。",
   "tutorial.workspace.servers.title": "登记服务器",
   "tutorial.workspace.servers.description":
-    "从此处添加服务器，再在详情中检测 Docker、Swarm 和 Jenkins。",
+    "从此处添加服务器，再在详情中管理 SSH 连接和 Docker 环境。",
   "tutorial.workspace.tunnels.title": "配置隧道",
   "tutorial.workspace.tunnels.description": "使用新建隧道按钮选择代理服务器和转发规则。",
   "tutorial.workspace.settings.title": "查找工作区设置",
   "tutorial.workspace.settings.description":
-    "在此搜索设置分类，例如应用模板、凭据或自动化授权。选择常规可查看控制面的版本和运行位置。",
+    "管理外观、网络代理、备份和自动化授权。选择常规可查看控制面的版本和运行位置。",
   "tutorial.project-create.open.title": "打开新建项目表单",
   "tutorial.project-create.open.description":
     "点击高亮的新建项目按钮打开表单，教程将定位到名称字段。",

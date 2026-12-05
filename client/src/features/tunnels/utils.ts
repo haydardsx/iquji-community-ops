@@ -1,17 +1,6 @@
 import { operationBlockerMessage } from "@/shared/api/client";
 import type { FrpTunnelDetail, TunnelStatusTone } from "./types";
 
-export const TUNNEL_STATUS_MAP: Record<string, { label: string; tone: TunnelStatusTone }> = {
-  running: { label: "运行中", tone: "success" },
-  stopped: { label: "已停止", tone: "neutral" },
-  starting: { label: "启动中", tone: "info" },
-  stopping: { label: "停止中", tone: "warning" },
-  failed: { label: "异常失败", tone: "danger" },
-  cleanup_required: { label: "需清理", tone: "warning" },
-  pending_confirmation: { label: "待确认", tone: "info" },
-  cancelled: { label: "已取消", tone: "neutral" },
-};
-
 const TUNNEL_STATUS_KEYS: Record<
   string,
   { key: string; defaultLabel: string; tone: TunnelStatusTone }

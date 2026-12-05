@@ -63,6 +63,22 @@ func validateBackupPayloadStructure(payload domain.BackupPayload, effective []do
 		return nil
 	}
 	if payload.Projects != nil {
+		assets := map[string]bool{}
+		for _, item := range payload.Projects.ApplicationAssets {
+			id := stringValue(item["id"])
+			if !deploymentID(id) || assets[id] || !deploymentName(stringValue(item["name"])) || findObject(payload.Projects.Projects, stringValue(item["projectId"])) == nil {
+				return fmt.Errorf("%w:application-asset", ErrBackupArchiveIntegrity)
+			}
+			assets[id] = true
+		}
+		if payload.Projects.ApplicationAssets != nil {
+			for _, item := range payload.Projects.Applications {
+				parent := stringValue(item["parentApplicationId"])
+				if !assets[parent] || findObject(payload.Projects.ApplicationAssets, parent)["projectId"] != item["projectId"] {
+					return fmt.Errorf("%w:deployment-parent", ErrBackupArchiveIntegrity)
+				}
+			}
+		}
 		templates := map[string]bool{}
 		for _, item := range payload.Projects.ApplicationTemplates {
 			id := domain.StringValue(item["id"])
@@ -86,6 +102,15 @@ func validateBackupPayloadStructure(payload domain.BackupPayload, effective []do
 		}
 	}
 	if payload.Servers != nil {
+		if err := validateArchivedPlugins(payload.Servers); err != nil {
+			return err
+		}
+		if err := registerObjects("plugin_package", payload.Servers.PluginPackages); err != nil {
+			return err
+		}
+		if err := registerObjects("plugin_instance", payload.Servers.PluginInstances); err != nil {
+			return err
+		}
 		for _, server := range payload.Servers.Servers {
 			if err := validateArchivedServerConnection(server); err != nil {
 				return fmt.Errorf("%w:server-connection", ErrBackupArchiveIntegrity)
@@ -99,6 +124,11 @@ func validateBackupPayloadStructure(payload domain.BackupPayload, effective []do
 		}
 	}
 	if payload.DomainsCertificates != nil {
+		for _, account := range payload.DomainsCertificates.CertificateAccounts {
+			if err := validateCertificateAccountDefinition(CertificateAccountInput{Name: stringValue(account["name"]), Config: objectMapFromAny(account["config"]), HostBindings: pluginBindings(account["hostBindings"])}); err != nil {
+				return fmt.Errorf("%w:certificate-account:%s", ErrBackupArchiveIntegrity, err)
+			}
+		}
 		state := domain.State{Domains: payload.DomainsCertificates.Domains}
 		if payload.Servers != nil {
 			state.Servers = payload.Servers.Servers
@@ -111,7 +141,7 @@ func validateBackupPayloadStructure(payload domain.BackupPayload, effective []do
 			}
 		}
 		for kind, items := range map[string][]domain.Object{
-			"domain": payload.DomainsCertificates.Domains, "certificate": payload.DomainsCertificates.Certificates,
+			"domain": payload.DomainsCertificates.Domains, "certificate": payload.DomainsCertificates.Certificates, "certificate_account": payload.DomainsCertificates.CertificateAccounts,
 			"resolver": payload.DomainsCertificates.Resolvers, "ingress": payload.DomainsCertificates.Ingresses,
 		} {
 			if err := registerObjects(kind, items); err != nil {
@@ -120,6 +150,9 @@ func validateBackupPayloadStructure(payload domain.BackupPayload, effective []do
 		}
 	}
 	if payload.SecretAssets != nil {
+		if err := registerObjects("secret_tag", payload.SecretAssets.Tags); err != nil {
+			return err
+		}
 		if err := registerObjects("secret_asset", payload.SecretAssets.Assets); err != nil {
 			return err
 		}

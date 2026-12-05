@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	"github.com/haydardsx/iquji-community-ops/server/internal/domain"
@@ -18,6 +19,8 @@ func (r *Runtime) ServerRuntimeUninstallImpact(ctx context.Context, serverID str
 	}
 	impact := calculateServerReferenceImpact(state, serverID).Object()
 	switch component {
+	case "traefik":
+		err = errors.New("GATEWAY_DRIVER_LIFECYCLE_REQUIRED")
 	case "docker":
 		err = r.validateDockerUninstall(ctx, serverID)
 	case "jenkins":
@@ -71,6 +74,11 @@ func calculateServerReferenceImpact(state domain.State, serverID string) serverR
 	add := func(code string, kind string, id string, field string) {
 		impact.Counts[kind]++
 		impact.Reasons = append(impact.Reasons, domain.Object{"code": code, "resourceKind": kind, "resourceId": id, "field": field})
+	}
+	for _, instance := range state.PluginInstances {
+		if instance["serverId"] == serverID {
+			add("SERVER_HAS_PLUGIN_INSTANCE", "pluginInstance", stringValue(instance["id"]), "serverId")
+		}
 	}
 	for _, config := range state.ApplicationDeploymentConfigs {
 		configID := firstNonEmptyString(stringValue(config["id"]), stringValue(config["applicationId"]))
@@ -138,10 +146,16 @@ func calculateServerReferenceImpact(state domain.State, serverID string) serverR
 		if tunnel.ServerID == serverID {
 			add("SERVER_REFERENCED_BY_TUNNEL", "frpTunnel", tunnel.ID, "serverId")
 		}
+		if domain.FrpGatewayServerID(tunnel.ServerID, tunnel.GatewayServerID, tunnel.Mappings) == serverID {
+			add("SERVER_REFERENCED_BY_ROUTE_GATEWAY", "frpTunnel", tunnel.ID, "gatewayServerId")
+		}
 	}
 	for _, run := range state.FrpTunnelRuns {
 		if run.ServerID == serverID && run.Status.IsActive() {
 			add("SERVER_HAS_ACTIVE_TUNNEL_RUN", "frpTunnelRun", run.ID, "serverId")
+		}
+		if run.Status.NeedsCleanup() && domain.FrpGatewayServerID(run.ServerID, run.GatewayServerID, run.Mappings) == serverID {
+			add("SERVER_REFERENCED_BY_ROUTE_GATEWAY", "frpTunnelRun", run.ID, "gatewayServerId")
 		}
 	}
 	for _, plan := range state.ReleasePlans {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Server, ServerRuntimeMetrics } from "@/contracts/types";
-import { tunnelServerBlockReason } from "./mappings";
+import { tunnelServerBlockReason, tunnelServerNeedsPreparation } from "./mappings";
 import type { FrpTunnelDetail } from "./types";
 import {
   canStartTunnel,
@@ -45,7 +45,7 @@ const tunnel: FrpTunnelDetail = {
   ],
 };
 
-describe("服务器 FRPS 选择条件", () => {
+describe("服务器穿透插件选择条件", () => {
   const server: Server = {
     id: "srv_example",
     name: "示例服务器",
@@ -56,20 +56,69 @@ describe("服务器 FRPS 选择条件", () => {
 
   it.each<[ServerRuntimeMetrics, string | undefined]>([
     [{ frpsStatus: "installed", frps: true }, undefined],
-    [{ frpsStatus: "installed", frps: false }, "tunnels.serverFrpsUnavailable"],
-    [{ frpsStatus: "missing", frps: false }, "tunnels.serverFrpsMissing"],
-    [{ frpsStatus: "unavailable", frps: false }, "tunnels.serverFrpsUnavailable"],
-    [{ frpsStatus: "unknown", frps: false }, "tunnels.serverFrpsUnknown"],
-    [{}, "tunnels.serverFrpsUnknown"],
-    [{ frpsStatus: "running", frps: true }, "tunnels.serverFrpsInUse"],
-    [{ frpsStatus: "installed", frps: true, frpsInUse: true }, "tunnels.serverFrpsInUse"],
+    [{ frpsStatus: "installed", frps: false }, "tunnels.serverPluginUnavailable"],
+    [{ frpsStatus: "missing", frps: false }, "tunnels.serverPluginMissing"],
+    [{ frpsStatus: "unavailable", frps: false }, "tunnels.serverPluginUnavailable"],
+    [{ frpsStatus: "unknown", frps: false }, "tunnels.serverPluginUnknown"],
+    [{}, "tunnels.serverPluginUnknown"],
+    [{ frpsStatus: "running", frps: true }, "tunnels.serverPluginInUse"],
+    [{ frpsStatus: "installed", frps: true, frpsInUse: true }, "tunnels.serverPluginInUse"],
   ])("根据运行状态禁用服务器选项 %j", (metrics, reason) => {
     expect(tunnelServerBlockReason({ ...server, health: { metrics } }, new Set())).toBe(reason);
   });
 
   it("服务器已有活动隧道时，即使安装快照仍显示就绪也不可选", () => {
     const ready = { ...server, health: { metrics: { frpsStatus: "installed", frps: true } } };
-    expect(tunnelServerBlockReason(ready, new Set([server.id]))).toBe("tunnels.serverFrpsInUse");
+    expect(tunnelServerBlockReason(ready, new Set([server.id]))).toBe("tunnels.serverPluginInUse");
+  });
+  it("创建流程只允许补齐确认缺失的实例，不绕过占用或不可用状态", () => {
+    const missing = {
+      ...server,
+      health: { metrics: { ssh: true, frpsStatus: "missing", frps: false } },
+    };
+    expect(tunnelServerBlockReason(missing, new Set(), true)).toBeUndefined();
+    expect(tunnelServerBlockReason(missing, new Set([server.id]), true)).toBe(
+      "tunnels.serverPluginInUse",
+    );
+    expect(
+      tunnelServerBlockReason(
+        { ...server, health: { metrics: { frpsStatus: "unavailable" } } },
+        new Set(),
+        true,
+      ),
+    ).toBe("tunnels.serverPluginUnavailable");
+    expect(
+      tunnelServerBlockReason(
+        { ...server, health: { metrics: { ssh: false, frpsStatus: "missing" } } },
+        new Set(),
+        true,
+      ),
+    ).toBe("tunnels.serverPluginMissing");
+    expect(
+      tunnelServerBlockReason(
+        { ...server, health: { metrics: { frpsExternal: true, frpsStatus: "missing" } } },
+        new Set(),
+        true,
+      ),
+    ).toBe("tunnels.serverPluginMissing");
+  });
+  it("未安装插件不要求已有 FRPS 探测，但必须确认无实例且共享环境就绪", () => {
+    const ready = { ...server, health: { metrics: { ssh: true, docker: true, swarm: true } } };
+    expect(tunnelServerBlockReason(ready, new Set(), true, true)).toBeUndefined();
+    expect(tunnelServerNeedsPreparation(ready, true)).toBe(true);
+    expect(tunnelServerBlockReason(ready, new Set(), true, false)).toBe(
+      "tunnels.serverPluginUnknown",
+    );
+    for (const metrics of [
+      { ssh: true, docker: true },
+      { ssh: false, docker: true, swarm: true },
+      { ssh: true, docker: true, swarm: true, frpsExternal: true },
+      { ssh: true, docker: true, swarm: true, frpsStatus: "unknown" },
+    ]) {
+      expect(
+        tunnelServerBlockReason({ ...server, health: { metrics } }, new Set(), true, true),
+      ).toBe("tunnels.serverPluginUnknown");
+    }
   });
 });
 

@@ -2,9 +2,10 @@ import type { Certificate, Domain, Server } from "@/contracts/types";
 
 /** 证书状态只反映网关真实签发校验结果，保存资产本身不代表已签发。 */
 export function certificateStatusLabel(
-  certificate: Pick<Certificate, "status">,
+  certificate: Pick<Certificate, "status" | "signingReleasedAt">,
   t?: (key: any) => string,
 ): string {
+  if (certificate.signingReleasedAt) return t ? t("domains.signingReleased") : "已停止续期";
   switch (certificate.status) {
     case "valid":
       return t ? t("domains.statusValid") : "已验证";
@@ -75,10 +76,6 @@ export function traefikGateways(servers: Server[]): Server[] {
     const metrics = (server.health?.metrics ?? {}) as { traefik?: boolean };
     return metrics.traefik === true;
   });
-}
-
-export function domainHostOptions(domains: Domain[]) {
-  return domains.map((domain) => ({ label: domain.name, value: domain.id }));
 }
 
 export type DomainTreeNode = {

@@ -50,13 +50,13 @@ describe("教程控制", () => {
     expect(await invoke("start", { ...workspace, step: "servers" })).toMatchObject({
       active: true,
       page: "servers",
-      index: 3,
+      index: tutorials.workspace.indexOf("servers") + 1,
       available: true,
     });
     expect(path).toBe("/servers");
     await expect(invoke("close", workspace, "other")).rejects.toThrow("AUTOMATION_TUTORIAL_OWNED");
     expect(await invoke("state", {}, "other")).toEqual({ active: false });
-    expect(await invoke("next", workspace)).toMatchObject({ step: "tunnels" });
+    expect(await invoke("next", workspace)).toMatchObject({ step: "plugins" });
     const hint = await invoke("hint", { ...workspace, step: "settings", message: "Open General" });
     expect(hint).toMatchObject({ hint: { author: "Example assistant", message: "Open General" } });
     expect(await manualTutorial("tutorial_close", workspace)).toEqual({ active: false });

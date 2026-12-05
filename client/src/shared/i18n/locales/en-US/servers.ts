@@ -1,6 +1,18 @@
 import type { zhCNServers } from "../zh-CN/servers";
 
 export const enUSServers: { [K in keyof typeof zhCNServers]: string } = {
+  "servers.pluginProbeInstance": "Instance",
+  "servers.pluginProbeDriver.container": "Runtime driver",
+  "servers.pluginProbeDriver.build": "Build driver",
+  "servers.pluginProbeDriver.ingress": "Ingress driver",
+  "servers.pluginProbeDriver.tunnel": "Tunnel driver",
+  "servers.pluginProbeReady": "Healthy",
+  "servers.pluginProbeManaged": "Managed",
+  "servers.pluginProbeStopped": "Stopped",
+  "servers.pluginProbeUnverified": "Awaiting a new probe",
+  "servers.pluginProbeFailed": "Check failed. See Servers & instances for details.",
+  "servers.pluginProbePlatform": "Platform",
+  "servers.pluginProbeSSHReady": "Connected",
   "servers.discoveryGateway": "Connect the configured gateway to discover its live routes.",
   "servers.discovery": "Managed deployments",
   "servers.discoveryUnnamed": "Unnamed application · {id}",
@@ -66,7 +78,14 @@ export const enUSServers: { [K in keyof typeof zhCNServers]: string } = {
   "servers.unbindJenkinsHint":
     "Remove the domain route and access configuration for this Jenkins controller.",
   "servers.jenkinsDomain": "HTTPS domain",
-  "servers.jenkinsGateway": "Traefik gateway",
+  "servers.jenkinsExistingGateway": "Existing entry gateway",
+  "servers.jenkinsGateway": "Gateway on this server",
+  "servers.jenkinsLocalGatewayHint":
+    "New bindings use only the gateway plugin instance running on this server.",
+  "servers.jenkinsGatewayRequired":
+    "Install and start a gateway plugin instance on this server before configuring access.",
+  "servers.jenkinsLegacyGateway":
+    "This existing entry uses a gateway on another server. It remains available and can be revoked. Revoke the old binding before reconfiguring access.",
   "servers.jenkinsPassword": "Viewer password",
   "servers.jenkinsPasswordHelp":
     "Set a password of at least 12 characters and no more than 128 bytes for iquops-viewer.",
@@ -140,20 +159,20 @@ export const enUSServers: { [K in keyof typeof zhCNServers]: string } = {
   "servers.statAppsHelper": "Microservices",
   "servers.statPlugins": "Plugin Suites",
   "servers.statPluginsHelper": "Instances",
-  "servers.specsTitle": "Platform & Runtime Specifications",
+  "servers.specsTitle": "System information",
   "servers.associatedApps": "Associated Applications ({count})",
   "servers.noApps": "Current server ({name}) does not host microservice applications.",
   "servers.goToProjects": "Go to Projects",
   "servers.unlinkedProject": "No project associated",
-  "servers.credentialsSectionTitle": "Deployment SSH Credentials",
+  "servers.credentialsSectionTitle": "SSH keys",
   "servers.diagnosticsTitle": "System Health Diagnostics History",
   "servers.noDiagnostics": "No diagnostic check items",
   "servers.diagnosticsNormal": "Recent probe checks passed normally",
 
   // Credentials
   "servers.newSshKey": "New Private Key",
-  "servers.manageBindings": "Manage Bindings",
-  "servers.viewCredential": "View Credential",
+  "servers.manageBindings": "Select keys",
+  "servers.viewCredential": "View keys",
   "servers.availableForLogin": "Ready for Login",
   "servers.materialMissing": "Missing Material",
   "servers.noFingerprint": "No fingerprint",
@@ -161,15 +180,17 @@ export const enUSServers: { [K in keyof typeof zhCNServers]: string } = {
   "servers.probeToVerify": "Re-probe to verify SSH connectivity.",
   "servers.credentialsBindFailed": "Failed to bind credentials",
   "servers.noCredentialsBound":
-    "No deployment SSH credentials bound yet. Enter a private key directly to bind automatically, or manage centrally in Settings → Secrets & Credentials.",
+    "Select keys for signing in to this server. Create and manage them in Secrets in the sidebar.",
   "servers.createAndBindKey": "Create & Bind Key",
-  "servers.bindExistingCredential": "Bind Existing Credential",
-  "servers.manageCredentialsTitle": "Manage Deployment Credentials · {name}",
+  "servers.bindExistingCredential": "Select keys",
+  "servers.manageCredentialsTitle": "Select SSH keys · {name}",
   "servers.manageCredentialsDesc":
-    "Shows only SSH private key credentials; items with missing material must be updated in Settings → Secrets & Credentials first. Re-probe after saving to verify SSH connection.",
+    "Choose available SSH keys for this server. Missing or pending keys cannot be newly bound; existing bindings can be removed. Re-probe after saving to verify the connection.",
   "servers.materialMissingPrompt": "Material missing, please update first",
   "servers.noBindableKeys": "No bindable SSH keys",
-  "servers.noKeysRecorded": "No SSH private keys recorded yet.",
+  "servers.noKeysRecorded":
+    "Create a general secret with the complete SSH private key in Secrets, then return here to select it.",
+  "servers.goToSecrets": "Go to Secrets",
   "servers.createNewKeyNow": "Create SSH Key Now",
   "servers.saveBinding": "Save Bindings",
   "servers.loadCredentialsFailed": "Failed to read credentials",
@@ -249,8 +270,10 @@ export const enUSServers: { [K in keyof typeof zhCNServers]: string } = {
   // Dialog & Forms
   "servers.dialogAddTitle": "Add Server",
   "servers.dialogEditTitle": "Edit Server",
-  "servers.dialogDesc":
-    "Enter host connection parameters for container orchestration and remote operations.",
+  "servers.connectionSection": "Connection",
+  "servers.architectureLabel": "Architecture",
+  "servers.serviceManager": "Service Manager",
+  "servers.dockerRegistryMirrorUrl": "Docker Registry Mirror URL",
   "servers.nameLabel": "Server Name",
   "servers.namePlaceholder": "e.g., Demo node",
   "servers.publicHostLabel": "Public IP / Host",
