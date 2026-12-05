@@ -37,6 +37,7 @@ jobs:
             python3 .github/scripts/release_branch.py verify "$GITHUB_REF_NAME" "$(git rev-parse HEAD)"
           fi
           python3 -B -m unittest discover -s .github/scripts -p 'test_release_branch.py'
+          python3 -B -m unittest discover -s .github/scripts -p 'test_verify_desktop.py'
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version-file: server/go.mod

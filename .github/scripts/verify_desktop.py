@@ -25,6 +25,16 @@ TARGETS = {
     "linux-amd64": ("Linux", "x86_64", "deb"),
 }
 
+# 仅列出实际进入客户端的直接依赖；被裁剪的未使用依赖无需随包声明。
+CLIENT_PACKAGES = (
+    "@base-ui/react", "@hookform/resolvers", "@iquji-community/web-component",
+    "@iquji-community/web-editor", "@iquji-community/web-i18n", "@iquji-community/web-icons",
+    "@iquji-community/web-motion", "@iquji-community/web-network", "@iquji-community/web-query",
+    "@iquji-community/web-terminal", "@iquji-community/web-theme", "@tanstack/react-query",
+    "@tanstack/react-router", "@tanstack/react-table", "@tauri-apps/api", "framer-motion",
+    "lucide-react", "react", "react-dom", "react-hook-form", "zod",
+)
+
 
 def output(*args):
     return subprocess.check_output(args, text=True).strip()
@@ -128,6 +138,24 @@ def verify_plugins(resources, notices):
                         "Jenkins 插件内容与锁文件不符")
 
 
+def verify_client_notices(notices, dependencies=None):
+    if dependencies is None:
+        manifest = Path(__file__).resolve().parents[2] / "client/package.json"
+        dependencies = json.loads(manifest.read_bytes())["dependencies"]
+    components = notices.get("components", {})
+    texts = notices.get("notices", {})
+    for name in CLIENT_PACKAGES:
+        require(name in dependencies, "客户端必需依赖清单与声明不一致：" + name)
+        require(f"{name}@{dependencies[name]}" in components, "客户端缺少直接依赖许可：" + name)
+    for name, refs in components.items():
+        require(isinstance(refs, list) and refs, "客户端许可引用缺失：" + name)
+        for ref in refs:
+            text = texts.get(ref)
+            require(isinstance(text, str) and bool(text.strip()), "客户端许可正文缺失：" + name)
+            require(hashlib.sha256(text.encode("utf8")).hexdigest() == ref,
+                    "客户端许可正文摘要不符：" + name)
+
+
 def check_build_paths(files):
     # 找出本次构建的真实目录，即使二进制以 UTF-16 保存路径也须检出。
     paths = {"workspace": Path.cwd(), "profile": Path.home()}
@@ -180,6 +208,8 @@ def verify_resources(host, resources, config):
         require(notices["components"] and notices["notices"], "缺少第三方许可")
         if component == "runtime":
             verify_plugins(resources, notices)
+        else:
+            verify_client_notices(notices)
     for arch, machine in [("amd64", 62), ("arm64", 183)]:
         agent = resources / "agent" / ("iquops-monitoring-agent-linux-" + arch)
         require(linux_arch(agent) == machine, "随包监控 Agent 架构不符")
