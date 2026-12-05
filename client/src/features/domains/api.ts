@@ -21,9 +21,10 @@ export type DomainInput = {
 };
 
 export type CertificateInput = {
+  signingPluginInstanceId?: string;
   name: string;
   domains: string[];
-  issuer: "lets_encrypt";
+  issuer: "lets_encrypt" | "acme";
   challengeType: "http-01";
   /** 新建证书时直接选择网关服务器，签发入口由后端按网关集合派生。 */
   serverIds?: string[];
@@ -36,6 +37,17 @@ export function createDomain(input: DomainInput) {
 
 export function updateDomain(id: string, input: DomainInput) {
   return fetchJson<Domain>(`secrets/domains/${id}`, { method: "PUT", body: input });
+}
+
+export function bindDomainCertificate(
+  domainId: string,
+  certificateId: string,
+  expectedCertificateId: string,
+) {
+  return fetchJson<Domain>(`secrets/domains/${domainId}/certificate`, {
+    method: "PUT",
+    body: { certificateId, expectedCertificateId },
+  });
 }
 
 export function deleteDomain(domainId: string) {

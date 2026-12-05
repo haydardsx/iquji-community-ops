@@ -29,6 +29,9 @@ func (e *SystemServerRuntimeExecutor) InstallMonitoringAgent(ctx context.Context
 	defer func() {
 		_ = client.Close()
 	}()
+	if err := requireMonitoringAgentPlatform(ctx, client); err != nil {
+		return nil, err
+	}
 	archOutput, err := remoteOutput(ctx, client, "uname -m")
 	if err != nil {
 		return nil, err
@@ -74,10 +77,15 @@ func (e *SystemServerRuntimeExecutor) UninstallMonitoringAgent(ctx context.Conte
 	defer func() {
 		_ = client.Close()
 	}()
-	input.LogStep("agent", "uninstall", "info", "正在移除监控 Agent 服务")
-	command := monitoringAgentUninstallCommand()
-	if err := remoteRun(ctx, client, command); err != nil {
+	installed, err := verifyMonitoringAgentRemoval(ctx, client, stringValue(input.Server["id"]))
+	if err != nil {
 		return nil, err
+	}
+	if installed {
+		input.LogStep("agent", "uninstall", "info", "正在移除已核实归属的监控 Agent 服务")
+		if err := remoteRun(ctx, client, monitoringAgentUninstallCommand()); err != nil {
+			return nil, err
+		}
 	}
 	return domain.Object{
 		"metrics": domain.Object{"agent": false},
@@ -97,7 +105,7 @@ func monitoringAgentUnit() string {
 	return strings.Join([]string{
 		"[Unit]",
 		"Description=iQuji Ops Monitoring Agent",
-		"After=network-online.target docker.service",
+		"After=network-online.target",
 		"Wants=network-online.target",
 		"",
 		"[Service]",
@@ -143,12 +151,6 @@ func monitoringAgentBinary(input ServerRuntimeExecutionInput, archOutput string)
 		}
 	}
 	return "", "", fmt.Errorf("MONITORING_AGENT_BINARY_NOT_FOUND:%s", strings.Join(candidates, ","))
-}
-
-func portListening(ctx context.Context, client sshSessionClient, port int) bool {
-	pattern := ":" + strconv.Itoa(port)
-	output, err := remoteOutput(ctx, client, "ss -lnt 2>/dev/null || netstat -lnt 2>/dev/null || true")
-	return err == nil && strings.Contains(output, pattern)
 }
 
 func applyRemoteTraefikProbe(ctx context.Context, client sshSessionClient, input ServerRuntimeExecutionInput, result domain.Object) {
@@ -499,6 +501,10 @@ func (r *Runtime) serverRuntimeExecutionInput(ctx context.Context, serverID stri
 }
 
 func (r *Runtime) ServerRuntimeProbe(ctx context.Context, serverID string) (domain.Object, error) {
+	return r.probeServerRuntime(ctx, serverID, true)
+}
+
+func (r *Runtime) probeServerRuntime(ctx context.Context, serverID string, managedOnly bool) (domain.Object, error) {
 	if r.ServerRuntimeExecutor == nil {
 		return nil, errors.New("SERVER_RUNTIME_EXECUTOR_NOT_CONFIGURED")
 	}
@@ -510,12 +516,23 @@ func (r *Runtime) ServerRuntimeProbe(ctx context.Context, serverID string) (doma
 	if err != nil {
 		return nil, err
 	}
+	if managedOnly {
+		input.ProbeComponents, err = r.managedProbeComponents(ctx, serverID)
+		if err != nil {
+			return nil, err
+		}
+	}
 	startedAt := domain.Now()
 	result, err := r.ServerRuntimeExecutor.ProbeServerRuntime(ctx, input)
 	if err != nil {
 		return nil, err
 	}
 	result["checkedAt"] = firstNonEmptyString(stringValue(result["checkedAt"]), startedAt)
+	if managedOnly {
+		if err = r.probeServerPlugins(ctx, input, result); err != nil {
+			return nil, err
+		}
+	}
 	if err := r.applyServerRuntimeProbe(ctx, serverID, result); err != nil {
 		return nil, err
 	}

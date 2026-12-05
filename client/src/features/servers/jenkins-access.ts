@@ -4,6 +4,9 @@ import { fetchJson } from "@/shared/api/client";
 export type JenkinsAccess = {
   status: "unbound" | "active" | "pending" | "failed";
   ready: boolean;
+  gatewayAvailable: boolean;
+  gatewayErrorCode?: string;
+  gatewayInstanceId?: string;
   domainId?: string;
   gatewayServerId?: string;
   url?: string;
@@ -17,10 +20,14 @@ export const fetchJenkinsAccess = (serverId: string) =>
   fetchJson<JenkinsAccess>(endpoint(serverId));
 export function bindJenkinsAccess(
   serverId: string,
-  body: { domainId: string; gatewayServerId: string; viewerPassword: string },
+  body: { domainId: string; viewerPassword: string },
   requestKey: string,
 ) {
-  return fetchJson<OperationRun>(endpoint(serverId), { method: "POST", requestKey, body });
+  return fetchJson<OperationRun>(endpoint(serverId), {
+    method: "POST",
+    requestKey,
+    body: { ...body, gatewayServerId: serverId },
+  });
 }
 export function unbindJenkinsAccess(serverId: string, requestKey: string) {
   return fetchJson<OperationRun>(endpoint(serverId), { method: "DELETE", requestKey });
@@ -46,4 +53,13 @@ export function verifiedJenkinsURL(access?: JenkinsAccess) {
   } catch {
     return "";
   }
+}
+
+export function isLegacyJenkinsGateway(serverId: string, access?: JenkinsAccess) {
+  return Boolean(
+    access &&
+      access.status !== "unbound" &&
+      access.gatewayServerId &&
+      access.gatewayServerId !== serverId,
+  );
 }

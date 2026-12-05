@@ -98,6 +98,11 @@ func operationRunResponseWithRecovery(state domain.State, run domain.OperationRu
 	if queue := operationQueueView(state, run.ID); queue != nil {
 		response["queue"] = queue
 	}
+	if run.Action == string(domain.TaskActionRebindMonitoringAgent) {
+		if task := findTask(state.Tasks, run.ID); task != nil {
+			response["details"] = domain.Object{"monitoringRebindRecovery": monitoringRebindRecoveryView(*task)}
+		}
+	}
 	if run.Action != string(domain.TaskActionRebuildDockerSwarm) && run.Action != string(domain.TaskActionRecoverDockerSwarmRebuild) {
 		return response
 	}

@@ -17,6 +17,8 @@ type restoreObjectSet struct {
 }
 
 type restoreObjectPlan struct {
+	assets      []domain.Object
+	assetMap    map[string]string
 	templates   []domain.Object
 	sets        []restoreObjectSet
 	frpTunnels  []domain.FrpTunnel
@@ -34,6 +36,7 @@ func backupPayloadState(payload domain.BackupPayload, scopes []domain.BackupScop
 	if selected[domain.BackupScopeProjects] && payload.Projects != nil {
 		state.ApplicationTemplates = domain.CloneObjectSliceWithoutUserReferences(payload.Projects.ApplicationTemplates)
 		state.Projects = domain.CloneObjectSlice(payload.Projects.Projects)
+		state.ApplicationAssets = domain.CloneObjectSlice(payload.Projects.ApplicationAssets)
 		state.Applications = domain.CloneObjectSlice(payload.Projects.Applications)
 		state.ApplicationDeploymentConfigs = domain.CloneObjectSlice(payload.Projects.ApplicationDeploymentConfigs)
 		state.Routes = domain.CloneObjectSlice(payload.Projects.Routes)
@@ -42,6 +45,13 @@ func backupPayloadState(payload domain.BackupPayload, scopes []domain.BackupScop
 		state.Servers = domain.CloneObjectSlice(payload.Servers.Servers)
 		domain.NormalizeServerConnections(state.Servers)
 		state.ServerRoles = domain.CloneObjectSlice(payload.Servers.ServerRoles)
+		state.PluginPackages = domain.CloneObjectSlice(payload.Servers.PluginPackages)
+		state.PluginInstances = domain.CloneObjectSlice(payload.Servers.PluginInstances)
+		for _, instance := range state.PluginInstances {
+			instance["status"] = "unverified"
+			delete(instance, "health")
+			delete(instance, "checkedAt")
+		}
 	}
 	if selected[domain.BackupScopeDomainsCertificates] && payload.DomainsCertificates != nil {
 		state.Domains = domain.CloneObjectSlice(payload.DomainsCertificates.Domains)
@@ -49,11 +59,15 @@ func backupPayloadState(payload domain.BackupPayload, scopes []domain.BackupScop
 			delete(asset, "redirectRuntime")
 		}
 		state.Certificates = domain.CloneObjectSlice(payload.DomainsCertificates.Certificates)
+		state.CertificateAccounts = domain.CloneObjectSlice(payload.DomainsCertificates.CertificateAccounts)
 		state.Resolvers = domain.CloneObjectSlice(payload.DomainsCertificates.Resolvers)
 		state.Ingresses = domain.CloneObjectSlice(payload.DomainsCertificates.Ingresses)
 	}
 	if selected[domain.BackupScopeSecretAssets] && payload.SecretAssets != nil {
 		state.SecretAssets = domain.CloneObjectSlice(payload.SecretAssets.Assets)
+		state.SecretTags = domain.CloneObjectSlice(payload.SecretAssets.Tags)
+		state.SecretTagsVersion = payload.SecretAssets.TagsVersion
+		domain.NormalizeSecretTags(&state)
 	}
 	if selected[domain.BackupScopeFrpTunnels] && payload.FrpTunnels != nil {
 		state.FrpTunnels = append([]domain.FrpTunnel(nil), payload.FrpTunnels.Tunnels...)
@@ -68,6 +82,7 @@ func backupPayloadState(payload domain.BackupPayload, scopes []domain.BackupScop
 			state.OperationLogs[i].Normalize()
 		}
 	}
+	domain.MigrateApplicationAssets(&state)
 	domain.MigrateApplicationSources(&state)
 	domain.MigrateApplicationDeploymentLocations(&state)
 	domain.MigrateRouteServiceWeights(&state)
@@ -126,6 +141,7 @@ func filterBackupPayload(payload domain.BackupPayload, scopes []domain.BackupSco
 }
 
 func buildRestoreObjectPlan(current domain.State, payload domain.BackupPayload, scopes []domain.BackupScope, uploadID string, stateDir string) restoreObjectPlan {
+	domain.MigrateApplicationAssets(&current)
 	incoming := backupPayloadState(payload, scopes, false)
 	selected := backupScopeSet(scopes)
 	plan := restoreObjectPlan{
@@ -135,11 +151,15 @@ func buildRestoreObjectPlan(current domain.State, payload domain.BackupPayload, 
 		selected:   selected,
 		selectedID: map[string]bool{},
 	}
+	plan.assets = domain.CloneObjectSlice(incoming.ApplicationAssets)
 	plan.sets = restoreObjectSets(&incoming, selected)
 	occupied := stateObjectIDs(current)
 
 	for setIndex := range plan.sets {
 		set := &plan.sets[setIndex]
+		if set.kind == "application" {
+			prepareRestoreApplicationAssets(current, &plan, uploadID)
+		}
 		target := *set.target(&current)
 		for itemIndex := range set.items {
 			item := domain.CloneObject(set.items[itemIndex])
@@ -148,6 +168,9 @@ func buildRestoreObjectPlan(current domain.State, payload domain.BackupPayload, 
 				plan.selectedID[sourceID] = true
 			}
 			rewriteRestoreValue(item, plan.idMap, nil)
+			if set.kind == "application" {
+				item["parentApplicationId"] = plan.assetMap[stringValue(set.items[itemIndex]["parentApplicationId"])]
+			}
 			if set.kind == "project" && sourceID == domain.BuiltinProjectID {
 				plan.idMap[sourceID] = sourceID
 				continue
@@ -162,6 +185,10 @@ func buildRestoreObjectPlan(current domain.State, payload domain.BackupPayload, 
 					}
 					if sourceID != "" && destinationID != "" {
 						plan.idMap[sourceID] = destinationID
+					}
+					// 同名标签是分类引用，复用目标标签不构成覆盖资产。
+					if set.kind == "secret_tag" {
+						continue
 					}
 					plan.conflicts = append(plan.conflicts, domain.RestoreConflict{
 						ID:            stableRestoreID("conflict", set.kind, sourceID, destinationID, key),
@@ -202,6 +229,9 @@ func buildRestoreObjectPlan(current domain.State, payload domain.BackupPayload, 
 		}
 	}
 
+	if plan.assetMap == nil {
+		prepareRestoreApplicationAssets(current, &plan, uploadID)
+	}
 	for source, destination := range buildRestoreUploadAssetMap(current, incoming, plan.idMap, uploadID) {
 		plan.idMap[source] = destination
 	}
@@ -211,7 +241,11 @@ func buildRestoreObjectPlan(current domain.State, payload domain.BackupPayload, 
 	plan.secretMap = buildRestoreSecretRefMap(current, incoming, plan.idMap, uploadID)
 	for setIndex := range plan.sets {
 		for itemIndex := range plan.sets[setIndex].items {
+			parent := plan.sets[setIndex].items[itemIndex]["parentApplicationId"]
 			rewriteRestoreValue(plan.sets[setIndex].items[itemIndex], plan.idMap, plan.secretMap)
+			if parent != nil {
+				plan.sets[setIndex].items[itemIndex]["parentApplicationId"] = parent
+			}
 			if id := domain.StringValue(plan.sets[setIndex].items[itemIndex]["id"]); id != "" {
 				plan.selectedID[id] = true
 			}
@@ -267,12 +301,16 @@ func restoreObjectSets(incoming *domain.State, selected map[domain.BackupScope]b
 	add(selected[domain.BackupScopeDomainsCertificates], "domain", incoming.Domains, func(state *domain.State) *[]domain.Object { return &state.Domains }, keyBy("name"))
 	add(selected[domain.BackupScopeDomainsCertificates], "ingress", incoming.Ingresses, func(state *domain.State) *[]domain.Object { return &state.Ingresses }, keyBy("name"))
 	add(selected[domain.BackupScopeDomainsCertificates], "resolver", incoming.Resolvers, func(state *domain.State) *[]domain.Object { return &state.Resolvers }, keyBy("name"))
+	add(selected[domain.BackupScopeDomainsCertificates], "certificate_account", incoming.CertificateAccounts, func(state *domain.State) *[]domain.Object { return &state.CertificateAccounts }, keyBy("name"))
 	add(selected[domain.BackupScopeDomainsCertificates], "certificate", incoming.Certificates, func(state *domain.State) *[]domain.Object { return &state.Certificates }, keyBy("name"))
+	add(selected[domain.BackupScopeSecretAssets], "secret_tag", incoming.SecretTags, func(state *domain.State) *[]domain.Object { return &state.SecretTags }, keyBy("name"))
 	add(selected[domain.BackupScopeSecretAssets], "secret_asset", incoming.SecretAssets, func(state *domain.State) *[]domain.Object { return &state.SecretAssets }, compositeKey("assetType", "name"))
-	add(selected[domain.BackupScopeProjects], "application", incoming.Applications, func(state *domain.State) *[]domain.Object { return &state.Applications }, scopedNaturalKey("projectId", "slug", "name"))
+	add(selected[domain.BackupScopeProjects], "application", incoming.Applications, func(state *domain.State) *[]domain.Object { return &state.Applications }, deploymentRestoreKey)
 	add(selected[domain.BackupScopeProjects], "application_deployment_config", incoming.ApplicationDeploymentConfigs, func(state *domain.State) *[]domain.Object { return &state.ApplicationDeploymentConfigs }, keyBy("applicationId"))
 	add(selected[domain.BackupScopeProjects], "route", incoming.Routes, func(state *domain.State) *[]domain.Object { return &state.Routes }, restoreRouteKey)
 	add(selected[domain.BackupScopeServers], "server_role", incoming.ServerRoles, func(state *domain.State) *[]domain.Object { return &state.ServerRoles }, compositeKey("serverId", "role"))
+	add(selected[domain.BackupScopeServers], "plugin_package", incoming.PluginPackages, func(state *domain.State) *[]domain.Object { return &state.PluginPackages }, keyBy("id"))
+	add(selected[domain.BackupScopeServers], "plugin_instance", incoming.PluginInstances, func(state *domain.State) *[]domain.Object { return &state.PluginInstances }, compositeKey("serverId", "pluginId"))
 	return sets
 }
 
@@ -311,9 +349,15 @@ func applyRestoreObjectPlan(state *domain.State, plan restoreObjectPlan, policy 
 				continue
 			}
 			item := domain.CloneObject(incoming)
+			if set.kind == "application" {
+				item["parentApplicationId"] = plan.assetMap[stringValue(incoming["parentApplicationId"])]
+			}
 			key := set.naturalKey(item)
 			index := findObjectIndexByNaturalKey(*target, set.naturalKey, key)
 			if index >= 0 {
+				if set.kind == "secret_tag" {
+					continue
+				}
 				if policy != domain.RestoreConflictOverwriteSelected {
 					return errors.New("RESTORE_CONFLICTS_PRESENT")
 				}
@@ -351,6 +395,9 @@ func applyRestoreObjectPlan(state *domain.State, plan restoreObjectPlan, policy 
 			}
 		}
 	}
+	if err := restoreApplicationAssets(state, plan); err != nil {
+		return err
+	}
 	return applyRestoreFrpTunnels(state, plan)
 }
 
@@ -384,6 +431,9 @@ func planRestoreFrpTunnels(current domain.State, tunnels []domain.FrpTunnel, idM
 		incoming := source
 		if mapped := idMap[incoming.ServerID]; mapped != "" {
 			incoming.ServerID = mapped
+		}
+		if mapped := idMap[incoming.GatewayServerID]; mapped != "" {
+			incoming.GatewayServerID = mapped
 		}
 		destinationIndex := -1
 		for index := range current.FrpTunnels {

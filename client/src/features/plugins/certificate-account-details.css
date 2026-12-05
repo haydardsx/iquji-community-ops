@@ -1,0 +1,129 @@
+.ops-certificate-account-page {
+  gap: 24px;
+}
+.ops-certificate-account-page > .ops-plugin-records-header {
+  align-items: flex-start;
+  padding-bottom: 4px;
+}
+.ops-certificate-account-page .ops-plugin-records-heading {
+  flex: 1;
+  min-width: 0;
+}
+.ops-certificate-account-page .ops-plugin-records-heading h1 {
+  font-size: 20px;
+  line-height: 1.4;
+}
+.ops-certificate-account-details {
+  min-width: 0;
+}
+.ops-certificate-account-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 40px;
+  margin: 0 0 12px;
+}
+.ops-certificate-account-summary > div {
+  min-width: 0;
+}
+.ops-certificate-account-summary dt,
+.ops-certificate-account-technical dt {
+  color: var(--iquji-color-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.ops-certificate-account-summary dd {
+  margin: 4px 0 0;
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.ops-certificate-account-technical {
+  min-width: 0;
+  font-size: 13px;
+}
+.ops-certificate-account-technical summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  padding: 4px 0;
+  color: var(--iquji-color-muted);
+  cursor: pointer;
+  list-style: none;
+}
+.ops-certificate-account-technical summary::-webkit-details-marker {
+  display: none;
+}
+.ops-certificate-account-technical[open] summary > svg {
+  transform: rotate(90deg);
+}
+.ops-certificate-account-technical summary:focus-visible {
+  outline: 2px solid var(--iquji-color-primary);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+.ops-certificate-account-technical dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 32px;
+  margin: 12px 0 0;
+  padding: 16px 20px;
+  border: 1px solid var(--iquji-color-border-subtle, var(--iquji-color-border));
+  border-radius: 8px;
+}
+.ops-certificate-account-technical dl > div {
+  min-width: 0;
+}
+.ops-certificate-account-technical dd {
+  margin: 4px 0 0;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.ops-certificate-account-instances {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  list-style: none;
+  border: 1px solid var(--iquji-color-border-subtle, var(--iquji-color-border));
+  border-radius: 8px;
+}
+.ops-certificate-account-instances > li {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 16px;
+  min-height: 64px;
+  padding: 12px 20px;
+}
+.ops-certificate-account-instances > li + li {
+  border-top: 1px solid var(--iquji-color-border-subtle, var(--iquji-color-border));
+}
+.ops-certificate-account-instances :where(li > svg) {
+  color: var(--iquji-color-muted);
+}
+.ops-certificate-account-instances strong {
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.ops-certificate-account-page .ops-plugin-records-empty {
+  padding: 20px;
+  border-radius: 8px;
+}
+@media (max-width: 620px) {
+  .ops-certificate-account-technical dl {
+    grid-template-columns: 1fr;
+    padding: 16px;
+  }
+  .ops-certificate-account-instances > li {
+    grid-template-columns: 20px minmax(0, 1fr) auto;
+    gap: 12px;
+    padding: 12px 16px;
+  }
+  .ops-certificate-account-instances > li > .iquji-button {
+    grid-column: 2 / -1;
+    justify-self: start;
+  }
+}

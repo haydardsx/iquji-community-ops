@@ -1,9 +1,9 @@
 import { IqujiNotificationProvider, IqujiOverlayProvider } from "@iquji-community/web-component";
 import type { ReactNode } from "react";
 import { expect, it, vi } from "vitest";
+import { commands } from "@/contracts/automation";
 import * as externalUrl from "@/shared/desktop/external-url";
 import { renderToStaticMarkup } from "@/test/render";
-import { commands } from "../../../../server/internal/automation/commands.json";
 import { AutomationSettings } from "./AutomationSettings";
 import { McpClientDrawer } from "./McpClientDrawer";
 import { McpConfigDialog } from "./McpConfigDialog";

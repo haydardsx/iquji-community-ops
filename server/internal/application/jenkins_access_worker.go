@@ -4,10 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"net"
-	"net/url"
-	"strconv"
-	"strings"
 	"time"
 
 	"github.com/haydardsx/iquji-community-ops/server/internal/domain"
@@ -26,6 +22,8 @@ type jenkinsAccessRemote struct {
 	container      string
 	route          RouteRuntimeInput
 	binding        domain.Object
+	restoreGateway bool
+	persistGateway func(context.Context, domain.Object) error
 }
 
 func (r *Runtime) openJenkinsAccess(ctx context.Context, state domain.State, serverID string, binding domain.Object, task domain.Task) (jenkinsAccessEndpoint, error) {
@@ -50,28 +48,35 @@ func (r *Runtime) openJenkinsAccess(ctx context.Context, state domain.State, ser
 	id := stringValue(binding["bindingId"])
 	asset := domain.Object{"name": binding["host"], "id": binding["domainId"], "certificateId": binding["certificateId"], "tls": true}
 	route := RouteRuntimeInput{
-		CertResolver: r.Config.TraefikCertResolver,
-
-		Route:       domain.Object{"id": "jenkins-" + id, "priority": binding["priority"]},
-		Gateway:     gateway,
-		TraefikName: r.Config.TraefikService,
-		Network:     r.Config.SwarmNetwork,
-		ClusterID:   stringValue(serverRuntimeMetrics(gateway)["swarmClusterId"]),
-		Revision:    routeRevision(id),
-		HTTPSOnly:   true,
-		HTTPSPort:   numberValue(binding["httpsPort"]),
-		Domains:     []domain.Object{asset},
-		Rules:       []domain.Object{{"path": "/"}},
+		Route:         domain.Object{"id": "jenkins-" + id, "priority": binding["priority"]},
+		ApplicationID: "jenkins:" + serverID,
+		Gateway:       gateway,
+		Revision:      routeRevision(id),
+		HTTPSOnly:     true,
+		HTTPSPort:     numberValue(binding["httpsPort"]),
+		Domains:       []domain.Object{asset},
+		Rules:         []domain.Object{{"path": "/"}},
 		Log: func(source, phase, level, message string) {
 			r.appendRuntimeMessage(task, source, phase, level, message)
 		},
 	}
 	return &jenkinsAccessRemote{
-		gateway:   g,
-		build:     b,
-		container: firstNonEmptyString(stringValue(serverRuntimeMetrics(build)["jenkinsContainer"]), r.Config.JenkinsContainer),
-		route:     route,
-		binding:   binding,
+		gateway:        g,
+		build:          b,
+		container:      firstNonEmptyString(stringValue(serverRuntimeMetrics(build)["jenkinsContainer"]), r.Config.JenkinsContainer),
+		route:          route,
+		binding:        binding,
+		restoreGateway: stringValue(objectMapFromAny(objectMapFromAny(build["jenkinsAccess"])["applied"])["bindingId"]) != id,
+		persistGateway: func(c context.Context, previous domain.Object) error {
+			return r.Store.MutateState(c, func(st *domain.State) error {
+				pending := objectMapFromAny(objectMapFromAny(findObject(st.Servers, serverID)["jenkinsAccess"])["pending"])
+				if pending["bindingId"] != id {
+					return errors.New("JENKINS_GATEWAY_BINDING_CHANGED")
+				}
+				pending["gatewayPrevious"] = previous
+				return nil
+			})
+		},
 	}, nil
 }
 
@@ -91,7 +96,8 @@ func (j *jenkinsAccessRemote) broker(ctx context.Context, action string, body do
 }
 
 func (j *jenkinsAccessRemote) publish(ctx context.Context, buildHost, password string) error {
-	if err := inspectRouteGateway(ctx, j.gateway, j.route); err != nil {
+	provider, err := prepareJenkinsGateway(ctx, j)
+	if err != nil {
 		return err
 	}
 	ca, server, client, err := jenkinsAccessIdentities()
@@ -106,24 +112,7 @@ func (j *jenkinsAccessRemote) publish(ctx context.Context, buildHost, password s
 	if port < 1 || port > 65535 || buildHost == "" {
 		return errors.New("JENKINS_ACCESS_BROKER_FAILED")
 	}
-	dir := "jenkins-" + j.route.Revision
-	for name, value := range map[string]string{"ca.pem": ca, "cert.pem": client.cert, "key.pem": client.key} {
-		if err := writeRemoteFile(ctx, j.gateway, traefikRemoteRoot+"/certificates/"+dir+"/"+name, value); err != nil {
-			return errors.New("ROUTE_CONFIG_UPLOAD_FAILED")
-		}
-	}
-	content, err := jenkinsAccessRoute(j.route, dir, buildHost, port)
-	if err != nil {
-		return err
-	}
-	path, staged, _ := routeRemotePaths(stringValue(j.route.Route["id"]))
-	if err = writeRemoteFileBytes(ctx, j.gateway, staged, content); err != nil {
-		return errors.New("ROUTE_CONFIG_UPLOAD_FAILED")
-	}
-	if err = remoteRun(ctx, j.gateway, "mv -- "+shellQuote(staged)+" "+shellQuote(path)); err != nil {
-		return errors.New("ROUTE_CONFIG_REPLACE_FAILED")
-	}
-	if _, err = verifyRouteAccess(ctx, j.gateway, j.route, false); err != nil {
+	if err := installJenkinsGateway(ctx, provider, j, buildHost, port, ca, client); err != nil {
 		return err
 	}
 	if _, err = j.broker(ctx, "access-viewer", domain.Object{"password": password, "url": j.binding["url"]}); err != nil {
@@ -132,43 +121,10 @@ func (j *jenkinsAccessRemote) publish(ctx context.Context, buildHost, password s
 	return verifyJenkinsAccess(ctx, j.gateway, j.route, password)
 }
 
-func jenkinsAccessRoute(route RouteRuntimeInput, dir, buildHost string, port int) ([]byte, error) {
-	prefix := "iquops-" + routeRevision(route.Route["id"])
-	backend := (&url.URL{Scheme: "https", Host: net.JoinHostPort(strings.Trim(buildHost, "[]"), strconv.Itoa(port))}).String()
-	certDir := "/certificates/" + dir + "/"
-	router := domain.Object{
-		"entryPoints": []string{"websecure"},
-		"priority":    numberValue(route.Route["priority"]),
-		"rule":        "Host(" + strconv.Quote(stringValue(route.Domains[0]["name"])) + ")",
-		"service":     prefix,
-		"middlewares": []string{prefix},
-		"tls":         domain.Object{"certResolver": managedTraefikResolver(route.CertResolver)},
-	}
-	transport := domain.Object{
-		"serverName":   "jenkins-forward.internal",
-		"rootCAs":      []string{certDir + "ca.pem"},
-		"certificates": []domain.Object{{"certFile": certDir + "cert.pem", "keyFile": certDir + "key.pem"}},
-	}
-	headers := domain.Object{"customResponseHeaders": domain.Object{"X-IQuOps-Route": routeRevision(route.Route["id"]) + ":" + route.Revision}}
-	balancer := domain.Object{"servers": []domain.Object{{"url": backend}}, "serversTransport": prefix}
-	return json.Marshal(domain.Object{"http": domain.Object{
-		"routers":           domain.Object{prefix: router},
-		"middlewares":       domain.Object{prefix: domain.Object{"headers": headers}},
-		"services":          domain.Object{prefix: domain.Object{"loadBalancer": balancer}},
-		"serversTransports": domain.Object{prefix: transport},
-	}})
-}
-
 func (j *jenkinsAccessRemote) remove(ctx context.Context) error {
 	// 先撤销构建机端的转发，网关暂不可用时也能阻断旧客户端。
 	_, brokerErr := j.broker(ctx, "access-close", domain.Object{})
-	path, staged, _ := routeRemotePaths(stringValue(j.route.Route["id"]))
-	certDir := traefikRemoteRoot + "/certificates/jenkins-" + j.route.Revision
-	if err := remoteRun(ctx, j.gateway, "rm -f -- "+shellQuote(path)+" "+shellQuote(staged)+" && rm -rf -- "+shellQuote(certDir)); err != nil {
-		return errors.Join(brokerErr, errors.New("ROUTE_CONFIG_REMOVE_FAILED"))
-	}
-	_, verifyErr := verifyRouteAccess(ctx, j.gateway, j.route, true)
-	return errors.Join(brokerErr, verifyErr)
+	return errors.Join(brokerErr, removeJenkinsGateway(ctx, j))
 }
 
 func (r *Runtime) executeJenkinsAccess(ctx context.Context, task domain.Task) (string, error) {
@@ -212,6 +168,14 @@ func (r *Runtime) changeJenkinsAccessWith(ctx context.Context, task domain.Task,
 	}
 	access := objectMapFromAny(server["jenkinsAccess"])
 	old := objectMapFromAny(access["applied"])
+	var next domain.Object
+	if domain.TaskAction(task.Action) == domain.TaskActionBindJenkinsAccess && old["bindingId"] != task.ID {
+		// 先核对批准时的实例，再进行任何候选恢复或旧入口清理。
+		next, err = r.jenkinsTaskBinding(state, task)
+		if err != nil {
+			return err
+		}
+	}
 	remove := func(c context.Context, snap domain.Object) error {
 		remote, err := open(c, state, task.TargetID, snap, task)
 		if err != nil {
@@ -284,10 +248,6 @@ func (r *Runtime) changeJenkinsAccessWith(ctx context.Context, task domain.Task,
 	if old["bindingId"] == task.ID {
 		return nil
 	}
-	next, err := r.jenkinsAccessBinding(state, task.TargetID, stringValue(task.Payload["domainId"]), stringValue(task.Payload["gatewayServerId"]))
-	if err != nil {
-		return err
-	}
 	password, err := r.Store.GetSecretMaterial(ctx, stringValue(task.Payload["stagedSecretRef"]))
 	if err != nil {
 		return err
@@ -295,7 +255,7 @@ func (r *Runtime) changeJenkinsAccessWith(ctx context.Context, task domain.Task,
 	next["bindingId"] = task.ID
 	next["priority"] = numberOrDefault(old["priority"], 1000) + 1
 	err = r.Store.MutateState(ctx, func(st *domain.State) error {
-		if _, e := r.jenkinsAccessBinding(*st, task.TargetID, stringValue(next["domainId"]), stringValue(next["gatewayServerId"])); e != nil {
+		if _, e := r.jenkinsTaskBinding(*st, task); e != nil {
 			return e
 		}
 		srv := findObject(st.Servers, task.TargetID)

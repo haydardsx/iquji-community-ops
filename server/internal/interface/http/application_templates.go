@@ -11,6 +11,21 @@ func (s *Server) handleApplicationTemplates(w http.ResponseWriter, r *http.Reque
 	ctx := r.Context()
 	r.Body = http.MaxBytesReader(w, r.Body, 8<<20)
 	switch {
+	case len(parts) >= 2 && len(parts) <= 3 && parts[1] == "install" && r.Method == http.MethodPost:
+		var input application.TemplateInstallInput
+		if !decodeStrict(w, r, &input) {
+			return
+		}
+		if len(parts) == 3 && parts[2] == "preview" {
+			value, err := s.runtime.PreviewTemplateInstall(ctx, parts[0], input)
+			writeResult(w, r, value, err)
+		} else if len(parts) == 2 {
+			task, err := s.runtime.RequestTemplateInstall(ctx, parts[0], input)
+			writeTask(w, r, task, err)
+		} else {
+			writeError(w, r, http.StatusNotFound, "NOT_FOUND")
+		}
+
 	case len(parts) == 0 && r.Method == http.MethodGet:
 		doc, err := s.runtime.ApplicationTemplates(ctx)
 		writeResult(w, r, doc, err)

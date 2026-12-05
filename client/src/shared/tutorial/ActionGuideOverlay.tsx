@@ -31,8 +31,13 @@ export function ActionGuideOverlay() {
       attributeFilter: ["hidden", "inert", "aria-hidden"],
     });
     const click = (event: MouseEvent) => {
-      if (!event.isTrusted || guide.action !== "form_open" || !(event.target instanceof Element))
+      if (!event.isTrusted || !(event.target instanceof Element)) return;
+      if (["template_install", "template_install_preview"].includes(guide.action)) {
+        if (event.target.closest('[data-ops-guide-action="template.install"]') === guide.anchor)
+          noteGuideFormOpen(`template.install/${guide.target}`);
         return;
+      }
+      if (guide.action !== "form_open") return;
       const button = event.target.closest("[data-ops-guide-open]");
       if (button === guide.anchor && button.getAttribute("data-ops-guide-open") === guide.target) {
         noteGuideFormOpen(guide.target);
@@ -48,18 +53,20 @@ export function ActionGuideOverlay() {
   }, [guide]);
   return <ActionGuideCard />;
 }
-export function ActionGuideCard({ form }: { form?: string }) {
+export function ActionGuideCard({ form, container }: { form?: string; container?: Element }) {
   const guide = useSyncExternalStore(subscribeActionGuide, actionGuideSnapshot, () => undefined);
   const { t } = useI18n();
   if (!guide) return null;
   const dialog = guide.anchor.closest('[role="dialog"]');
   if (
     dialog
-      ? !form ||
-        !Array.from(dialog.querySelectorAll<HTMLElement>("[data-ops-guide-form]")).some(
-          (node) => node.dataset.opsGuideForm === form,
-        )
-      : Boolean(form)
+      ? container
+        ? container.closest('[role="dialog"]') !== dialog
+        : !form ||
+          !Array.from(dialog.querySelectorAll<HTMLElement>("[data-ops-guide-form]")).some(
+            (node) => node.dataset.opsGuideForm === form,
+          )
+      : Boolean(form || container)
   )
     return null;
   return (

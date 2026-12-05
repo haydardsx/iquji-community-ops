@@ -44,6 +44,27 @@ type Contract struct {
 //go:embed commands.json
 var contractJSON []byte
 
+//go:embed plugin-commands.json
+var pluginCommandsJSON []byte
+
+//go:embed secret-commands.json
+var secretCommandsJSON []byte
+
+//go:embed deployment-commands.json
+var deploymentCommandsJSON []byte
+
+//go:embed tunnel-commands.json
+var tunnelCommandsJSON []byte
+
+//go:embed certificate-commands.json
+var certificateCommandsJSON []byte
+
+//go:embed monitoring-rebind-commands.json
+var monitoringRebindCommandsJSON []byte
+
+//go:embed certificate-handover-commands.json
+var certificateHandoverCommandsJSON []byte
+
 var contract = loadContract()
 var Version, Pages, Catalog = contract.Version, contract.Pages, contract.Commands
 
@@ -52,6 +73,41 @@ func loadContract() Contract {
 	if err := json.Unmarshal(contractJSON, &descriptor); err != nil {
 		panic(err)
 	}
+	var pluginCommands []Command
+	if err := json.Unmarshal(pluginCommandsJSON, &pluginCommands); err != nil {
+		panic(err)
+	}
+	descriptor.Commands = append(descriptor.Commands, pluginCommands...)
+	var secretCommands []Command
+	if err := json.Unmarshal(secretCommandsJSON, &secretCommands); err != nil {
+		panic(err)
+	}
+	descriptor.Commands = append(descriptor.Commands, secretCommands...)
+	var deploymentCommands []Command
+	if err := json.Unmarshal(deploymentCommandsJSON, &deploymentCommands); err != nil {
+		panic(err)
+	}
+	descriptor.Commands = append(descriptor.Commands, deploymentCommands...)
+	var tunnelCommands []Command
+	if err := json.Unmarshal(tunnelCommandsJSON, &tunnelCommands); err != nil {
+		panic(err)
+	}
+	descriptor.Commands = append(descriptor.Commands, tunnelCommands...)
+	var certificateCommands []Command
+	if err := json.Unmarshal(certificateCommandsJSON, &certificateCommands); err != nil {
+		panic(err)
+	}
+	descriptor.Commands = append(descriptor.Commands, certificateCommands...)
+	var monitoringRebindCommands []Command
+	if err := json.Unmarshal(monitoringRebindCommandsJSON, &monitoringRebindCommands); err != nil {
+		panic(err)
+	}
+	descriptor.Commands = append(descriptor.Commands, monitoringRebindCommands...)
+	var handoverCommands []Command
+	if err := json.Unmarshal(certificateHandoverCommandsJSON, &handoverCommands); err != nil {
+		panic(err)
+	}
+	descriptor.Commands = append(descriptor.Commands, handoverCommands...)
 	return descriptor
 }
 func Directory() Contract { return contract }

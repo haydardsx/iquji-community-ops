@@ -31,11 +31,7 @@ func TestConfiguredTraefikResolverUsedByGatewayAndRoutes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	jenkins, err := jenkinsAccessRoute(in, "certs", "192.0.2.1", 8443)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, cfg := range [][]byte{app, redirect, jenkins} {
+	for _, cfg := range [][]byte{app, redirect} {
 		var doc struct {
 			HTTP struct {
 				Routers map[string]struct {

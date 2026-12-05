@@ -33,6 +33,8 @@ type ServerRuntimeExecutor interface {
 }
 
 type ServerRuntimeExecutionInput struct {
+	ProbeComponents               map[string]bool
+	DockerInitializeOnly          bool
 	Server                        domain.Object
 	SSHKey                        string
 	AgentBundleDir                string
@@ -97,6 +99,9 @@ func (e *SystemServerRuntimeExecutor) ProbeServerRuntime(ctx context.Context, in
 		},
 		"remote": domain.Object{},
 	}
+	if input.ProbeComponents != nil {
+		result["metrics"] = domain.Object{"ssh": false}
+	}
 	client, err := sshClient(ctx, input.Server, input.SSHKey)
 	if err != nil {
 		appendServerRuntimeCheck(result, "ssh", serverRuntimeCheckDanger, stableErrorCode(err, "SSH_UNAVAILABLE"))
@@ -115,44 +120,62 @@ func (e *SystemServerRuntimeExecutor) ProbeServerRuntime(ctx context.Context, in
 	} else {
 		appendServerRuntimeCheck(result, "platform", serverRuntimeCheckWarning, stableErrorCode(err, "REMOTE_PLATFORM_PROFILE_UNAVAILABLE"))
 	}
-	if dockerVersion, err := remoteOutput(ctx, client, "docker version --format '{{.Server.Version}}'"); err == nil && dockerVersion != "" {
-		setMetric(result, "docker", true)
-		setMetric(result, "dockerVersion", dockerVersion)
-		setMetric(result, "dockerStatus", "ready")
-		appendServerRuntimeCheck(result, "docker", serverRuntimeCheckSuccess, "Docker available")
-		applyRemoteDockerRegistryMirrorProbe(ctx, client, input.Server, result)
-		applyRemoteSwarmProbe(ctx, client, input, result)
-		applyRemoteTraefikProbe(ctx, client, input, result)
-		applyRemoteJenkinsProbe(ctx, client, input, result)
-	} else {
-		setMetric(result, "docker", false)
-		setMetric(result, "swarm", false)
-		setMetric(result, "swarmStatus", "unknown")
-		setMetric(result, "traefik", false)
-		setMetric(result, "traefikStatus", "docker_unavailable")
-		setMetric(result, "jenkins", false)
-		setMetric(result, "jenkinsStatus", "docker_unavailable")
-		dockerStatus, code := remoteDockerFailureStatus(ctx, client)
-		setMetric(result, "dockerStatus", dockerStatus)
-		appendServerRuntimeCheck(result, "docker", serverRuntimeCheckDanger, code)
-		appendServerRuntimeCheck(result, "swarm", serverRuntimeCheckSkipped, "SWARM_DOCKER_REQUIRED")
-		appendServerRuntimeCheck(result, "traefik", serverRuntimeCheckSkipped, "TRAEFIK_DOCKER_REQUIRED")
-		appendServerRuntimeCheck(result, "jenkins", serverRuntimeCheckSkipped, "JENKINS_DOCKER_REQUIRED")
-	}
-	applyRemoteFrpsProbe(ctx, client, result)
-	if agentStatus, err := remoteOutput(ctx, client, "systemctl is-active iquops-monitoring-agent 2>&1 || true"); err == nil && strings.TrimSpace(agentStatus) == "active" {
-		setMetric(result, "agent", true)
-		appendServerRuntimeCheck(result, "agent", serverRuntimeCheckSuccess, "iquops-monitoring-agent active")
-		if report, err := remoteMonitoringAgentReport(ctx, client); err == nil {
-			result["monitoringReport"] = report
+	if runtimeProbeIncludes(input, "docker") {
+		if dockerVersion, err := remoteOutput(ctx, client, "docker version --format '{{.Server.Version}}'"); err == nil && dockerVersion != "" {
+			setMetric(result, "docker", true)
+			setMetric(result, "dockerVersion", dockerVersion)
+			setMetric(result, "dockerStatus", "ready")
+			appendServerRuntimeCheck(result, "docker", serverRuntimeCheckSuccess, "Docker available")
+			if runtimeProbeIncludes(input, "docker_registry") {
+				applyRemoteDockerRegistryMirrorProbe(ctx, client, input.Server, result)
+			}
+			if runtimeProbeIncludes(input, "swarm") {
+				applyRemoteSwarmProbe(ctx, client, input, result)
+			}
+			if runtimeProbeIncludes(input, "traefik") {
+				applyRemoteTraefikProbe(ctx, client, input, result)
+			}
+			if runtimeProbeIncludes(input, "jenkins") {
+				applyRemoteJenkinsProbe(ctx, client, input, result)
+			}
+		} else {
+			setMetric(result, "docker", false)
+			setMetric(result, "swarm", false)
+			setMetric(result, "swarmStatus", "unknown")
+			setMetric(result, "traefik", false)
+			setMetric(result, "traefikStatus", "docker_unavailable")
+			setMetric(result, "jenkins", false)
+			setMetric(result, "jenkinsStatus", "docker_unavailable")
+			dockerStatus, code := remoteDockerFailureStatus(ctx, client)
+			setMetric(result, "dockerStatus", dockerStatus)
+			appendServerRuntimeCheck(result, "docker", serverRuntimeCheckDanger, code)
+			appendServerRuntimeCheck(result, "swarm", serverRuntimeCheckSkipped, "SWARM_DOCKER_REQUIRED")
+			appendServerRuntimeCheck(result, "traefik", serverRuntimeCheckSkipped, "TRAEFIK_DOCKER_REQUIRED")
+			appendServerRuntimeCheck(result, "jenkins", serverRuntimeCheckSkipped, "JENKINS_DOCKER_REQUIRED")
 		}
-	} else if report, err := remoteMonitoringAgentReport(ctx, client); err == nil && stringValue(report["serverId"]) == stringValue(input.Server["id"]) {
-		setMetric(result, "agent", true)
-		appendServerRuntimeCheck(result, "agent", serverRuntimeCheckWarning, "Agent 已报告，systemd 状态待核对")
-		result["monitoringReport"] = report
-	} else {
-		setMetric(result, "agent", false)
-		appendServerRuntimeCheck(result, "agent", serverRuntimeCheckDanger, "IQUOPS_MONITORING_AGENT_NOT_ACTIVE")
+
+	}
+	if runtimeProbeIncludes(input, "frps") {
+		applyRemoteFrpsProbe(ctx, client, result)
+	}
+	if runtimeProbeIncludes(input, "agent") {
+		if probe, err := probeRemoteMonitoringAgent(ctx, client, input); err == nil {
+			status := stringValue(objectMapFromAny(probe["agent"])["status"])
+			setMetric(result, "agent", status == "online")
+			setMetric(result, "agentStatus", status)
+			outcome := serverRuntimeCheckSkipped
+			if status == "online" {
+				outcome = serverRuntimeCheckSuccess
+			}
+			appendServerRuntimeCheck(result, "agent", outcome, status)
+			if report := probe["monitoringReport"]; report != nil {
+				result["monitoringReport"] = report
+			}
+		} else {
+			setMetric(result, "agent", false)
+			setMetric(result, "agentStatus", "unavailable")
+			appendServerRuntimeCheck(result, "agent", serverRuntimeCheckDanger, stableErrorCode(err, "IQUOPS_MONITORING_AGENT_NOT_ACTIVE"))
+		}
 	}
 	result["remote"] = remote
 	return result, nil
@@ -183,7 +206,12 @@ func (e *SystemServerRuntimeExecutor) InstallDockerEngine(ctx context.Context, i
 		return nil, fmt.Errorf("SERVER_RUNTIME_UNSUPPORTED:systemd_package_manager_required: %w", err)
 	}
 	input.LogStep("docker", "install", "info", "正在远端服务器安装 Docker Engine")
-	version, err := remoteOutput(ctx, client, dockerInstallScript(input.Server))
+	script := dockerInstallScript(input.Server)
+	if input.DockerInitializeOnly {
+		// 插件首次安装不覆盖已有或失联的 Docker，也不删除其它容器运行时的软件包。
+		script = dockerInitializationScript(script)
+	}
+	version, err := remoteOutput(ctx, client, script)
 	if err != nil {
 		return nil, fmt.Errorf("REMOTE_DOCKER_INSTALL_FAILED: %w", err)
 	}
@@ -478,6 +506,9 @@ func (e *SystemServerRuntimeExecutor) UninstallDockerEngine(ctx context.Context,
 	defer func() {
 		_ = client.Close()
 	}()
+	if _, err := remoteOutput(ctx, client, dockerRemovalReadinessScript()); err != nil {
+		return nil, errors.New(stableErrorCode(err, "DOCKER_UNINSTALL_REMOTE_USAGE_UNVERIFIED"))
+	}
 	input.LogStep("docker", "uninstall", "info", "正在远端服务器卸载 Docker Engine")
 	if _, err := remoteOutput(ctx, client, dockerUninstallScript()); err != nil {
 		return nil, fmt.Errorf("REMOTE_DOCKER_UNINSTALL_FAILED: %w", err)

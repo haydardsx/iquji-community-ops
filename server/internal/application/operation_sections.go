@@ -21,7 +21,7 @@ func operationSection(targetKind, action string) string {
 		case domain.TaskActionInstallDockerEngine, domain.TaskActionUninstallDockerEngine, domain.TaskActionInstallDockerSwarm, domain.TaskActionUninstallDockerSwarm,
 			domain.TaskActionReconfigureDockerSwarm, domain.TaskActionRebuildDockerSwarm, domain.TaskActionRecoverDockerSwarmRebuild,
 			"adopt_server_deployment", domain.TaskActionInstallTraefikGateway, domain.TaskActionUninstallTraefikGateway, domain.TaskActionInstallFrps, domain.TaskActionUninstallFrps, domain.TaskActionInstallJenkins, domain.TaskActionUninstallJenkins, domain.TaskActionBindJenkinsAccess, domain.TaskActionUnbindJenkinsAccess,
-			domain.TaskActionInstallMonitoringAgent, domain.TaskActionUninstallMonitoringAgent:
+			domain.TaskActionInstallMonitoringAgent, domain.TaskActionUninstallMonitoringAgent, domain.TaskActionRebindMonitoringAgent:
 			return "server-runtime"
 		}
 	}
@@ -30,6 +30,42 @@ func operationSection(targetKind, action string) string {
 
 // 可达性只决定导航提示；历史与跟踪仍保留资源删除前的真实运行记录。
 func operationScopeReachable(state domain.State, scope OperationScope, action string) bool {
+	if scope.TargetKind == "certificate_account" {
+		return findObject(state.CertificateAccounts, scope.TargetID) != nil
+	}
+	if action == templateInstallAction {
+		return findObject(state.ApplicationAssets, scope.TargetID) != nil
+	}
+	if scope.Category == "plugins" {
+		return true
+	}
+	if scope.CertificateID != "" {
+		return findObject(state.Certificates, scope.CertificateID) != nil
+	}
+	if scope.DomainID != "" {
+		return findObject(state.Domains, scope.DomainID) != nil
+	}
+	if scope.PluginID != "" {
+		if scope.ApplicationID != "" {
+			return findObject(state.Applications, scope.ApplicationID) != nil
+		}
+		if scope.TunnelID != "" {
+			return domain.FindFrpTunnel(state.FrpTunnels, scope.TunnelID) != nil
+		}
+		if scope.TargetKind == "resolver" || scope.TargetKind == "ingress" {
+			// 旧独立编辑页已移除，不能把共享账户/入口的历史分配给任意关联证书。
+			return false
+		}
+		if !operationPluginSelectable(state, scope.PluginID) {
+			return false
+		}
+		for _, id := range scope.ServerIDs {
+			if findObject(state.Servers, id) != nil {
+				return true
+			}
+		}
+		return false
+	}
 	if scope.Category == "secrets" || scope.Category == "domain-certificates" {
 		return true
 	}
@@ -45,14 +81,21 @@ func operationScopeReachable(state domain.State, scope OperationScope, action st
 		return scope.ApplicationID != "" && findObject(state.Applications, scope.ApplicationID) != nil
 	}
 	if scope.ApplicationID != "" {
-		// 应用详情仅保留构建记录与发布日志入口，启停等生命周期动作不再点亮父级提示圆点。
-		if action != string(domain.TaskActionRequestJenkinsRelease) && action != string(domain.TaskActionDeployApplication) {
-			return false
-		}
 		return findObject(state.Applications, scope.ApplicationID) != nil
 	}
 	if scope.TunnelID != "" {
 		return domain.FindFrpTunnel(state.FrpTunnels, scope.TunnelID) != nil
+	}
+	return false
+}
+
+func operationPluginSelectable(state domain.State, pluginID string) bool {
+	for _, packages := range [][]domain.Object{builtinPackages(), state.PluginPackages} {
+		for _, pkg := range packages {
+			if objectMapFromAny(pkg["manifest"])["id"] == pluginID {
+				return true
+			}
+		}
 	}
 	return false
 }

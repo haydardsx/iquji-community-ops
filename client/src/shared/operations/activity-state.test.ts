@@ -15,7 +15,8 @@ const active: OperationActivityItem = {
   active: true,
   unread: false,
   scope: {
-    navigation: "servers",
+    navigation: "plugins",
+    pluginId: "iquops-deploy",
     serverIds: ["server_example"],
   },
 };

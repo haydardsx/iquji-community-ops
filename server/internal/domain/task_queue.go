@@ -79,9 +79,34 @@ func CurrentTaskResources(state State, task Task) []TaskResourceLock {
 			add("certificate:"+certificateID, false)
 		}
 	}
+	certificate := func(id string) {
+		if id == "" {
+			return
+		}
+		add("certificate:"+id, true)
+		cert := FindObject(state.Certificates, id)
+		resolver := FindObject(state.Resolvers, StringValue(cert["resolverId"]))
+		ingress := FindObject(state.Ingresses, StringValue(resolver["ingressId"]))
+		for _, serverID := range StringSliceFromAny(ingress["serverIds"]) {
+			server(serverID, false)
+		}
+	}
 	config := ObjectFromAny(task.Payload["runtimeConfigSnapshot"])
 	appID := StringValue(task.Payload["applicationId"])
 	switch task.TargetKind {
+	case "application_asset":
+		add("application_asset:"+task.TargetID, true)
+		if task.Action == "install_application_template" {
+			plan := ObjectFromAny(task.Payload["plan"])
+			appID = StringValue(plan["deploymentId"])
+			config = ObjectFromAny(plan["config"])
+			add("plugin-catalog", false)
+			for _, item := range ObjectSliceFromAny(plan["servers"]) {
+				server(StringValue(item["id"]), true)
+			}
+		}
+	case "secret_tag":
+		add("secret-tags", true)
 	case "domain":
 		domainAsset(task.TargetID)
 		asset := FindObject(state.Domains, task.TargetID)
@@ -120,7 +145,17 @@ func CurrentTaskResources(state State, task Task) []TaskResourceLock {
 	case "release_plan":
 		appID = StringValue(FindObject(state.ReleasePlans, task.TargetID)["applicationId"])
 	case "server":
+		if task.Action == "handover_gateway_certificates" {
+			add("plugin_instance:"+StringValue(task.Payload["pluginInstanceId"]), true)
+			for _, id := range StringSliceFromAny(task.Payload["certificateIds"]) {
+				certificate(id)
+			}
+		}
 		server(task.TargetID, true)
+		if task.Action == string(TaskActionRebindMonitoringAgent) {
+			server(StringValue(task.Payload["oldServerId"]), true)
+			add("monitoring_agent:"+StringValue(task.Payload["sourceAgentId"]), true)
+		}
 		server(StringValue(task.Payload["managerServerId"]), true)
 		switch TaskAction(task.Action) {
 		case TaskActionBindJenkinsAccess, TaskActionUnbindJenkinsAccess, TaskActionUninstallJenkins:
@@ -134,19 +169,31 @@ func CurrentTaskResources(state State, task Task) []TaskResourceLock {
 			}
 		}
 	case "frp_tunnel", "frp_tunnel_run":
-		id := StringValue(task.Payload["serverId"])
+		id, gatewayID := StringValue(task.Payload["serverId"]), StringValue(task.Payload["gatewayServerId"])
+		mappings := []FrpTunnelMapping{}
+		if run := FindFrpTunnelRun(state.FrpTunnelRuns, task.TargetID); run != nil {
+			id, gatewayID, mappings = run.ServerID, FrpGatewayServerID(run.ServerID, run.GatewayServerID, run.Mappings), run.Mappings
+		} else if tunnel := FindFrpTunnel(state.FrpTunnels, task.TargetID); tunnel != nil {
+			id, gatewayID, mappings = tunnel.ServerID, FrpGatewayServerID(tunnel.ServerID, tunnel.GatewayServerID, tunnel.Mappings), tunnel.Mappings
+		}
+		server(gatewayID, true)
+		for _, mapping := range mappings {
+			for _, asset := range state.Domains {
+				if mapping.PublicDomain != "" && StringValue(asset["name"]) == mapping.PublicDomain {
+					domainAsset(StringValue(asset["id"]))
+				}
+			}
+		}
 		if id != "" {
 			add("frp_slot:"+id, true)
 		}
 		server(id, false)
-	case "certificate":
-		add("certificate:"+task.TargetID, true)
-		cert := FindObject(state.Certificates, task.TargetID)
-		resolver := FindObject(state.Resolvers, StringValue(cert["resolverId"]))
-		ingress := FindObject(state.Ingresses, StringValue(resolver["ingressId"]))
-		for _, id := range StringSliceFromAny(ingress["serverIds"]) {
-			server(id, false)
+		if step := ObjectFromAny(task.Payload["prepareFrps"]); len(step) > 0 {
+			server(id, true)
+			add("plugin-catalog", false)
 		}
+	case "certificate":
+		certificate(task.TargetID)
 	case "secret_asset":
 		secret(task.TargetID, true)
 		server(StringValue(task.Payload["bindServerId"]), false)
@@ -155,14 +202,18 @@ func CurrentTaskResources(state State, task Task) []TaskResourceLock {
 	default:
 		add(task.TargetKind+":"+task.TargetID, true)
 	}
+	if id := StringValue(ObjectFromAny(task.Payload["config"])["certificateAccountId"]); id != "" {
+		add("certificate_account:"+id, false)
+	}
 	if appID != "" {
 		add("application:"+appID, true)
 		if len(config) == 0 {
 			config = FindObjectBy(state.ApplicationDeploymentConfigs, "applicationId", appID)
 		}
-		if plan := FindObject(state.ReleasePlans, StringValue(task.Payload["releasePlanId"])); plan != nil {
+		if plan := FindObject(state.ReleasePlans, StringValue(task.Payload["releasePlanId"])); plan != nil && task.Action != "install_application_template" {
 			config = ObjectFromAny(plan["buildSnapshot"])
 			server(StringValue(plan["deploymentManagerServerId"]), false)
+			server(StringValue(plan["gatewayServerId"]), false)
 		}
 		server(StringValue(config["buildServerId"]), false)
 		server(StringValue(config["deploymentManagerServerId"]), false)
@@ -184,7 +235,9 @@ func CurrentTaskResources(state State, task Task) []TaskResourceLock {
 	visit = func(value any) {
 		if object := ObjectFromAny(value); len(object) > 0 {
 			for key, child := range object {
-				if key == "secretRef" || key == "authSecretRef" {
+				if key == "certificateAccountId" && StringValue(child) != "" {
+					add("certificate_account:"+StringValue(child), false)
+				} else if key == "secretRef" || key == "authSecretRef" {
 					for _, asset := range state.SecretAssets {
 						if StringValue(asset["secretRef"]) == StringValue(child) {
 							secret(StringValue(asset["id"]), false)
@@ -200,8 +253,23 @@ func CurrentTaskResources(state State, task Task) []TaskResourceLock {
 			}
 		}
 	}
+	if task.TargetKind == "certificate_account" {
+		visit(task.Payload)
+	}
 	visit(config)
-	if plan := FindObject(state.ReleasePlans, StringValue(task.Payload["releasePlanId"])); plan != nil {
+	if task.Action == "install_application_template" {
+		visit(task.Payload["plan"])
+	}
+	if strings.Contains(task.Action, "plugin") {
+		add("plugin-catalog", task.TargetKind == "plugin_package")
+		visit(task.Payload)
+		instance := FindObject(state.PluginInstances, StringValue(task.Payload["instanceId"]))
+		visit(instance)
+		if task.Action == "invoke_plugin_action" && instance["pluginId"] == "iquops-cert" && (task.Payload["pluginAction"] == "request" || task.Payload["pluginAction"] == "release") {
+			certificate(StringValue(ObjectFromAny(task.Payload["arguments"])["certificateId"]))
+		}
+	}
+	if plan := FindObject(state.ReleasePlans, StringValue(task.Payload["releasePlanId"])); plan != nil && task.Action != "install_application_template" {
 		visit(plan["configSnapshot"])
 	}
 	result := make([]TaskResourceLock, 0, len(locks))
@@ -244,6 +312,12 @@ func TaskResourceScopeMatches(state State, task Task) bool {
 
 // TaskExternalBlocker 保留尚未清理的远端执行与待恢复备份对资源的占用。
 func TaskExternalBlocker(state State, candidate Task) (string, string) {
+	if id, reason := certificateHandoverBlocker(state, candidate); id != "" {
+		return id, reason
+	}
+	if id, reason := monitoringRebindBlocker(state, candidate); id != "" {
+		return id, reason
+	}
 	resources := TaskResources(state, candidate)
 	for _, other := range state.Tasks {
 		if other.ID == candidate.ID || IsTaskActive(other.Status) || other.Action != string(TaskActionRebuildDockerSwarm) {

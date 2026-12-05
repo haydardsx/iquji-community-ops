@@ -11,7 +11,9 @@ import (
 // applicationOperationActive 将应用及其路由、发布计划的互斥范围合并到同一个应用。
 func applicationOperationActive(state domain.State, applicationID string) *domain.Task {
 	for _, task := range state.Tasks {
-		if domain.IsTaskActive(task.Status) && taskApplicationID(state, task) == applicationID || swarmMaintenanceBlocksTask(task) && applicationUsesSwarmServer(state, applicationID, task.TargetID) {
+		plan := objectMapFromAny(task.Payload["plan"])
+		templateAsset := task.Action == templateInstallAction && (task.TargetID == applicationID || plan["applicationId"] == applicationID)
+		if domain.IsTaskActive(task.Status) && (taskApplicationID(state, task) == applicationID || templateAsset) || swarmMaintenanceBlocksTask(task) && applicationUsesSwarmServer(state, applicationID, task.TargetID) {
 			copy := task
 			return &copy
 		}
@@ -21,6 +23,10 @@ func applicationOperationActive(state domain.State, applicationID string) *domai
 
 func taskApplicationID(state domain.State, task domain.Task) string {
 	switch task.TargetKind {
+	case "application_asset":
+		if task.Action == templateInstallAction {
+			return stringValue(objectMapFromAny(task.Payload["plan"])["deploymentId"])
+		}
 	case "application":
 		return task.TargetID
 	case "route":
@@ -62,11 +68,18 @@ func (r *Runtime) CreateApplicationOperation(ctx context.Context, applicationID,
 			}
 		}
 		config := findObjectBy(state.ApplicationDeploymentConfigs, "applicationId", applicationID)
-		config = runtimeLocationConfig(app, config)
+		config = activeGenerationConfig(app, runtimeLocationConfig(app, config))
+		if err := deploymentPluginGuard(*state, config); err != nil {
+			return err
+		}
+		if err := applicationOperationGenerationGuard(app); err != nil {
+			return err
+		}
 		payload := map[string]any{
 			"applicationId": applicationID, "removeVolumes": removeVolumes,
 			"projectId":             app["projectId"],
 			"runtimeConfigSnapshot": domain.CloneObjectWithoutUserReferences(config),
+			"runtimeTargetRevision": applicationOperationTargetRevision(app, config),
 		}
 		if operation == "start" || operation == "restart" {
 			snapshot, err := applicationStageInputSnapshot(*state, applicationID, config, "runtime")
@@ -93,7 +106,7 @@ func (r *Runtime) applicationServiceInput(ctx context.Context, applicationID str
 	}
 	config := configSnapshot
 	if config == nil {
-		config = findObjectBy(state.ApplicationDeploymentConfigs, "applicationId", applicationID)
+		config = activeGenerationConfig(app, findObjectBy(state.ApplicationDeploymentConfigs, "applicationId", applicationID))
 	}
 	config = runtimeLocationConfig(app, config)
 	serverID := stringValue(config["deploymentManagerServerId"])

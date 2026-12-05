@@ -1,10 +1,6 @@
-import { IqujiOverlayProvider } from "@iquji-community/web-component";
-import { useForm } from "react-hook-form";
 import { describe, expect, it } from "vitest";
-import type { ApplicationDeploymentConfig, ApplicationRuntime } from "@/contracts/types";
-import { renderToStaticMarkup } from "@/test/render";
-import { ApplicationDirectPorts } from "./ApplicationDirectPorts";
-import { type ApplicationForm, applicationFormSchema, configPayload, formValues } from "./model";
+import type { ApplicationDeploymentConfig } from "@/contracts/types";
+import { applicationFormSchema, configPayload, formValues } from "./model";
 
 const config: ApplicationDeploymentConfig = {
   deploymentManagerServerId: "manager",
@@ -15,20 +11,6 @@ const config: ApplicationDeploymentConfig = {
   },
 };
 
-function DirectPorts({ runtime }: { runtime: ApplicationRuntime }) {
-  const form = useForm<ApplicationForm>({ defaultValues: formValues(config) });
-  return (
-    <ApplicationDirectPorts
-      form={form}
-      disabled={false}
-      portRows={[{ id: "row-web" }]}
-      runtime={runtime}
-      error={null}
-      loading={false}
-    />
-  );
-}
-
 describe("应用访问入口", () => {
   it("无端口服务的保存不会生成默认 HTTP 入口", () => {
     const input = { ...config, swarmRuntime: { ...config.swarmRuntime, ports: [] } };
@@ -37,7 +19,7 @@ describe("应用访问入口", () => {
     expect(saved.swarmRuntime?.containerPort).toBeUndefined();
     expect(saved.swarmRuntime?.publishedPort).toBeUndefined();
   });
-  it("部署无需 HTTP 网关，旧版每槽位的映射在修改时独立保留", () => {
+  it("应用保存不携带由 Tiny SLB 管理的网关和公开映射", () => {
     const old = {
       ...config,
       swarmRuntime: {
@@ -53,61 +35,15 @@ describe("应用访问入口", () => {
     const form = formValues(old);
     form.services[1].publishedPort = 8300;
     const saved = configPayload(applicationFormSchema.parse(form), old);
-    expect(saved).toMatchObject({
-      deploymentManagerServerId: "manager",
-      gatewayServerId: "",
-      swarmRuntime: {
-        publishedPort: 8000,
-        services: [{ publishedPort: 8100 }, { publishedPort: 8300 }],
-      },
-    });
+    expect(saved.deploymentManagerServerId).toBe("manager");
+    expect(saved).not.toHaveProperty("gatewayServerId");
+    expect(saved.swarmRuntime).not.toHaveProperty("publishedPort");
+    expect(saved.swarmRuntime?.services).toMatchObject([
+      { slotKey: "web", serviceName: "web-1", serverId: undefined },
+      { slotKey: "admin", serviceName: "web-2", serverId: undefined },
+    ]);
+    for (const service of saved.swarmRuntime?.services ?? [])
+      expect(service).not.toHaveProperty("publishedPort");
     expect(saved.swarmRuntime).not.toHaveProperty("stackName");
-  });
-
-  it("复用容器的端口声明，只有确认可达时才显示直连地址", () => {
-    const runtime: ApplicationRuntime = {
-      availability: "available",
-      status: "running",
-      checkedAt: "2026-01-01T00:00:00Z",
-      services: [
-        {
-          serviceSlotKey: "main",
-          serviceId: "svc-demo",
-          serviceName: "example",
-          serverId: "worker",
-          runningReplicas: 1,
-          desiredReplicas: 1,
-          expectedReplicas: 1,
-          tasks: [],
-          ports: [
-            {
-              name: "web",
-              protocol: "http",
-              containerPort: 3000,
-              publishedPort: 8080,
-              publishedHost: "2001:db8::1",
-              publishedVerified: true,
-            },
-            {
-              name: "pending",
-              protocol: "tcp",
-              containerPort: 3001,
-              publishedPort: 8081,
-              publishedHost: "pending.example.test",
-            },
-          ],
-        },
-      ],
-    };
-    const markup = renderToStaticMarkup(
-      <IqujiOverlayProvider>
-        <DirectPorts runtime={runtime} />
-      </IqujiOverlayProvider>,
-    );
-    expect(markup).toContain('name="ports.0.publishedPort"');
-    expect(markup).not.toContain('name="ports.0.targetPort"');
-    expect(markup).toContain("[2001:db8::1]:8080");
-    expect(markup).toContain("发布端口 8081，尚未验证可达性");
-    expect(markup).not.toContain("pending.example.test");
   });
 });

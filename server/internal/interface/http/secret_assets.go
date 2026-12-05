@@ -81,12 +81,3 @@ func (s *Server) writeSecretAssetOperation(w http.ResponseWriter, r *http.Reques
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"asset": asset, "operation": operation})
 }
-
-func firstNonEmptyHTTP(values ...string) string {
-	for _, value := range values {
-		if strings.TrimSpace(value) != "" {
-			return value
-		}
-	}
-	return ""
-}

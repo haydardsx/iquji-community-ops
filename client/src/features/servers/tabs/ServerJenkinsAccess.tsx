@@ -9,8 +9,8 @@ import {
 } from "@iquji-community/web-component";
 import { IqujiIcon } from "@iquji-community/web-icons";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
-import type { Server, ServerRuntimeMetrics } from "@/contracts/types";
+import { useEffect, useRef, useState } from "react";
+import type { Server } from "@/contracts/types";
 import { fetchDomains } from "@/features/domains/api";
 import { errorMessage } from "@/shared/api/client";
 import {
@@ -24,9 +24,11 @@ import { useConfirmedOperation } from "@/shared/operations/use-confirmed-operati
 import { ActionGuideCard } from "@/shared/tutorial/ActionGuideOverlay";
 import { FieldWithHelp } from "@/shared/ui/field-help";
 import { InspectorDrawer } from "@/shared/ui/inspector-drawer";
+import { RequestErrorNotice } from "@/shared/ui/request-error-notice";
 import {
   bindJenkinsAccess,
   fetchJenkinsAccess,
+  isLegacyJenkinsGateway,
   unbindJenkinsAccess,
   validViewerPassword,
   verifiedJenkinsURL,
@@ -50,27 +52,29 @@ export function ServerJenkinsAccess({
   onOpenChange,
   open,
   serverId,
-  servers,
+  servers = [],
+  initialMode = "bind",
 }: {
+  initialMode?: "bind" | "unbind";
   serverId: string;
-  servers: Server[];
+  servers?: Server[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
   const { t } = useI18n();
   const notify = useIqujiNotification();
   const operation = useConfirmedOperation();
-  const [mode, setMode] = useState<"bind" | "unbind" | null>(null);
-  const [confirmUnbind, setConfirmUnbind] = useState(false);
+  const [mode, setMode] = useState<"bind" | "unbind" | null>(initialMode);
+  const [confirmUnbind, setConfirmUnbind] = useState(initialMode === "unbind");
   const [domainId, setDomainId] = useState("");
-  const [gatewayServerId, setGatewayId] = useState("");
   const [viewerPassword, setPassword] = useState("");
   const [copied, setCopied] = useState(false);
 
   const access = useQuery({
     queryKey: ["server-jenkins-access", serverId],
     queryFn: () => fetchJenkinsAccess(serverId),
-    refetchInterval: (query) => (query.state.data?.status === "pending" ? 2000 : false),
+    refetchInterval: (query) =>
+      query.state.data?.status === "pending" ? 2000 : open ? 5000 : false,
   });
   const domains = useQuery({
     queryKey: ["domains"],
@@ -78,6 +82,8 @@ export function ServerJenkinsAccess({
     enabled: open,
   });
 
+  const localGatewayReady = access.data?.gatewayAvailable === true && !access.isError;
+  const legacyGateway = isLegacyJenkinsGateway(serverId, access.data);
   const data = access.data;
   const url = verifiedJenkinsURL(data);
   const pending = data?.status === "pending";
@@ -85,18 +91,13 @@ export function ServerJenkinsAccess({
   const label = t(editing ? "servers.bindJenkins" : "servers.unbindJenkins");
   const locked = operation.isPending || Boolean(operation.operationId);
 
+  const initialized = useRef("");
   useEffect(() => {
-    if (open) {
-      setDomainId(data?.domainId || "");
-      setGatewayId(data?.gatewayServerId || "");
-      setPassword("");
-      setMode("bind");
-    } else {
-      setMode(null);
-      setConfirmUnbind(false);
-      setPassword("");
-    }
-  }, [open, data?.domainId, data?.gatewayServerId]);
+    if (!data || initialized.current === serverId) return;
+    initialized.current = serverId;
+    setDomainId(data.domainId || "");
+    setMode(initialMode);
+  }, [serverId, data, initialMode]);
 
   const close = () => {
     setMode(null);
@@ -108,7 +109,6 @@ export function ServerJenkinsAccess({
 
   function openMode(targetMode: "bind" | "unbind") {
     setDomainId(data?.domainId || "");
-    setGatewayId(data?.gatewayServerId || "");
     setPassword("");
     setMode(targetMode);
     if (targetMode === "unbind") {
@@ -120,14 +120,10 @@ export function ServerJenkinsAccess({
   const domainOptions = (domains.data?.items ?? [])
     .filter((item) => item.certificateId && !item.redirect)
     .map((item) => ({ label: item.name, value: item.id }));
-  const gatewayOptions = servers
-    .filter((item) => (item.health?.metrics as ServerRuntimeMetrics | undefined)?.traefik === true)
-    .map((item) => ({ label: item.name, value: item.id }));
-
   const formID = editing ? "server.jenkins.bind" : "server.jenkins.unbind";
   const bindTarget = `server.jenkins.bind/${serverId}`;
   const unbindTarget = `server.jenkins.unbind/${serverId}`;
-  const mayBind = Boolean(data?.ready && !pending);
+  const mayBind = Boolean(data?.ready && !pending && localGatewayReady && !legacyGateway);
   const mayUnbind = Boolean(data && data.status !== "unbound" && !pending);
 
   async function submit() {
@@ -139,10 +135,7 @@ export function ServerJenkinsAccess({
       throw Error("AUTOMATION_OBJECT_UNAVAILABLE");
     if (editing && !operation.operationId) {
       if (!validViewerPassword(viewerPassword)) throw Error("AUTOMATION_MANUAL_INPUT_REQUIRED");
-      if (
-        !domainOptions.some((item) => item.value === domainId) ||
-        !gatewayOptions.some((item) => item.value === gatewayServerId)
-      )
+      if (!domainOptions.some((item) => item.value === domainId))
         throw Error("AUTOMATION_FORM_INVALID");
     }
     const run = await operation.submit({
@@ -152,7 +145,7 @@ export function ServerJenkinsAccess({
       label,
       create: (requestKey) =>
         editing
-          ? bindJenkinsAccess(serverId, { domainId, gatewayServerId, viewerPassword }, requestKey)
+          ? bindJenkinsAccess(serverId, { domainId, viewerPassword }, requestKey)
           : unbindJenkinsAccess(serverId, requestKey),
     });
     close();
@@ -163,10 +156,12 @@ export function ServerJenkinsAccess({
   useAutomationScope(
     "server.jenkins.access",
     serverId,
-    "runtime",
+    "jenkins-access",
     undefined,
     undefined,
-    data ? { status: data.status, ready: data.ready } : undefined,
+    data
+      ? { status: data.status, ready: data.ready, gatewayReady: localGatewayReady, legacyGateway }
+      : undefined,
   );
   useAutomationOpener(bindTarget, () => openMode("bind"), mayBind);
   useAutomationOpener(unbindTarget, () => openMode("unbind"), mayUnbind);
@@ -181,11 +176,10 @@ export function ServerJenkinsAccess({
     formID,
     open && mode !== null,
     serverId,
-    editing ? { domainId, gatewayServerId } : {},
+    editing ? { domainId } : {},
     editing
       ? {
           domainId: (value) => setSelection(domainOptions, value, setDomainId),
-          gatewayServerId: (value) => setSelection(gatewayOptions, value, setGatewayId),
         }
       : {},
     () => {
@@ -208,7 +202,7 @@ export function ServerJenkinsAccess({
 
   const isFormValid =
     domainOptions.some((item) => item.value === domainId) &&
-    gatewayOptions.some((item) => item.value === gatewayServerId) &&
+    mayBind &&
     validViewerPassword(viewerPassword);
 
   const confirmDisabled = locked || (editing && !operation.operationId && !isFormValid);
@@ -292,9 +286,10 @@ export function ServerJenkinsAccess({
       >
         <div className="ops-form-stack">
           {access.isError && (
-            <IqujiAlert tone="danger" title={t("servers.opStatusFailed")}>
-              {errorMessage(access.error)}
-            </IqujiAlert>
+            <RequestErrorNotice
+              title={t("servers.opStatusFailed")}
+              message={errorMessage(access.error)}
+            />
           )}
 
           {url && (
@@ -358,7 +353,7 @@ export function ServerJenkinsAccess({
               <>
                 <FieldWithHelp label={t("servers.jenkinsDomain")}>
                   <IqujiSelect
-                    disabled={locked}
+                    disabled={locked || !mayBind}
                     value={domainId}
                     data-ops-guide-field="domainId"
                     options={domainOptions}
@@ -367,20 +362,34 @@ export function ServerJenkinsAccess({
                   />
                 </FieldWithHelp>
                 {domains.isError && (
-                  <IqujiAlert title={t("servers.opStatusFailed")} tone="danger">
-                    {errorMessage(domains.error)}
-                  </IqujiAlert>
-                )}
-                <FieldWithHelp label={t("servers.jenkinsGateway")}>
-                  <IqujiSelect
-                    disabled={locked}
-                    value={gatewayServerId}
-                    data-ops-guide-field="gatewayServerId"
-                    options={gatewayOptions}
-                    onValueChange={(v) => setGatewayId(v ?? "")}
-                    placeholder={t("servers.selectGateway")}
+                  <RequestErrorNotice
+                    title={t("servers.opStatusFailed")}
+                    message={errorMessage(domains.error)}
                   />
+                )}
+                <FieldWithHelp
+                  label={t(
+                    legacyGateway ? "servers.jenkinsExistingGateway" : "servers.jenkinsGateway",
+                  )}
+                  help={legacyGateway ? undefined : t("servers.jenkinsLocalGatewayHint")}
+                >
+                  <span>
+                    {servers.find(
+                      (server) => server.id === (legacyGateway ? data?.gatewayServerId : serverId),
+                    )?.name ?? (legacyGateway ? data?.gatewayServerId : serverId)}
+                  </span>
                 </FieldWithHelp>
+                {legacyGateway ? (
+                  <IqujiAlert tone="info" title={t("servers.jenkinsLegacyGateway")} />
+                ) : !localGatewayReady ? (
+                  <IqujiAlert tone="warning" title={t("servers.jenkinsGatewayRequired")} />
+                ) : null}
+                {!legacyGateway && data?.gatewayErrorCode ? (
+                  <RequestErrorNotice
+                    title={t("servers.jenkinsGatewayRequired")}
+                    message={errorMessage(new Error(data.gatewayErrorCode), t)}
+                  />
+                ) : null}
                 <FieldWithHelp
                   label={t("servers.jenkinsPassword")}
                   help={t("servers.jenkinsPasswordHelp")}
@@ -388,7 +397,7 @@ export function ServerJenkinsAccess({
                   <IqujiInput
                     data-ops-guide-field="viewerPassword"
                     type="password"
-                    disabled={locked}
+                    disabled={locked || !mayBind}
                     value={viewerPassword}
                     autoComplete="new-password"
                     placeholder={
@@ -406,7 +415,7 @@ export function ServerJenkinsAccess({
       </InspectorDrawer>
 
       <IqujiConfirmDialog
-        open={confirmUnbind}
+        open={open && confirmUnbind}
         title={t("servers.unbindJenkins")}
         description={t("servers.unbindJenkinsHint")}
         closeLabel={t("common.cancel")}
@@ -424,6 +433,7 @@ export function ServerJenkinsAccess({
         }
         cancelLabel={<span data-ops-guide-command="close">{t("common.cancel")}</span>}
         confirmLoading={operation.isPending}
+        confirmDisabled={!operation.operationId && !mayUnbind}
         onConfirm={() =>
           void submit().catch(() => {
             /* 统一操作通知保留重试入口。 */

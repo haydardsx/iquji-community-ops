@@ -1,4 +1,16 @@
 export const zhCNProjects = {
+  "projects.releaseReadiness": "发布策略与业务就绪",
+  "projects.releaseReadinessHint":
+    "不停机发布仅覆盖同一 Swarm 的网关 HTTP/HTTPS 应用；单写卷、独占端口或不兼容迁移使用维护发布。",
+  "projects.releaseStrategy": "发布策略",
+  "projects.maintenanceRelease": "维护发布",
+  "projects.continuousRelease": "双代不停机发布",
+  "projects.readinessPath": "HTTP 就绪检查路径",
+  "projects.readinessCodes": "期望状态码",
+  "projects.coexistenceConfirmed": "确认新旧版本允许并存，数据迁移向后兼容",
+  "projects.readinessPolicy":
+    "每 5 秒探测，2 秒超时，连续 2 次成功后接流，3 次失败后摘流。旧代保留至显式清理。",
+
   "projects.mirrorRole.build": "构建节点",
   "projects.mirrorRole.deploy": "部署节点",
   "projects.mirrorRole.gateway": "网关",
@@ -34,7 +46,7 @@ export const zhCNProjects = {
   "projects.unnamedPort": "未命名端口",
   "projects.defaultPublishedPort": "默认发布端口",
   "projects.slotPublishedPort": "槽位发布端口（留空继承默认值）",
-  "projects.clearLegacyMappings": "请先在「访问入口」清除现有单端口映射，再添加具名端口。",
+  "projects.clearLegacyMappings": "请先在 网关插件 清除现有单端口映射，再添加具名端口。",
   "projects.portRedeployHint": "留空可取消端口直连。保存后重新部署应用，映射才会生效。",
   // 项目管理
   "projects.title": "项目",
@@ -70,7 +82,7 @@ export const zhCNProjects = {
   "projects.runtimePublishedPort": "发布 {port}",
   "projects.runtimePortInternal": "未发布",
   "projects.ports": "具名端口",
-  "projects.portsDesc": "配置容器内部服务端口及对外暴露策略。",
+  "projects.portsDesc": "声明容器内部服务端口与协议。",
   "projects.protocol": "协议",
   "projects.addPort": "添加端口",
   "projects.volumeName": "卷名称",
@@ -467,7 +479,7 @@ export const zhCNProjects = {
   "projects.routesEmptyNoServices": "先在运行服务中保存目标服务。",
   "projects.routesConfirmDeleteDesc": "将移除该入口及网关上已生效的规则。",
   "projects.routesConfirmDisableDesc": "将停止该入口的网关流量。",
-  "projects.routesConfirmPublishDesc": "将按当前已保存配置更新远端 Traefik 路由。",
+  "projects.routesConfirmPublishDesc": "将按当前已保存配置，通过网关插件更新应用路由。",
   "projects.routesDialogTitleNew": "添加访问规则",
   "projects.routesDialogTitleEdit": "编辑访问规则",
   "projects.routesDialogDesc": "设置外部域名与微服务的映射及路径转发规则。",

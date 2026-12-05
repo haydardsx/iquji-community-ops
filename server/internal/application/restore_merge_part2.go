@@ -324,12 +324,12 @@ func findObjectByID(items []domain.Object, id string) domain.Object {
 func stateObjectIDs(state domain.State) map[string]bool {
 	result := map[string]bool{}
 	groups := [][]domain.Object{
-		state.Servers, state.ServerRoles, state.SecretAssets, state.Domains, state.Certificates,
+		state.Servers, state.ServerRoles, state.PluginPackages, state.PluginInstances, state.SecretTags, state.SecretAssets, state.Domains, state.Certificates, state.CertificateAccounts,
 		state.Resolvers, state.Ingresses, state.MonitoringAgents, state.Projects, state.Applications,
 		state.ApplicationInstances, state.ApplicationDeploymentConfigs, state.Routes,
 		state.ReleasePlans, state.BuildLogs, state.RuntimeLogStreams, state.JenkinsReleaseRuns,
 		state.HealthSnapshots, state.MetricSamples, state.MetricAggregates, state.SwarmSnapshots,
-		state.BackupRestoreJobs,
+		state.BackupRestoreJobs, state.ApplicationAssets,
 	}
 	for _, group := range groups {
 		for _, item := range group {

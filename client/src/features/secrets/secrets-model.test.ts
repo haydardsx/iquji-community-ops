@@ -1,16 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { SecretAsset, Server } from "@/contracts/types";
 import {
-  assetTypeLabel,
   bindableSshAssets,
-  countByTab,
-  derivePurpose,
   describeDeleteImpact,
   filterByQuery,
-  filterByTab,
   linkedServers,
-  materialLabel,
-  purposeLabel,
 } from "./secrets-model";
 
 const asset = (patch: Partial<SecretAsset>): SecretAsset => ({
@@ -35,48 +29,45 @@ const servers: Server[] = [
 ];
 
 describe("凭据模型", () => {
-  it("未执行的新凭据不能进入绑定候选，缺失的旧材料仍可展示以便解绑", () => {
+  it("未执行或缺失的新凭据不能绑定，已有绑定仍展示以便解除", () => {
     expect(
-      bindableSshAssets([
-        asset({ id: "pending", materialStatus: "pending" }),
-        asset({ id: "available", materialStatus: "available" }),
-        asset({ id: "missing", materialStatus: "missing" }),
-      ]).map((item) => item.id),
-    ).toEqual(["available", "missing"]);
+      bindableSshAssets(
+        [
+          asset({ id: "pending", materialStatus: "pending" }),
+          asset({ id: "available", materialStatus: "available" }),
+          asset({ id: "missing", materialStatus: "missing" }),
+          asset({ id: "bound-missing", materialStatus: "missing" }),
+          asset({ id: "bound-pending", materialStatus: "pending" }),
+        ],
+        ["bound-missing", "bound-pending"],
+      ).map((item) => item.id),
+    ).toEqual(["available", "bound-missing", "bound-pending"]);
   });
-  it("由类型派生用途与标签", () => {
-    expect(derivePurpose("git_token")).toBe("git_auth");
-    expect(derivePurpose("ssh_key")).toBe("deployment_server");
-    expect(assetTypeLabel("git_token")).toBe("Git 凭据");
-    expect(assetTypeLabel("ssh_key")).toBe("SSH 私钥");
-    expect(assetTypeLabel("application_secret")).toBe("应用凭据");
-    expect(purposeLabel("git_token")).toBe("代码仓库拉取认证");
-    expect(purposeLabel("ssh_key", "deployment_server")).toBe("服务器登录与部署");
-    expect(materialLabel("available")).toBe("材料就绪");
-    expect(materialLabel(undefined)).toBe("材料缺失");
-  });
-
   it("按服务器绑定关系反查关联主机", () => {
     expect(linkedServers("asset_1", servers)).toEqual(["gateway"]);
     expect(linkedServers("asset_missing", servers)).toEqual([]);
   });
 
-  it("按类型与关键字过滤", () => {
+  it("按关键字和关联服务器过滤", () => {
     const items = [
       asset({ id: "asset_1", assetType: "ssh_key", name: "部署密钥" }),
       asset({ id: "asset_2", assetType: "git_token", name: "GitHub", description: "私有仓库" }),
     ];
-    expect(filterByTab(items, "git").map((item) => item.id)).toEqual(["asset_2"]);
-    expect(filterByTab(items, "ssh").map((item) => item.id)).toEqual(["asset_1"]);
-    expect(filterByTab(items, "all")).toHaveLength(2);
     expect(filterByQuery(items, "私有", servers).map((item) => item.id)).toEqual(["asset_2"]);
     expect(filterByQuery(items, "gateway", servers).map((item) => item.id)).toEqual(["asset_1"]);
     expect(filterByQuery(items, "  ", servers)).toHaveLength(2);
-    expect(countByTab(items)).toEqual({ all: 2, git: 1, ssh: 1, application: 0, registry: 0 });
   });
 
   it("只把 SSH 私钥列为可绑定凭据", () => {
-    const items = [asset({ id: "a1" }), asset({ id: "a2", assetType: "git_token" })];
+    const items = [
+      asset({
+        id: "a1",
+        assetType: "secret",
+        materialKind: "ssh_private_key",
+        materialStatus: "available",
+      }),
+      asset({ id: "a2", assetType: "secret", materialKind: "text", materialStatus: "available" }),
+    ];
     expect(bindableSshAssets(items).map((item) => item.id)).toEqual(["a1"]);
   });
 

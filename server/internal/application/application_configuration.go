@@ -8,6 +8,10 @@ import (
 )
 
 func (r *Runtime) UpsertApplicationConfig(ctx context.Context, applicationID string, input domain.Object) (domain.Object, error) {
+	return r.upsertApplicationConfig(ctx, applicationID, input, nil)
+}
+
+func (r *Runtime) upsertApplicationConfig(ctx context.Context, applicationID string, input domain.Object, ports *PublishedPortsPatch) (domain.Object, error) {
 	if input == nil {
 		input = domain.Object{}
 	}
@@ -40,10 +44,21 @@ func (r *Runtime) UpsertApplicationConfig(ctx context.Context, applicationID str
 				result[key] = value
 			}
 		}
+		if ports != nil {
+			if err := applyPublishedPortPatch(existing, result, *ports); err != nil {
+				return err
+			}
+		} else if err := preservePublishedPorts(existing, result, input); err != nil {
+			return err
+		}
+		// 旧接管记录可能用空对象表示未知来源；省略来源的局部编辑不替用户补写来源。
+		if _, supplied := input["sourceConfig"]; !supplied {
+			normalizeMissingApplicationSource(result)
+		}
 		if err := normalizeApplicationConfiguration(*state, application, result, false); err != nil {
 			return err
 		}
-		discoveryBindingsAfterSave(application, result)
+		discoveryBindingsAfterSave(application, result, input)
 		updateApplicationSourceKind(application, result)
 		managerChanged := stringValue(existing["deploymentManagerServerId"]) != stringValue(result["deploymentManagerServerId"])
 		if managerChanged && checkedManager == "" {

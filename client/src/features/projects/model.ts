@@ -1,3 +1,5 @@
+import { zodResolver } from "@hookform/resolvers/zod";
+import type { FieldErrors, Resolver } from "react-hook-form";
 import { z } from "zod";
 import type { ApplicationDeploymentConfig } from "@/contracts/types";
 import { sourceFormSchema, sourceFormValues, sourcePayload } from "./application-source";
@@ -87,6 +89,10 @@ export function createApplicationFormSchema(t?: (key: string, params?: any) => s
       ),
       command: argumentList,
       healthCommand: argumentList,
+      releaseStrategy: z.enum(["maintenance", "continuous"]).optional(),
+      readinessPath: z.string().optional(),
+      readinessCodes: z.string().optional(),
+      coexistenceConfirmed: z.boolean().optional(),
       logCommand: argumentList,
       initializeCommand: argumentList,
       buildServerId: z.string(),
@@ -106,6 +112,26 @@ export function createApplicationFormSchema(t?: (key: string, params?: any) => s
       outputs: z.array(outputSchema.extend({ key: localizedVariableKey(t) })),
     })
     .superRefine((value, ctx) => {
+      if (value.releaseStrategy === "continuous") {
+        if (!value.readinessPath?.startsWith("/") || value.readinessPath.startsWith("//"))
+          ctx.addIssue({
+            code: "custom",
+            path: ["readinessPath"],
+            message: "请填写以 / 开头的业务就绪检查路径",
+          });
+        if (!value.coexistenceConfirmed)
+          ctx.addIssue({
+            code: "custom",
+            path: ["coexistenceConfirmed"],
+            message: "请确认新旧版本与数据迁移兼容",
+          });
+      }
+      if (value.readinessPath && !/^[23]\d{2}(\s*,\s*[23]\d{2})*$/.test(value.readinessCodes ?? ""))
+        ctx.addIssue({
+          code: "custom",
+          path: ["readinessCodes"],
+          message: "请填写 200–399 状态码，以逗号分隔",
+        });
       if (value.source.provider === "git" && value.registry.mode === "enabled") {
         if (!value.registry.repository)
           ctx.addIssue({
@@ -196,6 +222,34 @@ export function createApplicationFormSchema(t?: (key: string, params?: any) => s
 export const applicationFormSchema = createApplicationFormSchema();
 export type ApplicationForm = z.infer<typeof applicationFormSchema>;
 
+/** 按分节字段范围过滤表单校验，避免未编辑到的其它页签阻断局部保存。 */
+export function createSectionResolver(
+  t: (key: string, params?: any) => string,
+  fields: readonly (keyof ApplicationForm)[],
+): Resolver<ApplicationForm> {
+  const schema = createApplicationFormSchema(t);
+  const fullResolver = zodResolver(schema);
+  const allowed = new Set<string>(fields);
+  return async (values, context, options) => {
+    const result = await fullResolver(values, context, options);
+    const filtered: Record<string, unknown> = {};
+    const errors = result.errors as Record<string, unknown>;
+    for (const key of Object.keys(errors)) {
+      if (allowed.has(key)) filtered[key] = errors[key];
+    }
+    if (Object.keys(filtered).length > 0) {
+      return { values: {}, errors: filtered as FieldErrors<ApplicationForm> };
+    }
+    return {
+      values:
+        result.values && Object.keys(result.values).length > 0
+          ? (result.values as ApplicationForm)
+          : values,
+      errors: {},
+    };
+  };
+}
+
 export function groupEnvironmentVariables(
   items: NonNullable<ApplicationDeploymentConfig["environmentVariables"]> = [],
 ): ApplicationForm["variables"] {
@@ -250,6 +304,10 @@ export function formValues(config: ApplicationDeploymentConfig): ApplicationForm
     volumes: config.swarmRuntime?.volumes ?? [],
     command: commandDraft(config.swarmRuntime?.command, config.swarmRuntime?.shellEntrypoint),
     healthCommand: commandDraft(config.swarmRuntime?.healthCommand),
+    releaseStrategy: config.swarmRuntime?.releaseStrategy ?? "maintenance",
+    readinessPath: config.swarmRuntime?.readiness?.path ?? "",
+    readinessCodes: config.swarmRuntime?.readiness?.statusCodes.join(",") ?? "200",
+    coexistenceConfirmed: config.swarmRuntime?.coexistenceConfirmed ?? false,
     logCommand: commandDraft(config.swarmRuntime?.logCommand),
     initializeCommand: commandDraft(config.swarmRuntime?.initializeCommand),
     buildServerId: config.buildServerId ?? "",
@@ -282,9 +340,13 @@ export function configPayload(
   const health = commandValue(value.healthCommand).argv;
   const logQuery = commandValue(value.logCommand).argv;
   const initialize = commandValue(value.initializeCommand).argv;
-  const { stackName: _removedStackName, ...runtime } = (baseline.swarmRuntime ?? {}) as NonNullable<
-    ApplicationDeploymentConfig["swarmRuntime"]
-  > & { stackName?: unknown };
+  const {
+    stackName: _removedStackName,
+    publishedPort: _publishedPort,
+    ...runtime
+  } = (baseline.swarmRuntime ?? {}) as NonNullable<ApplicationDeploymentConfig["swarmRuntime"]> & {
+    stackName?: unknown;
+  };
   return {
     sourceConfig: sourcePayload(value.source),
     ...(value.source.provider === "git" && {
@@ -295,21 +357,30 @@ export function configPayload(
     }),
     buildServerId: value.source.provider === "git" ? value.buildServerId : "",
     deploymentManagerServerId: value.deploymentManagerServerId,
-    gatewayServerId: value.gatewayServerId,
     placement: { eligibleServerIds: value.eligibleServerIds },
     swarmRuntime: {
       ...runtime,
-      ports: value.ports,
+      ports: value.ports.map(({ publishedPort: _publishedPort, ...port }) => port),
       volumes: value.volumes,
       command: startup.length ? startup : undefined,
       shellEntrypoint,
       healthCommand: health.length ? health : undefined,
+      releaseStrategy: value.releaseStrategy ?? "maintenance",
+      readiness: value.readinessPath
+        ? {
+            path: value.readinessPath,
+            statusCodes: (value.readinessCodes ?? "200").split(",").map(Number),
+          }
+        : undefined,
+      coexistenceConfirmed: value.coexistenceConfirmed ?? false,
       logCommand: logQuery.length ? logQuery : undefined,
       initializeCommand: initialize.length ? initialize : undefined,
       containerPort: value.ports.length ? undefined : value.containerPort,
-      publishedPort: value.ports.length ? undefined : value.publishedPort,
       overlayNetwork: value.overlayNetwork.trim(),
-      services: value.services.map((item) => ({ ...item, serverId: item.serverId || undefined })),
+      services: value.services.map(({ publishedPort: _publishedPort, ...item }) => ({
+        ...item,
+        serverId: item.serverId || undefined,
+      })),
     },
     environmentVariables: flattenEnvironmentVariables(value.variables, value.services),
     outputVariables: value.outputs,

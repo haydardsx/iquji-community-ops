@@ -19,6 +19,7 @@ export type FrpTunnelRun = {
   id: string;
   tunnelId: string;
   serverId?: string;
+  gatewayServerId?: string;
   status: string;
   legacyIngress?: boolean;
   frpsBindPort?: number;
@@ -58,12 +59,14 @@ export type TunnelServerSummary = {
   id: string;
   name: string;
   publicHost?: string;
+  health?: { metrics?: { traefikHttpPort?: number; traefikHttpsPort?: number } };
 };
 
 export type FrpTunnelDetail = {
   id: Id;
   name: string;
   serverId: Id;
+  gatewayServerId?: Id;
   frpsBindPort: number;
   mappings: FrpTunnelMapping[];
   status?: string;
@@ -73,6 +76,7 @@ export type FrpTunnelDetail = {
   createdAt: Timestamp;
   updatedAt: Timestamp;
   server?: TunnelServerSummary;
+  gatewayServer?: TunnelServerSummary;
   latestRun?: FrpTunnelRun;
 };
 
@@ -91,6 +95,8 @@ export type TunnelMappingInput = {
 };
 
 export type TunnelDraft = {
+  gatewayServerId?: Id;
+  prepareFrps?: boolean;
   name: string;
   serverId: Id;
   frpsBindPort: number;
@@ -105,7 +111,7 @@ export type TunnelPreview = {
     checks?: { id: string; outcome: string; details?: { capability?: string } }[];
   };
   /** 预检payload 挂在 `tunnelPreview` 下，包含当前映射会生成的公网入口。 */
-  tunnelPreview?: { endpoints?: string[] };
+  tunnelPreview?: { endpoints?: string[]; prepareFrps?: boolean };
 };
 
 export type FrpProbeStatus = {

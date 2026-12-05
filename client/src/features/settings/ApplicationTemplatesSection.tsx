@@ -1,22 +1,25 @@
 import {
   IconButton,
-  IqujiBadge,
   IqujiButton,
   IqujiConfirmDialog,
-  IqujiDialog,
+  IqujiDropdownMenu,
   IqujiEmptyState,
   IqujiField,
   IqujiInput,
   IqujiLoadingState,
   IqujiSelect,
   IqujiSettingsContent,
+  IqujiTag,
 } from "@iquji-community/web-component";
 import { IqujiIcon } from "@iquji-community/web-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { type ApplicationTemplate, fetchApplicationTemplates } from "@/features/projects/api";
+import { TemplateInstallDrawer } from "@/features/templates/TemplateInstallDrawer";
 import { fetchJson } from "@/shared/api/client";
+import { useAutomationScope } from "@/shared/desktop/automation-controls";
 import { useI18n } from "@/shared/i18n";
+import { ExpandableFormDialog } from "@/shared/ui/expandable-form-dialog";
 import { FileSelector } from "@/shared/ui/file-selector";
 import { useOperationError, useOperationNotice } from "@/shared/ui/use-operation-feedback";
 import {
@@ -24,6 +27,7 @@ import {
   resolveTemplateIcon,
   type TemplateDraft,
 } from "./ApplicationTemplateDrawer";
+import { extractTemplateSummary, TemplateDetailDialog } from "./TemplateDetailDialog";
 import "./ApplicationTemplatesSection.css";
 
 const endpoint = "projects/application-templates";
@@ -35,22 +39,15 @@ const emptyConfig = {
 
 type Preview = { revision: string; count: number; conflicts: string[] };
 
-function extractTemplateMeta(config?: Record<string, unknown>) {
-  if (!config) return { image: null, portsCount: 0, envCount: 0 };
-  const source = (config.sourceConfig as Record<string, unknown>) ?? {};
-  const image =
-    typeof source.image === "string" && source.image.trim() ? source.image.trim() : null;
-  const swarm = (config.swarmRuntime as Record<string, unknown>) ?? {};
-  const ports = Array.isArray(swarm.ports) ? swarm.ports.length : 0;
-  const env = Array.isArray(config.environmentVariables) ? config.environmentVariables.length : 0;
-  return { image, portsCount: ports, envCount: env };
-}
-
+/** 应用模板目录管理页：以响应式卡片网格呈现模板，并支持详情预览与可伸缩编辑弹窗。 */
 export function ApplicationTemplatesSection() {
   const { t } = useI18n();
   const client = useQueryClient();
   const notify = useOperationNotice();
   const catalog = useQuery({ queryKey, queryFn: fetchApplicationTemplates });
+  const [installApplication, setInstallApplication] = useState("");
+  const [installing, setInstalling] = useState<ApplicationTemplate | null>(null);
+  const [viewing, setViewing] = useState<ApplicationTemplate | null>(null);
   const [search, setSearch] = useState("");
   const [draft, setDraft] = useState<TemplateDraft | null>(null);
   const [deleted, setDeleted] = useState<ApplicationTemplate | null>(null);
@@ -66,6 +63,7 @@ export function ApplicationTemplatesSection() {
       name: item?.name ?? "",
       description: item?.description ?? "",
       config: JSON.stringify(item?.config ?? emptyConfig, null, 2),
+      plugins: item?.plugins ?? [],
     });
 
   const mutation = useMutation({
@@ -82,6 +80,7 @@ export function ApplicationTemplatesSection() {
           name: payload.item.name.trim(),
           description: payload.item.description,
           config: JSON.parse(payload.item.config),
+          plugins: payload.item.plugins,
         };
         await fetchJson(payload.item.original ? `${endpoint}/${payload.item.original}` : endpoint, {
           method: payload.item.original ? "PUT" : "POST",
@@ -124,6 +123,24 @@ export function ApplicationTemplatesSection() {
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 0);
   };
+
+  useAutomationScope(
+    "application-templates",
+    "",
+    "",
+    undefined,
+    {
+      target: { value: installApplication, run: (id: string) => setInstallApplication(id) },
+      install: {
+        run: (id: string) => {
+          const item = catalog.data?.items.find((entry) => entry.id === id);
+          if (!item) throw Error("AUTOMATION_OBJECT_DELETED");
+          setInstalling(item);
+        },
+      },
+    },
+    { ready: !catalog.isPending },
+  );
 
   const allItems = catalog.data?.items ?? [];
   const filteredItems = useMemo(() => {
@@ -231,68 +248,120 @@ export function ApplicationTemplatesSection() {
         />
       ) : null}
 
-      <div className="ops-templates-list">
-        {filteredItems.map((item) => {
-          const meta = extractTemplateMeta(item.config);
-          const icon = resolveTemplateIcon(item.id);
-          return (
-            <div className="ops-template-card" key={item.id}>
-              <div className="ops-template-card__icon">
-                <IqujiIcon decorative name={icon} size={20} />
-              </div>
+      {filteredItems.length ? (
+        <div className="ops-templates-grid">
+          {filteredItems.map((item) => {
+            const summary = extractTemplateSummary(item.config);
+            const icon = resolveTemplateIcon(item.id);
+            const pluginsCount = item.plugins?.length ?? 0;
 
-              <div className="ops-template-card__body">
-                <div className="ops-template-card__header">
-                  <span className="ops-template-card__name">{item.name}</span>
-                  <IqujiBadge tone="neutral" className="ops-font-mono">
-                    {item.id}
-                  </IqujiBadge>
-                  {meta.image ? (
-                    <span className="ops-template-tag">
-                      <IqujiIcon decorative name="container" size={12} />
-                      <span>{meta.image}</span>
-                    </span>
+            return (
+              <article className="ops-template-card" key={item.id}>
+                <header className="ops-template-card__top">
+                  <div className="ops-template-card__brand">
+                    <div className="ops-template-card__icon">
+                      <IqujiIcon decorative name={icon} size={18} />
+                    </div>
+                    <div className="ops-template-card__titles">
+                      <h3 className="ops-template-card__name">{item.name}</h3>
+                      <code className="ops-template-card__id">{item.id}</code>
+                    </div>
+                  </div>
+                  <IqujiDropdownMenu
+                    ariaLabel={t("common.more")}
+                    trigger={
+                      <IconButton
+                        compact
+                        variant="ghost"
+                        label={t("common.more")}
+                        icon={<IqujiIcon decorative name="more" size={16} />}
+                      />
+                    }
+                    items={[
+                      {
+                        key: "details",
+                        label: t("templates.viewDetails"),
+                        icon: <IqujiIcon decorative name="activity" size={15} />,
+                        onSelect: () => setViewing(item),
+                      },
+                      {
+                        key: "edit",
+                        label: t("common.edit"),
+                        icon: <IqujiIcon decorative name="pencil" size={15} />,
+                        onSelect: () => openEditor(item),
+                      },
+                      { kind: "separator", key: "sep" },
+                      {
+                        key: "delete",
+                        label: t("common.delete"),
+                        icon: <IqujiIcon decorative name="trash" size={15} />,
+                        tone: "danger",
+                        onSelect: () => setDeleted(item),
+                      },
+                    ]}
+                  />
+                </header>
+
+                <p className="ops-template-card__desc">
+                  {item.description || t("templates.noDescription")}
+                </p>
+
+                <div className="ops-template-card__tags">
+                  {summary.sourceLabel ? (
+                    <IqujiTag
+                      size="sm"
+                      tone="neutral"
+                      iconStart={<IqujiIcon decorative name="container" size={11} />}
+                    >
+                      {summary.sourceLabel}
+                    </IqujiTag>
+                  ) : null}
+                  {summary.portsCount > 0 ? (
+                    <IqujiTag size="sm" tone="neutral">
+                      {t("templates.portsCount", { count: summary.portsCount })}
+                    </IqujiTag>
+                  ) : null}
+                  {summary.envCount > 0 ? (
+                    <IqujiTag size="sm" tone="neutral">
+                      {t("templates.variablesCount", { count: summary.envCount })}
+                    </IqujiTag>
+                  ) : null}
+                  {pluginsCount > 0 ? (
+                    <IqujiTag size="sm" tone="info">
+                      {t("templates.dependenciesCount", { count: pluginsCount })}
+                    </IqujiTag>
                   ) : null}
                 </div>
 
-                {item.description ? (
-                  <p className="ops-template-card__desc">{item.description}</p>
-                ) : null}
+                <footer className="ops-template-card__footer">
+                  <IqujiButton
+                    compact
+                    data-ops-guide-action="template.install"
+                    data-ops-guide-object={item.id}
+                    onClick={() => setInstalling(item)}
+                  >
+                    {t("templateInstall.install")}
+                  </IqujiButton>
+                </footer>
+              </article>
+            );
+          })}
+        </div>
+      ) : null}
 
-                {(meta.portsCount > 0 || meta.envCount > 0) && (
-                  <div className="ops-template-card__tags">
-                    {meta.portsCount > 0 ? (
-                      <span className="ops-template-tag">
-                        <IqujiIcon decorative name="network" size={11} />
-                        <span>{t("templates.portsCount", { count: meta.portsCount })}</span>
-                      </span>
-                    ) : null}
-                    {meta.envCount > 0 ? (
-                      <span className="ops-template-tag">
-                        <IqujiIcon decorative name="sliders-horizontal" size={11} />
-                        <span>{t("templates.variablesCount", { count: meta.envCount })}</span>
-                      </span>
-                    ) : null}
-                  </div>
-                )}
-              </div>
+      <TemplateDetailDialog
+        template={viewing}
+        onClose={() => setViewing(null)}
+        onEdit={(item) => openEditor(item)}
+        onDelete={(item) => setDeleted(item)}
+        onInstall={(item) => setInstalling(item)}
+      />
 
-              <div className="ops-template-card__actions">
-                <IconButton
-                  icon={<IqujiIcon decorative name="pencil" />}
-                  label={t("common.edit")}
-                  onClick={() => openEditor(item)}
-                />
-                <IconButton
-                  icon={<IqujiIcon decorative name="trash" />}
-                  label={t("common.delete")}
-                  onClick={() => setDeleted(item)}
-                />
-              </div>
-            </div>
-          );
-        })}
-      </div>
+      <TemplateInstallDrawer
+        initialApplicationId={installApplication}
+        template={installing}
+        onClose={() => setInstalling(null)}
+      />
 
       <ApplicationTemplateDrawer
         draft={draft}
@@ -304,7 +373,13 @@ export function ApplicationTemplatesSection() {
         open={Boolean(draft)}
       />
 
-      <IqujiDialog
+      <ExpandableFormDialog
+        open={importing}
+        width="500px"
+        onOpenChange={(open) => {
+          if (!mutation.isPending) setImporting(open);
+        }}
+        title={t("templates.import")}
         actions={
           <IqujiButton
             disabled={!file}
@@ -314,50 +389,48 @@ export function ApplicationTemplatesSection() {
             {t(preview ? "templates.import" : "templates.preview")}
           </IqujiButton>
         }
-        closeLabel={t("common.close")}
-        onOpenChange={(open) => {
-          if (!mutation.isPending) setImporting(open);
-        }}
-        open={importing}
-        title={t("templates.import")}
       >
-        <FileSelector
-          accept=".json,application/json"
-          ariaLabel={t("templates.file")}
-          buttonLabel={t("templates.file")}
-          disabled={mutation.isPending}
-          file={file}
-          onFileChange={(next) => {
-            setFile(next);
-            setPreview(null);
-          }}
-          placeholder={t("templates.fileHint")}
-        />
-        {preview && <p>{t("templates.count", { count: preview.result.count })}</p>}
-        {preview && preview.result.conflicts.length > 0 && (
-          <IqujiField
-            label={t("templates.conflicts", { ids: preview.result.conflicts.join(", ") })}
-          >
-            <IqujiSelect
-              onValueChange={(next) => setPolicy(next ?? "skip")}
-              options={["skip", "overwrite"].map((value) => ({
-                value,
-                label: t(value === "skip" ? "templates.skip" : "templates.overwrite"),
-              }))}
-              value={policy}
-            />
-          </IqujiField>
-        )}
-        {preview && (
-          <IqujiButton
-            compact
-            onClick={() => mutation.mutate({ action: "preview" })}
-            variant="ghost"
-          >
-            {t("templates.preview")}
-          </IqujiButton>
-        )}
-      </IqujiDialog>
+        <div className="ops-form-stack">
+          <FileSelector
+            accept=".json,application/json"
+            ariaLabel={t("templates.file")}
+            buttonLabel={t("templates.file")}
+            disabled={mutation.isPending}
+            file={file}
+            onFileChange={(next) => {
+              setFile(next);
+              setPreview(null);
+            }}
+            placeholder={t("templates.fileHint")}
+          />
+          {preview ? <p>{t("templates.count", { count: preview.result.count })}</p> : null}
+          {preview && preview.result.conflicts.length > 0 ? (
+            <IqujiField
+              label={t("templates.conflicts", { ids: preview.result.conflicts.join(", ") })}
+            >
+              <IqujiSelect
+                onValueChange={(next) => setPolicy(next ?? "skip")}
+                options={["skip", "overwrite"].map((value) => ({
+                  value,
+                  label: t(value === "skip" ? "templates.skip" : "templates.overwrite"),
+                }))}
+                value={policy}
+              />
+            </IqujiField>
+          ) : null}
+          {preview ? (
+            <div>
+              <IqujiButton
+                compact
+                onClick={() => mutation.mutate({ action: "preview" })}
+                variant="ghost"
+              >
+                {t("templates.preview")}
+              </IqujiButton>
+            </div>
+          ) : null}
+        </div>
+      </ExpandableFormDialog>
 
       <IqujiConfirmDialog
         cancelLabel={t("common.cancel")}

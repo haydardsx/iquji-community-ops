@@ -1,6 +1,19 @@
 import type { zhCNProjects } from "../zh-CN/projects";
 
 export const enUSProjects: { [K in keyof typeof zhCNProjects]: string } = {
+  "projects.releaseReadiness": "Release strategy and readiness",
+  "projects.releaseReadinessHint":
+    "Continuous releases support gateway HTTP/HTTPS applications within one Swarm. Use maintenance releases for exclusive volumes, published ports, or incompatible migrations.",
+  "projects.releaseStrategy": "Release strategy",
+  "projects.maintenanceRelease": "Maintenance release",
+  "projects.continuousRelease": "Continuous release with two generations",
+  "projects.readinessPath": "HTTP readiness path",
+  "projects.readinessCodes": "Expected status codes",
+  "projects.coexistenceConfirmed":
+    "Confirm both versions may run together and data migrations are backward compatible",
+  "projects.readinessPolicy":
+    "Probe every 5 seconds with a 2-second timeout. Admit after 2 successes and remove after 3 failures. Keep the previous generation until explicitly cleaned up.",
+
   "projects.mirrorRole.build": "Build node",
   "projects.mirrorRole.deploy": "Deployment node",
   "projects.mirrorRole.gateway": "Gateway",
@@ -39,7 +52,7 @@ export const enUSProjects: { [K in keyof typeof zhCNProjects]: string } = {
   "projects.defaultPublishedPort": "Default published port",
   "projects.slotPublishedPort": "Published port override (empty inherits default)",
   "projects.clearLegacyMappings":
-    "Clear existing single-port mappings in Access Endpoints before adding named ports.",
+    "Clear existing single-port mappings in Gateway before adding named ports.",
   "projects.portRedeployHint":
     "Leave the published port empty to disable direct access. Save and redeploy the application to apply port mappings.",
   // Project Management
@@ -76,7 +89,7 @@ export const enUSProjects: { [K in keyof typeof zhCNProjects]: string } = {
   "projects.runtimePublishedPort": "Published {port}",
   "projects.runtimePortInternal": "Internal only",
   "projects.ports": "Named ports",
-  "projects.portsDesc": "Configure internal container service ports and exposure policies.",
+  "projects.portsDesc": "Declare internal container service ports and protocols.",
   "projects.protocol": "Protocol",
   "projects.addPort": "Add port",
   "projects.volumeName": "Volume name",
@@ -502,7 +515,7 @@ export const enUSProjects: { [K in keyof typeof zhCNProjects]: string } = {
   "projects.routesConfirmDeleteDesc": "Will remove this ingress and active rules on the gateway.",
   "projects.routesConfirmDisableDesc": "Will stop gateway traffic for this ingress.",
   "projects.routesConfirmPublishDesc":
-    "Will update remote Traefik routes according to current saved configuration.",
+    "Update application routes through the gateway plugin using the saved configuration.",
   "projects.routesDialogTitleNew": "Add Ingress Rule",
   "projects.routesDialogTitleEdit": "Edit Ingress Rule",
   "projects.routesDialogDesc":

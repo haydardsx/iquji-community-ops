@@ -1,6 +1,5 @@
 import {
   IconButton,
-  IqujiAlert,
   IqujiConfirmDialog,
   IqujiEmptyState,
   IqujiInput,
@@ -18,12 +17,12 @@ import { deleteServer, fetchServers } from "@/features/servers/api";
 import { swarmMembership } from "@/features/servers/runtime-presentation";
 import { ServerDetail } from "@/features/servers/ServerDetail";
 import { ServerDialog } from "@/features/servers/ServerDialog";
-import { ServerFrpsIdleDot } from "@/features/servers/ServerFrpsIdleDot";
 import { getSwarmConnectionFacts } from "@/features/servers/swarm-connection";
 import { errorMessage } from "@/shared/api/client";
 import { useAutomationOpener, useAutomationScope } from "@/shared/desktop/automation-controls";
 import { useI18n } from "@/shared/i18n";
 import { OperationActivityDot } from "@/shared/operations/activity";
+import { RequestErrorNotice } from "@/shared/ui/request-error-notice";
 import { ScopeMasterPanel } from "@/shared/ui/ScopeMasterPanel";
 import { SelectionCard } from "@/shared/ui/selection-card";
 
@@ -85,9 +84,7 @@ export function ServersPage() {
   return (
     <div className="ops-workbench-fill">
       {servers.isError ? (
-        <IqujiAlert title={t("servers.loadError")} tone="danger">
-          {errorMessage(servers.error)}
-        </IqujiAlert>
+        <RequestErrorNotice title={t("servers.loadError")} message={errorMessage(servers.error)} />
       ) : null}
 
       <WorkspaceSidebar>
@@ -134,15 +131,24 @@ export function ServersPage() {
                 key={server.id}
                 meta={`${server.publicHost}${server.privateHost ? ` · ${server.privateHost}` : ""}`}
                 onClick={() => setSelectedId(server.id)}
-                status={server.status ?? t("state.ready")}
+                status={
+                  server.status === "online"
+                    ? t("state.online")
+                    : server.status === "offline"
+                      ? t("state.offline")
+                      : server.status === "running"
+                        ? t("state.running")
+                        : server.status === "connecting"
+                          ? t("servers.statusConnecting")
+                          : t("state.ready")
+                }
                 statusTone={
                   server.status === "running" || server.status === "online" ? "success" : "neutral"
                 }
                 title={server.name}
                 trailing={
                   <span className="ops-row">
-                    <OperationActivityDot scope={{ serverId: server.id }} />
-                    {metrics.frpsIdle ? <ServerFrpsIdleDot /> : null}
+                    <OperationActivityDot scope={{ serverId: server.id }} interactive />
                   </span>
                 }
               />

@@ -3,6 +3,7 @@ import {
   IqujiBadge,
   IqujiButton,
   IqujiCheckbox,
+  IqujiDialog,
   useIqujiNotification,
 } from "@iquji-community/web-component";
 import { IqujiIcon } from "@iquji-community/web-icons";
@@ -16,14 +17,15 @@ import {
   fetchSecretAssets,
   SECRET_ASSETS_QUERY_KEY,
 } from "@/features/secrets/api";
-import { SshKeyFormDrawer } from "@/features/secrets/SshKeyFormDrawer";
+import { bindableSshAssets, materialLabel, materialTone } from "@/features/secrets/secrets-model";
 import { errorMessage } from "@/shared/api/client";
 import { useI18n } from "@/shared/i18n";
-import { InspectorDrawer } from "@/shared/ui/inspector-drawer";
+import { RequestErrorNotice } from "@/shared/ui/request-error-notice";
 import { SurfacePanel } from "@/shared/ui/surface-panel";
+import "./ServerOverviewTab.css";
 
 /**
- * 服务器侧唯一的凭据入口：面板只读展示，绑定与新建 SSH 私钥都在此就地完成。
+ * 服务器选择已有通用密钥；材料的新建与轮换统一在密钥资产页完成。
  */
 export function ServerCredentialsSection({
   server,
@@ -38,10 +40,9 @@ export function ServerCredentialsSection({
   const navigate = useNavigate();
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
-  const [sshDrawerOpen, setSshDrawerOpen] = useState(false);
   const [selection, setSelection] = useState<string[]>([]);
   const assets = useQuery({ queryKey: SECRET_ASSETS_QUERY_KEY, queryFn: fetchSecretAssets });
-  const bindable = (assets.data?.items ?? []).filter((asset) => asset.assetType === "ssh_key");
+  const bindable = bindableSshAssets(assets.data?.items ?? [], server.secretAssetIds);
   const mutation = useMutation({
     mutationFn: (ids: string[]) => bindSecretToServer({ serverId: server.id, secretAssetIds: ids }),
     onSuccess: () => {
@@ -63,29 +64,24 @@ export function ServerCredentialsSection({
   });
 
   const goToSecrets = () => {
-    if (typeof window !== "undefined") window.location.hash = "secrets";
-    void navigate({ to: workspacePages.settings.path });
+    void navigate({ to: workspacePages.secrets.path });
   };
 
   return (
     <>
       <SurfacePanel
         actions={
-          <>
-            <IqujiButton compact onClick={() => setSshDrawerOpen(true)} variant="secondary">
-              <IqujiIcon decorative name="plus" size={13} /> {t("servers.newSshKey")}
-            </IqujiButton>
-            <IqujiButton
-              compact
-              onClick={() => {
-                setSelection(secrets.map((item) => item.id));
-                setOpen(true);
-              }}
-              variant="secondary"
-            >
-              {t("servers.manageBindings")}
-            </IqujiButton>
-          </>
+          <IqujiButton
+            compact
+            onClick={() => {
+              setSelection(server.secretAssetIds ?? []);
+              setOpen(true);
+            }}
+            variant="ghost"
+          >
+            {t("servers.manageBindings")}
+            <IqujiIcon decorative name="arrow-right" size={14} />
+          </IqujiButton>
         }
         title={t("servers.credentialsSectionTitle")}
       >
@@ -105,10 +101,8 @@ export function ServerCredentialsSection({
                   </div>
                 </div>
                 <div className="ops-service-row__action">
-                  <IqujiBadge tone={secret.materialStatus === "missing" ? "warning" : "success"}>
-                    {secret.materialStatus === "missing"
-                      ? t("servers.materialMissing")
-                      : t("servers.availableForLogin")}
+                  <IqujiBadge tone={materialTone(secret.materialStatus)}>
+                    {materialLabel(secret.materialStatus, t)}
                   </IqujiBadge>
                   <IqujiButton compact onClick={goToSecrets} variant="ghost">
                     {t("servers.viewCredential")}
@@ -124,13 +118,10 @@ export function ServerCredentialsSection({
             </div>
             <p className="ops-workload-empty-text">{t("servers.noCredentialsBound")}</p>
             <div className="ops-cluster-actions">
-              <IqujiButton compact onClick={() => setSshDrawerOpen(true)} variant="primary">
-                {t("servers.createAndBindKey")}
-              </IqujiButton>
               <IqujiButton
                 compact
                 onClick={() => {
-                  setSelection(secrets.map((item) => item.id));
+                  setSelection(server.secretAssetIds ?? []);
                   setOpen(true);
                 }}
                 variant="secondary"
@@ -142,9 +133,17 @@ export function ServerCredentialsSection({
         )}
       </SurfacePanel>
 
-      <InspectorDrawer
+      <IqujiDialog
+        open={open}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen && !mutation.isPending) setOpen(false);
+        }}
+        closeLabel={t("common.closeDrawer")}
+        size="md"
+        width="min(92vw, 560px)"
+        title={t("servers.manageCredentialsTitle", { name: server.name })}
         description={t("servers.manageCredentialsDesc")}
-        footer={
+        actions={
           <>
             <IqujiButton
               disabled={mutation.isPending}
@@ -154,75 +153,78 @@ export function ServerCredentialsSection({
               {t("common.cancel")}
             </IqujiButton>
             <IqujiButton
-              disabled={mutation.isPending}
+              disabled={mutation.isPending || assets.isPending || assets.isError}
               loading={mutation.isPending}
               onClick={() => mutation.mutate(selection)}
+              variant="primary"
             >
               {t("servers.saveBinding")}
             </IqujiButton>
           </>
         }
-        onClose={() => {
-          if (!mutation.isPending) setOpen(false);
-        }}
-        open={open}
-        title={t("servers.manageCredentialsTitle", { name: server.name })}
       >
-        <div className="ops-form-stack">
+        <div className="ops-credential-picker">
           {assets.isError ? (
-            <IqujiAlert title={t("servers.loadCredentialsFailed")} tone="danger">
-              {errorMessage(assets.error)}
-            </IqujiAlert>
-          ) : null}
-          {bindable.map((asset) => (
-            <IqujiCheckbox
-              checked={selection.includes(asset.id)}
-              description={
-                asset.materialStatus === "missing"
-                  ? t("servers.materialMissingPrompt")
-                  : (asset.fingerprint ?? asset.maskedSummary)
-              }
-              disabled={
-                mutation.isPending ||
-                (asset.materialStatus === "missing" && !selection.includes(asset.id))
-              }
-              key={asset.id}
-              label={asset.name}
-              onChange={(event) => {
-                const checked = event.currentTarget.checked;
-                setSelection((ids) =>
-                  checked ? [...ids, asset.id] : ids.filter((id) => id !== asset.id),
-                );
-              }}
+            <RequestErrorNotice
+              title={t("servers.loadCredentialsFailed")}
+              message={errorMessage(assets.error)}
             />
-          ))}
-          {!bindable.length && !assets.isLoading ? (
+          ) : null}
+
+          {bindable.length ? (
+            <div className="iquji-settings-section__rows ops-credential-picker__list">
+              {bindable.map((asset) => {
+                const checked = selection.includes(asset.id);
+                const itemDisabled =
+                  mutation.isPending || (asset.materialStatus !== "available" && !checked);
+                return (
+                  <div
+                    key={asset.id}
+                    className="ops-credential-picker__item"
+                    data-selected={checked || undefined}
+                    data-disabled={itemDisabled || undefined}
+                  >
+                    <IqujiCheckbox
+                      checked={checked}
+                      description={
+                        asset.fingerprint ?? asset.maskedSummary ?? t("servers.noFingerprint")
+                      }
+                      disabled={itemDisabled}
+                      label={asset.name}
+                      onChange={(event) => {
+                        const nextChecked = event.currentTarget.checked;
+                        setSelection((ids) =>
+                          nextChecked ? [...ids, asset.id] : ids.filter((id) => id !== asset.id),
+                        );
+                      }}
+                    />
+                    <IqujiBadge tone={materialTone(asset.materialStatus)}>
+                      {materialLabel(asset.materialStatus, t)}
+                    </IqujiBadge>
+                  </div>
+                );
+              })}
+            </div>
+          ) : !assets.isLoading ? (
             <IqujiAlert title={t("servers.noBindableKeys")} tone="info">
-              {t("servers.noKeysRecorded")}
-              <IqujiButton
-                compact
-                onClick={() => {
-                  setOpen(false);
-                  setSshDrawerOpen(true);
-                }}
-                variant="primary"
-              >
-                {t("servers.createNewKeyNow")}
-              </IqujiButton>
+              <div className="ops-credential-picker__empty-body">
+                <span>{t("servers.noKeysRecorded")}</span>
+                <IqujiButton
+                  compact
+                  onClick={() => {
+                    setOpen(false);
+                    goToSecrets();
+                  }}
+                  variant="ghost"
+                >
+                  {t("servers.goToSecrets")}
+                  <IqujiIcon decorative name="arrow-right" size={14} />
+                </IqujiButton>
+              </div>
             </IqujiAlert>
           ) : null}
         </div>
-      </InspectorDrawer>
-
-      <SshKeyFormDrawer
-        defaultServerId={server.id}
-        onOpenChange={(next) => {
-          setSshDrawerOpen(next);
-          if (!next) onChanged();
-        }}
-        open={sshDrawerOpen}
-        servers={[server]}
-      />
+      </IqujiDialog>
     </>
   );
 }

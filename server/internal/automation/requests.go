@@ -13,7 +13,10 @@ type pendingCall struct {
 	call        Call
 	preapproved bool
 	cancel      context.CancelCauseFunc
+	related     []Call
 }
+
+type pendingCallContextKey struct{}
 
 // 注册请求与修改授权共用一把锁，外部 I/O 在锁外进行，撤销可立即取消等待。
 func (s *Service) register(ctx context.Context, token string, call Call) (context.Context, Client, func(), error) {
@@ -30,7 +33,8 @@ func (s *Service) register(ctx context.Context, token string, call Call) (contex
 		return nil, Client{}, nil, errPermissionDenied
 	}
 	ctx, cancel := context.WithCancelCause(ctx)
-	p := &pendingCall{c.ID, call, c.Preapproves(call), cancel}
+	p := &pendingCall{clientID: c.ID, call: call, preapproved: c.Preapproves(call), cancel: cancel}
+	ctx = context.WithValue(ctx, pendingCallContextKey{}, p)
 	s.requests[p] = true
 	done := func() {
 		s.policyMu.Lock()
@@ -49,10 +53,38 @@ func (s *Service) invalidate(id string, updated *Client) {
 		}
 		if updated == nil {
 			p.cancel(errClientUnauthorized)
-		} else if !updated.Permits(p.call) || p.preapproved && !updated.Preapproves(p.call) {
+		} else if !updated.Permits(p.call) || p.preapproved && !updated.Preapproves(p.call) || !permitsAll(*updated, p.related) {
 			p.cancel(errPermissionDenied)
 		}
 	}
+}
+
+func permitsAll(client Client, calls []Call) bool {
+	for _, call := range calls {
+		if !client.Permits(call) {
+			return false
+		}
+	}
+	return true
+}
+
+// 复合操作登记额外目标授权；更新服务器或部署权限时也立即取消原请求。
+func (s *Service) authorizeRelated(ctx context.Context, client Client, calls []Call) error {
+	s.policyMu.Lock()
+	defer s.policyMu.Unlock()
+	for _, current := range s.grants.List() {
+		if current.ID != client.ID {
+			continue
+		}
+		if !permitsAll(current, calls) {
+			return errPermissionDenied
+		}
+		if pending, ok := ctx.Value(pendingCallContextKey{}).(*pendingCall); ok {
+			pending.related = append(pending.related, calls...)
+		}
+		return denied(ctx)
+	}
+	return errClientUnauthorized
 }
 
 func denied(ctx context.Context) error {

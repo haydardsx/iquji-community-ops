@@ -3,15 +3,19 @@ import { IqujiIcon } from "@iquji-community/web-icons";
 import { useNavigate } from "@tanstack/react-router";
 import { useMemo } from "react";
 import { workspacePages } from "@/contracts/pages";
-
 import type { SecretAsset, Server, ServerRuntimeMetrics } from "@/contracts/types";
+import { pluginDisplayName } from "@/features/plugins/plugin-display-name";
 import { useI18n } from "@/shared/i18n";
 import { StatCard } from "@/shared/ui/stat-card";
 import { SurfacePanel } from "@/shared/ui/surface-panel";
 import type { ServerHealth, ServerResources } from "../api";
+import { pluginCheckPresentation } from "../plugin-check-presentation";
 import { runtimeCheckOutcome } from "../runtime-presentation";
+import { ServerPluginInstancesSummary } from "../ServerPluginInstancesSummary";
+import { SharedEnvironmentSummary } from "../SharedEnvironmentDrawer";
 import { ServerCredentialsSection } from "./ServerCredentialsSection";
 import { ServerRuntimeFacts } from "./ServerRuntimeFacts";
+import "./ServerOverviewTab.css";
 
 type WorkloadApp = {
   id: string;
@@ -84,9 +88,18 @@ export function ServerOverviewTab({
       </div>
 
       <div className="ops-server-dashboard__grid">
-        {/* 左栏：平台规格与简要微服务应用 */}
+        {/* 第一行等高：系统信息 与 SSH 密钥 */}
+        <div className="ops-server-dashboard__cell ops-server-dashboard__cell--center">
+          <ServerRuntimeFacts server={server} />
+        </div>
+        <div className="ops-server-dashboard__cell">
+          <ServerCredentialsSection onChanged={onChanged} secrets={secrets} server={server} />
+        </div>
+
+        {/* 第二行等高：左侧三张运行摘要卡片 与 右侧健康诊断流水 */}
         <div className="ops-server-dashboard__main">
-          <ServerRuntimeFacts metrics={metrics} server={server} />
+          <SharedEnvironmentSummary serverId={server.id} serverName={server.name} />
+          <ServerPluginInstancesSummary serverId={server.id} metrics={metrics} />
 
           <SurfacePanel
             actions={
@@ -133,7 +146,7 @@ export function ServerOverviewTab({
                           : isFailed
                             ? t("state.failed")
                             : item.status
-                              ? t(`state.${item.status}` as any) || item.status
+                              ? t(`state.${item.status}` as "state.running") || item.status
                               : t("state.not_deployed");
                         return <IqujiBadge tone={tone}>{label}</IqujiBadge>;
                       })()}
@@ -152,11 +165,7 @@ export function ServerOverviewTab({
           </SurfacePanel>
         </div>
 
-        {/* 右栏：运维凭据与健康诊断流水 */}
-        <div className="ops-server-dashboard__side">
-          {/* 部署 SSH 凭据 */}
-          <ServerCredentialsSection onChanged={onChanged} secrets={secrets} server={server} />
-
+        <div className="ops-server-dashboard__cell">
           {/* 系统健康诊断体检流水 */}
           <SurfacePanel
             description={
@@ -172,6 +181,16 @@ export function ServerOverviewTab({
               <div className="ops-check-list">
                 {checks.map((check, index) => {
                   const outcome = runtimeCheckOutcome(check);
+                  const presentation = pluginCheckPresentation(check, t);
+                  const plugin = check.details?.pluginId
+                    ? pluginDisplayName(
+                        {
+                          id: check.details.pluginId,
+                          name: check.details.pluginName ?? check.details.pluginId,
+                        },
+                        t,
+                      )
+                    : "";
                   const tone =
                     outcome === "passed"
                       ? "success"
@@ -181,7 +200,7 @@ export function ServerOverviewTab({
                           ? "danger"
                           : "neutral";
                   const labels: Record<string, string> = {
-                    passed: t("common.opCompleted"),
+                    passed: t("servers.pluginProbeReady"),
                     warning: t("state.degraded"),
                     failed: t("state.failed"),
                     skipped: t("servers.notEnabled"),
@@ -189,11 +208,15 @@ export function ServerOverviewTab({
                   };
                   return (
                     <div className="ops-check-item" key={String(check.id ?? check.code ?? index)}>
-                      <IqujiBadge tone={tone}>{labels[outcome] ?? outcome}</IqujiBadge>
-                      <span className="ops-check-item__code">{String(check.code ?? "CHECK")}</span>
-                      <span className="ops-check-item__summary">
-                        {String(check.summary ?? t("servers.diagnosticsNormal"))}
+                      <IqujiBadge tone={tone}>
+                        {check.details?.state === "pending_configuration"
+                          ? t("sharedEnvironment.pendingConfiguration")
+                          : (labels[outcome] ?? outcome)}
+                      </IqujiBadge>
+                      <span className="ops-check-item__code">
+                        {plugin ? `${plugin} · ${presentation.label}` : presentation.label}
                       </span>
+                      <span className="ops-check-item__summary">{presentation.summary}</span>
                     </div>
                   );
                 })}

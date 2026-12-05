@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 
 export function SelectionCard({
   active = false,
+  disabled = false,
   description,
   icon,
   meta,
@@ -15,6 +16,7 @@ export function SelectionCard({
   trailing,
 }: {
   active?: boolean;
+  disabled?: boolean;
   description?: ReactNode;
   icon?: IqujiIconName;
   meta?: ReactNode;
@@ -26,40 +28,43 @@ export function SelectionCard({
   trailing?: ReactNode;
 }) {
   return (
-    <IqujiButton
-      className="ops-selection-card"
-      data-active={active || undefined}
-      onClick={onClick}
-      variant="ghost"
-    >
-      <div className="ops-selection-card__top-row">
-        <div className="ops-selection-card__title-group">
-          {icon ? (
-            <span className="ops-selection-card__icon">
-              <IqujiIcon decorative name={icon} />
-            </span>
-          ) : null}
-          <span className="ops-selection-card__title">{title}</span>
+    <div className="ops-selection-card-container" data-trailing={Boolean(trailing) || undefined}>
+      <IqujiButton
+        className="ops-selection-card"
+        data-active={active || undefined}
+        disabled={disabled}
+        onClick={onClick}
+        variant="ghost"
+      >
+        <div className="ops-selection-card__top-row">
+          <div className="ops-selection-card__title-group">
+            {icon ? (
+              <span className="ops-selection-card__icon">
+                <IqujiIcon decorative name={icon} />
+              </span>
+            ) : null}
+            <span className="ops-selection-card__title">{title}</span>
+          </div>
+          <div className="ops-selection-card__status-group">
+            {status ? <IqujiBadge tone={statusTone}>{status}</IqujiBadge> : null}
+          </div>
         </div>
-        <div className="ops-selection-card__status-group">
-          {status ? <IqujiBadge tone={statusTone}>{status}</IqujiBadge> : null}
-          {trailing}
-        </div>
-      </div>
 
-      {description ? <div className="ops-selection-card__description">{description}</div> : null}
+        {description ? <div className="ops-selection-card__description">{description}</div> : null}
 
-      {tags && tags.length > 0 ? (
-        <div className="ops-selection-card__tags">
-          {tags.map((tag) => (
-            <span className="ops-selection-card__tag" key={tag}>
-              {tag}
-            </span>
-          ))}
-        </div>
-      ) : null}
+        {tags && tags.length > 0 ? (
+          <div className="ops-selection-card__tags">
+            {tags.map((tag) => (
+              <span className="ops-selection-card__tag" key={tag}>
+                {tag}
+              </span>
+            ))}
+          </div>
+        ) : null}
 
-      {meta ? <div className="ops-selection-card__meta">{meta}</div> : null}
-    </IqujiButton>
+        {meta ? <div className="ops-selection-card__meta">{meta}</div> : null}
+      </IqujiButton>
+      {trailing ? <div className="ops-selection-card__trailing">{trailing}</div> : null}
+    </div>
   );
 }

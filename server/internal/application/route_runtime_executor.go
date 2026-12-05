@@ -23,6 +23,9 @@ func NewSystemRouteRuntimeExecutor() *SystemRouteRuntimeExecutor {
 }
 
 func (e *SystemRouteRuntimeExecutor) Apply(ctx context.Context, input RouteRuntimeInput) (domain.Object, error) {
+	if tinySLBSocket(input.Gateway) != "" && input.LegacyRedirectHost == "" {
+		return applyTinySLBRoute(ctx, input, false)
+	}
 	ctx, cancel := context.WithTimeout(ctx, 120*time.Second)
 	defer cancel()
 	client, err := sshClient(ctx, input.Gateway, input.SSHKey)
@@ -82,6 +85,9 @@ func (e *SystemRouteRuntimeExecutor) Apply(ctx context.Context, input RouteRunti
 }
 
 func (e *SystemRouteRuntimeExecutor) Remove(ctx context.Context, input RouteRuntimeInput) (domain.Object, error) {
+	if tinySLBSocket(input.Gateway) != "" && input.LegacyRedirectHost == "" {
+		return applyTinySLBRoute(ctx, input, true)
+	}
 	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
 	client, err := sshClient(ctx, input.Gateway, input.SSHKey)
@@ -126,6 +132,9 @@ func (e *SystemRouteRuntimeExecutor) Remove(ctx context.Context, input RouteRunt
 
 func routeRuntimeSnapshot(input RouteRuntimeInput) domain.Object {
 	snapshot := domain.Object{"gatewayServerId": input.Gateway["id"], "revision": input.Revision, "domains": input.Domains, "services": input.Services, "rules": input.Rules, "network": input.Network, "clusterId": input.ClusterID, "httpPort": input.HTTPPort, "httpsPort": input.HTTPSPort, "accessibleUrls": appliedRouteURLs(input)}
+	if marker := stringValue(input.Route["remoteRouteMarker"]); deploymentRevisionPattern.MatchString(marker) {
+		snapshot["remoteRouteMarker"] = marker
+	}
 	if len(input.Redirect) > 0 {
 		snapshot["redirect"] = input.Redirect
 	}
@@ -241,7 +250,7 @@ func inspectRouteBackends(ctx context.Context, client *ssh.Client, input RouteRu
 		if port < 1 || port > 65535 {
 			return nil, errors.New("ROUTE_SERVICE_PORT_AMBIGUOUS")
 		}
-		result = append(result, domain.Object{"name": name, "port": port, "weight": weight, "slotKey": configured["slotKey"]})
+		result = append(result, domain.Object{"name": name, "logicalServiceName": configured["logicalServiceName"], "portName": configured["portName"], "port": port, "weight": weight, "slotKey": configured["slotKey"]})
 	}
 	if len(result) == 0 {
 		return nil, errors.New("ROUTE_SERVICE_WEIGHT_REQUIRED")

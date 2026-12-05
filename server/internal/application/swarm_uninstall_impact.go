@@ -13,6 +13,27 @@ func swarmUninstallReferenceImpact(state domain.State, serverID, exceptTaskID st
 	if server == nil {
 		return impact, errors.New("SERVER_NOT_FOUND")
 	}
+	for _, instance := range state.PluginInstances {
+		if instance["serverId"] != serverID || instance["pluginId"] == "iquops-health" && !monitoringPluginLegacyService(instance) {
+			continue
+		}
+		impact.Reasons = append(impact.Reasons, domain.Object{
+			"code": "SWARM_UNINSTALL_BLOCKED_PLUGIN", "resourceKind": "pluginInstance", "resourceId": instance["id"],
+			"resourceName": instance["pluginId"], "field": "serverId",
+		})
+		impact.Counts["pluginInstance"]++
+	}
+	if impact.Blocked() {
+		return impact, errors.New("SWARM_UNINSTALL_BLOCKED_PLUGIN")
+	}
+	if tinySLBBusinessReference(state, serverID) || swarmPersistedDeploymentReference(state, serverID) {
+		impact.Reasons = append(impact.Reasons, domain.Object{
+			"code": "SWARM_UNINSTALL_BLOCKED_DEPLOYMENT", "resourceKind": "server", "resourceId": serverID,
+			"resourceName": server["name"], "field": "deploymentLocation",
+		})
+		impact.Counts["server"]++
+		return impact, errors.New("SWARM_UNINSTALL_BLOCKED_DEPLOYMENT")
+	}
 	if active := activeServerSwarmTask(state, serverID, exceptTaskID); active != nil {
 		impact.Reasons = append(impact.Reasons, domain.Object{
 			"code": "SERVER_HAS_ACTIVE_TASK", "resourceKind": "task", "resourceId": active.ID,

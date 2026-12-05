@@ -27,7 +27,7 @@ func (r *Runtime) ListObjects(ctx context.Context, name string) (map[string]any,
 	case "projects":
 		items := make([]domain.Object, 0, len(state.Projects))
 		for _, project := range state.Projects {
-			items = append(items, projectWithApplications(project, filterObjectsBy(state.Applications, "projectId", stringValue(project["id"]))))
+			items = append(items, projectWithApplications(project, filterObjectsBy(state.ApplicationAssets, "projectId", stringValue(project["id"]))))
 		}
 		return page(items), nil
 	case "servers":
@@ -40,7 +40,7 @@ func (r *Runtime) ListObjects(ctx context.Context, name string) (map[string]any,
 	case "sourceCredentials":
 		items := []domain.Object{}
 		for _, asset := range state.SecretAssets {
-			if stringValue(asset["assetType"]) == "git_token" || stringValue(asset["purpose"]) == "git_auth" {
+			if secretMaterialCompatible(asset, "git_token") {
 				items = append(items, r.publicSecretAsset(ctx, asset))
 			}
 		}
@@ -79,20 +79,25 @@ func (r *Runtime) GetOperationRun(ctx context.Context, id string) (map[string]an
 }
 
 type TaskQuery struct {
-	ProjectID     string
-	ApplicationID string
-	ServerID      string
-	TunnelID      string
-	Category      string
-	Section       string
-	Navigation    string
-	Action        string
-	Status        string
-	Target        string
-	TargetKind    string
-	TargetID      string
-	Page          int
-	PageSize      int
+	ProjectID          string
+	ApplicationID      string
+	AssetApplicationID string
+	CertificateID      string
+	DomainID           string
+	PluginID           string
+	InstanceID         string
+	ServerID           string
+	TunnelID           string
+	Category           string
+	Section            string
+	Navigation         string
+	Action             string
+	Status             string
+	Target             string
+	TargetKind         string
+	TargetID           string
+	Page               int
+	PageSize           int
 }
 
 func (r *Runtime) ListTasks(ctx context.Context, query TaskQuery) (map[string]any, error) {
@@ -201,10 +206,18 @@ func (r *Runtime) GetTask(ctx context.Context, id string) (map[string]any, error
 }
 
 func (r *Runtime) CreateTask(ctx context.Context, action string, targetKind string, targetID string, targetName string, payload map[string]any) (domain.Task, error) {
+	if action == string(certificateHandoverAction) {
+		return domain.Task{}, errors.New("CERTIFICATE_HANDOVER_PREFLIGHT_REQUIRED")
+	}
 	task := newTask(action, targetKind, targetID, targetName, payload)
 	err := r.Store.MutateState(ctx, func(state *domain.State) error {
 		if reused, err := reuseTaskRequest(ctx, *state, &task); reused || err != nil {
 			return err
+		}
+		if action == string(domain.TaskActionUninstallMonitoringAgent) {
+			if err := monitoringAgentRemovalGuard(*state, targetID); err != nil {
+				return err
+			}
 		}
 		if appID := taskApplicationID(*state, task); appID != "" {
 			if app := findObject(state.Applications, appID); app != nil {

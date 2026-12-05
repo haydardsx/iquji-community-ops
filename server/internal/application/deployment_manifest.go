@@ -69,7 +69,7 @@ func deploymentConfigSnapshot(state domain.State, config domain.Object) (domain.
 	}
 	result["sourceConfig"] = portableSource
 	swarm := objectMapFromAny(config["swarmRuntime"])
-	portableSwarm := pickDeploymentFields(swarm, "containerPort", "publishedPort", "overlayNetwork", "ports", "volumes", "command", "shellEntrypoint", "initializeCommand", "healthCommand", "logCommand", "updateConfig", "rollbackConfig")
+	portableSwarm := pickDeploymentFields(swarm, "containerPort", "publishedPort", "overlayNetwork", "ports", "volumes", "command", "shellEntrypoint", "initializeCommand", "healthCommand", "logCommand", "updateConfig", "rollbackConfig", "releaseStrategy", "readiness", "coexistenceConfirmed")
 	services := []domain.Object{}
 	for _, s := range objectSlice(swarm["services"]) {
 		service := pickDeploymentFields(s, "slotKey", "serviceName", "replicas", "publishedPort")
@@ -156,7 +156,7 @@ func buildDeploymentManifest(state domain.State, app, config domain.Object) doma
 	cfg, missing := deploymentConfigSnapshot(state, config)
 	projectID := stringValue(app["projectId"])
 	project := findObject(state.Projects, projectID)
-	return domain.Object{"version": 1, "applicationId": app["id"], "applicationName": firstNonEmptyString(stringValue(app["name"]), stringValue(app["id"])), "projectId": projectID, "projectName": firstNonEmptyString(stringValue(project["name"]), projectID), "config": cfg, "missingBindings": missing, "deploymentManagerServerId": cfg["deploymentManagerServerId"]}
+	return domain.Object{"version": 1, "applicationId": app["id"], "applicationName": firstNonEmptyString(stringValue(app["name"]), stringValue(app["id"])), "parentApplicationId": firstNonEmptyString(stringValue(app["parentApplicationId"]), stringValue(app["id"])), "deploymentName": firstNonEmptyString(stringValue(app["deploymentName"]), "default"), "projectId": projectID, "projectName": firstNonEmptyString(stringValue(project["name"]), projectID), "config": cfg, "missingBindings": missing, "deploymentManagerServerId": cfg["deploymentManagerServerId"]}
 }
 
 func encodedDeploymentManifest(manifest domain.Object) (string, error) {
@@ -168,7 +168,13 @@ func encodedDeploymentManifest(manifest domain.Object) (string, error) {
 }
 func decodeDeploymentManifest(raw, appID string) (domain.Object, error) {
 	var doc domain.Object
-	if len(raw) > maxDeploymentManifest || json.Unmarshal([]byte(raw), &doc) != nil || doc["applicationId"] != appID || !deploymentID(appID) || numberValue(doc["version"]) != 1 || !deploymentID(stringValue(doc["projectId"])) || !deploymentName(stringValue(doc["projectName"])) || !deploymentName(stringValue(doc["applicationName"])) || !objectOnlyContainsKeys(doc, "version", "applicationId", "applicationName", "projectId", "projectName", "config", "missingBindings", "deploymentManagerServerId", "claimedServiceVersions") {
+	if len(raw) > maxDeploymentManifest || json.Unmarshal([]byte(raw), &doc) != nil || doc["applicationId"] != appID || !deploymentID(appID) || numberValue(doc["version"]) != 1 || !deploymentID(stringValue(doc["projectId"])) || !deploymentName(stringValue(doc["projectName"])) || !deploymentName(stringValue(doc["applicationName"])) || !objectOnlyContainsKeys(doc, "version", "applicationId", "applicationName", "projectId", "projectName", "config", "missingBindings", "deploymentManagerServerId", "claimedServiceVersions", "parentApplicationId", "deploymentName") {
+		return nil, errors.New("DEPLOYMENT_MANIFEST_INVALID")
+	}
+	if parent := stringValue(doc["parentApplicationId"]); parent != "" && !deploymentID(parent) {
+		return nil, errors.New("DEPLOYMENT_MANIFEST_INVALID")
+	}
+	if name := stringValue(doc["deploymentName"]); name != "" && !deploymentName(name) {
 		return nil, errors.New("DEPLOYMENT_MANIFEST_INVALID")
 	}
 	cfg := objectMapFromAny(doc["config"])
@@ -237,7 +243,7 @@ func checkDeploymentPredecessor(existing domain.Object, plan domain.Object, next
 	if raw != "" {
 		current = manifestContentRevision(raw)
 	}
-	if current != expected {
+	if current != expected && !containsString(objectStringSlice(plan["deploymentPredecessorRevisions"]), current) {
 		return errors.New("DEPLOYMENT_MANIFEST_CONFLICT")
 	}
 	return nil

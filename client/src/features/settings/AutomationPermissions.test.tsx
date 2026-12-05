@@ -1,8 +1,8 @@
 import { IqujiOverlayProvider } from "@iquji-community/web-component";
 import type { ReactNode } from "react";
 import { expect, it, vi } from "vitest";
+import { commands } from "@/contracts/automation";
 import { renderToStaticMarkup } from "@/test/render";
-import { commands } from "../../../../server/internal/automation/commands.json";
 import { AutomationPermissions } from "./AutomationPermissions";
 import {
   type Client,

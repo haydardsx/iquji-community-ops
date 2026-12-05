@@ -8,7 +8,6 @@ import (
 	"errors"
 	"net"
 	"net/http"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -198,17 +197,6 @@ func dialCertificateTLS(ctx context.Context, client certificateSSHClient, host s
 func certificateTLSConfig(host string) *tls.Config {
 	// 通过 SSH 连接网关本机端口，仍按真实域名、系统信任链和有效期执行标准校验。
 	return &tls.Config{MinVersion: tls.VersionTLS12, ServerName: host}
-}
-
-func missingCertificateDomains(certificate *x509.Certificate, domains []string) []string {
-	missing := []string{}
-	for _, host := range domains {
-		if err := certificate.VerifyHostname(host); err != nil {
-			missing = append(missing, host)
-		}
-	}
-	sort.Strings(missing)
-	return missing
 }
 
 func certificateIssuerName(certificate *x509.Certificate) string {

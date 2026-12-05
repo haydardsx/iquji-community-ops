@@ -1,6 +1,31 @@
 import type { zhCNSecrets } from "../zh-CN/secrets";
 
 export const enUSSecrets: { [K in keyof typeof zhCNSecrets]: string } = {
+  "secrets.technicalDetails": "Technical details",
+  "secrets.usageTitle": "Used by",
+  "secrets.chooseTags": "Select one or more tags",
+  "secrets.loadTagsFailed": "Failed to load tags",
+  "secrets.applicationReferences": "Application and plugin references",
+  "secrets.generic": "General secret",
+  "secrets.genericDescription":
+    "Store private keys, passwords and tokens with tags. SSH keys are recognized automatically and selected on each server.",
+  "secrets.serverBindingHint": "Select or remove bindings in the server’s SSH keys section.",
+  "secrets.tags": "Tags",
+  "secrets.manageTags": "Manage tags",
+  "secrets.tagDescription":
+    "Tags only organize secrets. Removing a tag keeps its secrets and bindings.",
+  "secrets.tagName": "Tag name",
+  "secrets.tagNamePlaceholder": "Enter tag name and press Enter",
+  "secrets.tagsListTitle": "Existing tags",
+  "secrets.tagEditingLabel": "Editing: {name}",
+  "secrets.tagLinkedCount": "{count} secrets",
+  "secrets.tagUnused": "Unused",
+  "secrets.addTag": "Add tag",
+  "secrets.noTags": "No tags",
+  "secrets.allTags": "All tags",
+  "secrets.searchTagsAria": "Search tags",
+  "secrets.searchTagsPlaceholder": "Filter tags",
+  "secrets.tagFilterSummary": "Showing {count} credentials under this tag.",
   // Secret Management
   "secrets.credentialValue": "Credential value",
   "secrets.emptyRegistryDesc":

@@ -16,6 +16,7 @@ import { useI18n } from "@/shared/i18n";
 import { useConfirmedOperation } from "@/shared/operations/use-confirmed-operation";
 import { ActionGuideCard } from "@/shared/tutorial/ActionGuideOverlay";
 import { InspectorDrawer } from "@/shared/ui/inspector-drawer";
+import { RequestErrorNotice } from "@/shared/ui/request-error-notice";
 import {
   type DeploymentCandidate,
   DeploymentCandidateRow,
@@ -228,12 +229,15 @@ export function ServerDeploymentDiscovery({
           </div>
           {projects.isPending && <p role="status">{t("projects.loading")}</p>}
           {projects.isError && (
-            <IqujiAlert tone="danger" title={t("projects.loadError")}>
-              {errorMessage(projects.error, t)}
+            <>
+              <RequestErrorNotice
+                title={t("projects.loadError")}
+                message={errorMessage(projects.error, t)}
+              />
               <IqujiButton variant="secondary" compact onClick={() => void projects.refetch()}>
                 {t("common.retry")}
               </IqujiButton>
-            </IqujiAlert>
+            </>
           )}
           {projects.isSuccess && (
             <IqujiField label={t("servers.discoveryProject")}>

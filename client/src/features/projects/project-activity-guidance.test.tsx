@@ -45,7 +45,9 @@ const build: OperationActivityItem = {
   active: true,
   unread: false,
   scope: {
-    navigation: "projects",
+    navigation: "plugins",
+    pluginId: "iquops-deploy",
+    assetApplicationId: application.id,
     projectId: project.id,
     applicationId: application.id,
     serverIds: [],
@@ -101,23 +103,23 @@ function ProjectGuidance() {
 }
 
 describe("项目逐层活动引导", () => {
-  it("构建活动可从项目、应用及其构建记录中看到", () => {
+  it("部署构建只提示实际构建记录，不误亮项目资产树", () => {
     const markup = renderActivity(<ProjectGuidance />);
-    expect(markup.match(/data-variant="dot"/g)).toHaveLength(4);
-    expect(markup.match(/aria-label="1 项正在排队或执行/g)).toHaveLength(4);
+    expect(markup.match(/data-variant="dot"/g)).toHaveLength(1);
+    expect(markup.match(/aria-label="1 项操作正在排队或执行/g)).toHaveLength(1);
     expect(markup).toContain("构建记录");
   });
 
-  it("访问入口动作保留上层应用提示，构建记录按钮不会误亮", () => {
+  it("访问入口任务不误亮项目资产和部署构建入口", () => {
     const route = {
       ...build,
       action: "apply_route",
       targetKind: "route",
       targetId: "route_example",
-      scope: { ...build.scope, section: "application-routes" as const },
+      scope: { ...build.scope, pluginId: "iquops-tinyslb", section: "application-routes" as const },
     };
     const markup = renderActivity(<ProjectGuidance />, [route]);
-    expect(markup.match(/data-variant="dot"/g)).toHaveLength(3);
+    expect(markup).not.toContain('data-variant="dot"');
   });
 
   it.each([

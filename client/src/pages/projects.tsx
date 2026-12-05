@@ -1,6 +1,5 @@
 import {
   IconButton,
-  IqujiAlert,
   IqujiConfirmDialog,
   IqujiEmptyState,
   IqujiInput,
@@ -22,6 +21,7 @@ import { errorMessage } from "@/shared/api/client";
 import { useAutomationOpener, useAutomationScope } from "@/shared/desktop/automation-controls";
 import { useI18n } from "@/shared/i18n";
 import { markTutorialProjectOpen } from "@/shared/tutorial/controller";
+import { RequestErrorNotice } from "@/shared/ui/request-error-notice";
 import { ScopeMasterPanel } from "@/shared/ui/ScopeMasterPanel";
 import { useOperationError, useOperationNotice } from "@/shared/ui/use-operation-feedback";
 
@@ -136,11 +136,7 @@ export function ProjectsPage() {
       .includes(search.search.trim().toLowerCase()),
   );
 
-  useAutomationScope(
-    "projects",
-    selected?.id ?? "",
-    search.applicationId ? search.applicationTab : "applications",
-  );
+  useAutomationScope("projects", selected?.id ?? "", "applications");
   useAutomationOpener("project.create", () => {
     setActionProject(null);
     setDialog("create");
@@ -166,9 +162,10 @@ export function ProjectsPage() {
   return (
     <div className="ops-workbench-fill">
       {projects.isError ? (
-        <IqujiAlert title={t("projects.loadError")} tone="danger">
-          {errorMessage(projects.error)}
-        </IqujiAlert>
+        <RequestErrorNotice
+          title={t("projects.loadError")}
+          message={errorMessage(projects.error)}
+        />
       ) : null}
       <WorkspaceSidebar>
         <ScopeMasterPanel

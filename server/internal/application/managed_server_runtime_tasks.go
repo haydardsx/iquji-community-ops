@@ -204,12 +204,6 @@ func (r *Runtime) validateSwarmUninstall(ctx context.Context, serverID string, t
 	return err
 }
 
-func swarmWorkerHasManagerBinding(state domain.State, serverID string) bool {
-	metrics := serverRuntimeMetrics(findObject(state.Servers, serverID))
-	managerID := stringValue(metrics["swarmManagerServerId"])
-	return metrics["swarmRole"] == "worker" && managerID != "" && managerID != serverID && findObject(state.Servers, managerID) != nil
-}
-
 func activeServerSwarmTask(state domain.State, serverID string, exceptTaskID string) *domain.Task {
 	for index := range state.Tasks {
 		task := &state.Tasks[index]

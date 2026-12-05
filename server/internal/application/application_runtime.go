@@ -155,6 +155,16 @@ func (r *Runtime) ApplicationServiceLogs(ctx context.Context, applicationID, ser
 }
 
 func (r *Runtime) executeApplicationServiceOperation(ctx context.Context, task domain.Task) (string, error) {
+	state, err := r.Store.LoadState(ctx)
+	if err != nil {
+		return "读取应用发布状态失败", err
+	}
+	if err := deploymentPluginGuard(state, objectMapFromAny(task.Payload["runtimeConfigSnapshot"])); err != nil {
+		return "部署插件已停用", err
+	}
+	if err := validateApplicationOperationTarget(state, task); err != nil {
+		return "应用发布目标已变化，请重新确认操作", err
+	}
 	if r.ApplicationRuntimeExecutor == nil {
 		return "应用远端执行器不可用", errors.New("APPLICATION_EXECUTOR_UNAVAILABLE")
 	}

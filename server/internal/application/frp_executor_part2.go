@@ -291,7 +291,7 @@ func frpControlPort(input FrpTunnelExecutionInput) int {
 	if mapping.PublicDomain == "" {
 		return input.Run.FrpsBindPort
 	}
-	return traefikExternalPort(input.Server, frpMappingPublicScheme(mapping), input.TraefikHTTPPort, input.TraefikHTTPSPort)
+	return traefikExternalPort(frpExecutionGateway(input), frpMappingPublicScheme(mapping), input.TraefikHTTPPort, input.TraefikHTTPSPort)
 }
 
 func frpControlTransportProtocol(input FrpTunnelExecutionInput) string {

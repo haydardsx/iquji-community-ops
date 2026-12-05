@@ -13,7 +13,10 @@ import { MonitoringProjectsGroupView } from "./MonitoringProjectsGroupView";
 import { MonitoringServersTable } from "./MonitoringServersTable";
 import { MonitoringStatCards } from "./MonitoringStatCards";
 
-vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }));
+vi.mock("@tanstack/react-router", () => ({
+  useNavigate: () => vi.fn(),
+  useRouter: () => undefined,
+}));
 
 const build: OperationActivityItem = {
   id: "operation_build_example",
@@ -27,7 +30,8 @@ const build: OperationActivityItem = {
   active: true,
   unread: false,
   scope: {
-    navigation: "projects",
+    navigation: "plugins",
+    pluginId: "iquops-deploy",
     projectId: "project_example",
     applicationId: "application_example",
     targetKind: "application",
@@ -38,7 +42,7 @@ const build: OperationActivityItem = {
 const serverOperation: OperationActivityItem = {
   ...build,
   id: "operation_server_example",
-  action: "install_jenkins",
+  action: "install_docker_engine",
   targetKind: "server",
   targetId: "server_example",
   scope: { navigation: "servers", section: "server-runtime", serverIds: ["server_example"] },
@@ -71,7 +75,7 @@ describe("首页日志圆点引导", () => {
         summary={calculateSystemHealth()}
       />,
     );
-    expect(markup.match(/aria-label="1 项正在排队或执行/g)).toHaveLength(1);
+    expect(markup.match(/aria-label="1 项操作正在排队或执行/g)).toHaveLength(1);
     expect(markup).toMatch(
       /data-tone="info"[^>]*data-variant="dot"|data-variant="dot"[^>]*data-tone="info"/,
     );
@@ -96,7 +100,7 @@ describe("首页日志圆点引导", () => {
         ]}
       />,
     );
-    expect(markup.match(/aria-label="1 项正在排队或执行/g)).toHaveLength(2);
+    expect(markup.match(/aria-label="1 项操作正在排队或执行/g)).toHaveLength(2);
   });
 
   it("服务器监控表仅在自有任务所在行展示活动点", () => {
@@ -116,6 +120,6 @@ describe("首页日志圆点引导", () => {
       />,
       [serverOperation],
     );
-    expect(markup.match(/aria-label="1 项正在排队或执行/g)).toHaveLength(1);
+    expect(markup.match(/aria-label="1 项操作正在排队或执行/g)).toHaveLength(1);
   });
 });

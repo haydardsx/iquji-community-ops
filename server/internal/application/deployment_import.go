@@ -55,6 +55,7 @@ func mergeDiscovery(state *domain.State, server, report domain.Object) {
 		return
 	}
 	nodes := deploymentNodeMap(state, server, report)
+	importDiscoveredGatewayInstances(state, report, nodes)
 	report["certResolver"] = managedTraefikResolver(stringValue(report["certResolver"]))
 	for _, item := range objectSlice(report["applications"]) {
 		item["importState"] = importDeployment(state, server, report, item, nodes)
@@ -112,10 +113,11 @@ func importDeployment(state *domain.State, server, report, item domain.Object, n
 		state.Projects = append(state.Projects, proj)
 	}
 	if app == nil {
-		app = normalizeCreatedObject("applications", domain.Object{"id": appID, "projectId": projID, "name": item["applicationName"], "createdAt": now, "updatedAt": now}, state)
+		app = normalizeCreatedObject("applications", domain.Object{"id": appID, "projectId": projID, "name": item["applicationName"], "parentApplicationId": firstNonEmptyString(stringValue(item["parentApplicationId"]), appID), "deploymentName": firstNonEmptyString(stringValue(item["deploymentName"]), "default"), "createdAt": now, "updatedAt": now}, state)
 		state.Applications = append(state.Applications, app)
 	}
-	linkDiscoveryID(proj, "applicationIds", appID)
+	domain.MigrateApplicationAssets(state)
+	linkDiscoveryID(proj, "applicationIds", stringValue(app["parentApplicationId"]))
 	linkDiscoveryID(proj, "serverIds", manager)
 	if app["discoveryRevision"] != revision || cfg == nil || (app["discoveryConfigDigest"] == discoveryConfigDigest(cfg) && len(objectStringSlice(app["discoveryMissingNodes"])) > 0) {
 		config, missingNodes := localDeploymentConfig(item, appID, manager, nodes)
@@ -133,6 +135,9 @@ func importDeployment(state *domain.State, server, report, item domain.Object, n
 		app["discoveryConfigDigest"] = discoveryConfigDigest(config)
 		app["discoveryMissingNodes"] = missingNodes
 		app["discoveryMissingBindings"] = objectStringSlice(item["missingBindings"])
+		if _, supplied := config["sourceConfig"]; !supplied {
+			linkDiscoveryID(app, "discoveryMissingBindings", "sourceConfig")
+		}
 		app["discoveryRevision"] = revision
 		app["deploymentLocation"] = domain.Object{"deploymentManagerServerId": manager, "deploymentClusterId": cluster}
 		updateApplicationSourceKind(app, config)
@@ -142,6 +147,20 @@ func importDeployment(state *domain.State, server, report, item domain.Object, n
 	for _, route := range objectSlice(item["routes"]) {
 		if !importDeploymentRoute(state, app, route, cluster, nodes, server, stringValue(report["certResolver"])) {
 			return "conflict"
+		}
+	}
+	if observed := objectMapFromAny(item["deploymentGenerations"]); len(observed) > 0 {
+		local := objectMapFromAny(app["deploymentGenerations"])
+		if len(objectMapFromAny(local["pending"])) == 0 {
+			recovered := cloneGatewayDeclaration(observed)
+			for _, kind := range []string{"current", "previous"} {
+				for _, service := range objectSlice(objectMapFromAny(recovered[kind])["services"]) {
+					if id := nodes[stringValue(service["serverId"])]; id != "" {
+						service["serverId"] = id
+					}
+				}
+			}
+			app["deploymentGenerations"] = recovered
 		}
 	}
 	return "managed"
@@ -181,6 +200,7 @@ func deploymentDigest(value any) string {
 func localDeploymentConfig(item domain.Object, appID, manager string, nodes map[string]string) (domain.Object, []string) {
 	// 保留盘点中的远端引用，下次连接其他成员时可重新映射。
 	cfg := domain.CloneObjectWithoutUserReferences(objectMapFromAny(item["config"]))
+	normalizeMissingApplicationSource(cfg)
 	missing := []string{}
 	remap := func(obj domain.Object, key string) {
 		original := stringValue(obj[key])

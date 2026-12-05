@@ -8,8 +8,12 @@ export function useApplicationSourceControls(
   visible: boolean,
   form: UseFormReturn<ApplicationForm>,
   save: (value: ApplicationForm) => Promise<unknown>,
+  controlledOpen?: boolean,
+  onOpenChange?: (open: boolean) => void,
 ) {
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = controlledOpen ?? internalOpen;
+  const setOpen = onOpenChange ?? setInternalOpen;
   const provider = form.watch("source.provider");
   const gitFields = [
     "source.repositoryUrl",

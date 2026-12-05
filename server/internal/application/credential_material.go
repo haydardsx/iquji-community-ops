@@ -7,7 +7,7 @@ import (
 	"github.com/haydardsx/iquji-community-ops/server/internal/domain"
 )
 
-// 获取材料前按正式资产用途校验；归档、旧任务和重试与配置保存使用相同边界。
+// 获取材料前校验格式与引用归属；归档、旧任务和重试与配置保存使用相同边界。
 func credentialForPurpose(state domain.State, ref, kind string) domain.Object {
 	if ref == "" {
 		return nil
@@ -20,7 +20,7 @@ func credentialForPurpose(state domain.State, ref, kind string) domain.Object {
 			}
 			continue
 		}
-		if found != nil || asset["assetType"] != kind || asset["purpose"] != secretAssetPurposes[kind] || stringValue(asset["pendingCreationOperationId"]) != "" {
+		if found != nil || !secretMaterialCompatible(asset, kind) || asset["purpose"] != secretAssetPurposes[stringValue(asset["assetType"])] || stringValue(asset["pendingCreationOperationId"]) != "" {
 			return nil
 		}
 		found = asset

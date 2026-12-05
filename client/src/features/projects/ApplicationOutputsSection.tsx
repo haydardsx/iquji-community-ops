@@ -48,7 +48,7 @@ export function ApplicationOutputsSection({
   const portOptions = ports.map((p) => ({ value: p.name, label: `${p.name} · ${p.targetPort}` }));
   const routeOptions = routes.map((r) => ({
     value: r.id,
-    label: r.accessibleUrls?.[0] ?? r.domains?.[0]?.name ?? r.id,
+    label: r.domains?.[0]?.name ?? r.id,
   }));
   const credentialOptions = applicationCredentialOptions(secrets);
   const selectProps = { compact: true, disabled, placeholder: t("apps.varSelect") };

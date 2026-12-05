@@ -1,4 +1,4 @@
-import type { Page, Server, ServerRuntimeMetrics } from "@/contracts/types";
+import type { Page, ServerRuntimeMetrics } from "@/contracts/types";
 import { fetchJson } from "@/shared/api/client";
 
 export const MONITORING_REFRESH_MS = 15_000;
@@ -47,6 +47,8 @@ export type MonitoringServer = {
   memoryPercent?: number;
   diskPercent?: number;
   dockerDiskBytes?: number;
+  networkReceivedBytes?: number;
+  networkSentBytes?: number;
 };
 
 export type SwarmOverview = {
@@ -78,8 +80,4 @@ export function fetchMonitoringProjects() {
 
 export function fetchSwarmOverview() {
   return fetchJson<SwarmOverview>("monitoring/swarm");
-}
-
-export function fetchMonitoringServerOptions() {
-  return fetchJson<Page<Server>>("servers");
 }

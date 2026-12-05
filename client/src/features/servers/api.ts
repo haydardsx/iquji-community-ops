@@ -30,6 +30,16 @@ export function deleteServer(serverId: string) {
 }
 
 export type RuntimeCheck = {
+  details?: {
+    pluginId?: string;
+    instanceId?: string;
+    pluginName?: string;
+    kind?: "instance" | "driver";
+    driver?: string;
+    checkedAt?: string;
+    state?: string;
+    issues?: string[];
+  };
   id?: string;
   code?: string;
   name?: string;

@@ -1,10 +1,17 @@
-import { IqujiAlert, IqujiEmptyState, IqujiLoadingState } from "@iquji-community/web-component";
+import { IqujiButton, IqujiEmptyState, IqujiLoadingState } from "@iquji-community/web-component";
+import { IqujiIcon } from "@iquji-community/web-icons";
+import { useState } from "react";
 import type { ProjectWorkspace } from "@/contracts/types";
 import { errorMessage } from "@/shared/api/client";
 import { useI18n } from "@/shared/i18n";
-import { ApplicationDetail, type ApplicationTab } from "./ApplicationDetail";
+import { RequestErrorNotice } from "@/shared/ui/request-error-notice";
+import { ApplicationAssetDetail } from "./ApplicationAssetDetail";
+import type { ApplicationTab } from "./ApplicationDetail";
+import { AssetFactsCard, AssetOverviewSection } from "./AssetOverviewSection";
+import { assetDate } from "./asset-display";
+import { ProjectDialog } from "./ProjectDialog";
 import { ProjectGeneralTab } from "./ProjectGeneralTab";
-import { ProjectHeader } from "./ProjectHeader";
+import "./asset-overview.css";
 
 export function ProjectDetail({
   workspace,
@@ -13,8 +20,6 @@ export function ProjectDetail({
   onChanged,
   applicationId,
   onSelectApplication,
-  applicationTab,
-  onApplicationTabChange,
   search,
   onSearchChange,
 }: {
@@ -29,13 +34,12 @@ export function ProjectDetail({
   search: string;
   onSearchChange: (value: string) => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const [editing, setEditing] = useState(false);
   if (loading) return <IqujiLoadingState label={t("projects.loading")} />;
   if (error)
     return (
-      <IqujiAlert title={t("projects.workspaceLoadError")} tone="danger">
-        {errorMessage(error)}
-      </IqujiAlert>
+      <RequestErrorNotice title={t("projects.workspaceLoadError")} message={errorMessage(error)} />
     );
   if (!workspace?.project)
     return (
@@ -48,30 +52,80 @@ export function ProjectDetail({
 
   if (application) {
     return (
-      <ApplicationDetail
+      <ApplicationAssetDetail
         key={application.id}
         application={application}
-        workspace={workspace}
+        projectName={workspace.project.name}
         onChanged={onChanged}
-        onClose={() => onSelectApplication(undefined)}
         onDeleted={() => onSelectApplication(undefined)}
-        tab={applicationTab}
-        onTabChange={onApplicationTabChange}
       />
     );
   }
 
+  if (applicationId)
+    return (
+      <IqujiEmptyState
+        title={t("assetOverview.applicationUnavailable")}
+        body={t("assetOverview.applicationUnavailableBody")}
+      />
+    );
+  const project = workspace.project;
   return (
-    <div className="ops-project-workspace">
-      <ProjectHeader project={workspace.project} />
-      <div className="ops-project-content">
+    <div className="ops-asset-overview">
+      <header className="ops-asset-overview__header" data-ops-guide-object={project.id}>
+        <div className="ops-asset-overview__heading">
+          <span className="ops-asset-overview__eyebrow">{t("assetOverview.project")}</span>
+          <h1>{project.name}</h1>
+          <p>{project.description || t("assetOverview.noDescription")}</p>
+        </div>
+        <IqujiButton
+          variant="secondary"
+          iconStart={<IqujiIcon decorative name="pencil" size={16} />}
+          data-ops-guide-open="project.edit"
+          onClick={() => setEditing(true)}
+        >
+          {t("assetOverview.edit")}
+        </IqujiButton>
+      </header>
+      <AssetOverviewSection title={t("assetOverview.details")}>
+        <AssetFactsCard>
+          <div>
+            <dt>{t("assetOverview.applications")}</dt>
+            <dd>{workspace.applications.length}</dd>
+          </div>
+          <div>
+            <dt>{t("assetOverview.deployments")}</dt>
+            <dd>
+              {workspace.applications.reduce(
+                (total, item) => total + (item.deployments?.length ?? 0),
+                0,
+              )}
+            </dd>
+          </div>
+          <div>
+            <dt>{t("assetOverview.createdAt")}</dt>
+            <dd>{assetDate(project.createdAt, locale)}</dd>
+          </div>
+          <div>
+            <dt>{t("assetOverview.updatedAt")}</dt>
+            <dd>{assetDate(project.updatedAt, locale)}</dd>
+          </div>
+        </AssetFactsCard>
+      </AssetOverviewSection>
+      <AssetOverviewSection title={t("apps.title")} count={workspace.applications.length}>
         <ProjectGeneralTab
           workspace={workspace}
           onSelectApplication={onSelectApplication}
           search={search}
           onSearchChange={onSearchChange}
         />
-      </div>
+      </AssetOverviewSection>
+      <ProjectDialog
+        open={editing}
+        project={project}
+        onOpenChange={setEditing}
+        onSaved={onChanged}
+      />
     </div>
   );
 }

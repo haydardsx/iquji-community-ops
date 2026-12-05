@@ -51,23 +51,27 @@ type FrpTunnelMappingInput struct {
 }
 
 type FrpTunnelInput struct {
-	Name         string                  `json:"name"`
-	ServerID     string                  `json:"serverId"`
-	FrpsBindPort int                     `json:"frpsBindPort,omitempty"`
-	Mappings     []FrpTunnelMappingInput `json:"mappings"`
+	GatewayServerID string                  `json:"gatewayServerId,omitempty"`
+	PrepareFrps     bool                    `json:"prepareFrps,omitempty"`
+	Name            string                  `json:"name"`
+	ServerID        string                  `json:"serverId"`
+	FrpsBindPort    int                     `json:"frpsBindPort,omitempty"`
+	Mappings        []FrpTunnelMappingInput `json:"mappings"`
 }
 
 type FrpTunnel struct {
-	ID           string             `json:"id"`
-	Name         string             `json:"name"`
-	ServerID     string             `json:"serverId"`
-	FrpsBindPort int                `json:"frpsBindPort"`
-	Mappings     []FrpTunnelMapping `json:"mappings"`
-	CreatedAt    string             `json:"createdAt"`
-	UpdatedAt    string             `json:"updatedAt"`
+	GatewayServerID string             `json:"gatewayServerId,omitempty"`
+	ID              string             `json:"id"`
+	Name            string             `json:"name"`
+	ServerID        string             `json:"serverId"`
+	FrpsBindPort    int                `json:"frpsBindPort"`
+	Mappings        []FrpTunnelMapping `json:"mappings"`
+	CreatedAt       string             `json:"createdAt"`
+	UpdatedAt       string             `json:"updatedAt"`
 }
 
 type FrpTunnelRun struct {
+	GatewayServerID     string             `json:"gatewayServerId,omitempty"`
 	ID                  string             `json:"id"`
 	TunnelID            string             `json:"tunnelId"`
 	ServerID            string             `json:"serverId"`
@@ -315,4 +319,17 @@ func legacyFrpTunnelName(session Object, servers []Object) string {
 		id = id[len(id)-8:]
 	}
 	return strings.TrimSpace(fmt.Sprintf("%s %s", serverName, id))
+}
+
+// FrpGatewayServerID 保留旧隧道同机入口语义；直连映射不占用网关。
+func FrpGatewayServerID(serverID, gatewayServerID string, mappings []FrpTunnelMapping) string {
+	for _, mapping := range mappings {
+		if mapping.PublicDomain != "" {
+			if gatewayServerID != "" {
+				return gatewayServerID
+			}
+			return serverID
+		}
+	}
+	return ""
 }

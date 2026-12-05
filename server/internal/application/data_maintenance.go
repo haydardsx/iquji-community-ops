@@ -258,16 +258,6 @@ func maintenanceStateDigest(state domain.State) string {
 	return hex.EncodeToString(hash[:])
 }
 
-func countTerminalFrpRuns(runs []domain.FrpTunnelRun) int {
-	count := 0
-	for _, run := range runs {
-		if !run.Status.IsActive() {
-			count++
-		}
-	}
-	return count
-}
-
 func maintenanceChallengeKey(token string) string {
 	return "data-maintenance:" + token
 }

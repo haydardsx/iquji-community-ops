@@ -68,8 +68,16 @@ func TestGrantRevokeAndCatalog(t *testing.T) {
 		created.Client.Preapproves(Call{"form_submit", map[string]string{"target": "project.edit/another"}}) {
 		t.Fatal("目标授权边界错误")
 	}
-	if len(Pages) != 5 {
-		t.Fatal("页面目录不完整")
+	for _, page := range []string{"home", "projects", "servers", "settings", "plugins", "domains", "secrets", "application-templates"} {
+		descriptor, ok := Pages[page]
+		if !ok || descriptor.Path == "" {
+			t.Fatalf("页面目录缺少可导航入口：%s", page)
+		}
+	}
+	for _, tab := range Pages["settings"].Tabs {
+		if tab == "secrets" || tab == "plugins" || tab == "application-templates" || tab == "domain-certificates" {
+			t.Fatalf("已拆离的资产或插件仍登记在设置页：%s", tab)
+		}
 	}
 	client, _ := s.grants.Auth(key)
 	if code, _ = request(s, "/window/revoke", s.owner, map[string]string{"id": client.ID}); code != 200 {

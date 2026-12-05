@@ -92,12 +92,12 @@ func TestLegacyRouteDraftRetainsGatewayMarker(t *testing.T) {
 func TestDiscoveryBindingsRequireExplicitValues(t *testing.T) {
 	app := domain.Object{"discoveryMissingBindings": []string{"sourceConfig.authSecretRef", "environmentVariables.TOKEN"}}
 	cfg := domain.Object{"sourceConfig": domain.Object{"provider": "git", "authSecretRef": "git-asset"}, "environmentVariables": []domain.Object{{"key": "TOKEN", "valueSource": "secret_ref"}}}
-	discoveryBindingsAfterSave(app, cfg)
+	discoveryBindingsAfterSave(app, cfg, cfg)
 	if refs := objectStringSlice(app["discoveryMissingBindings"]); len(refs) != 1 || refs[0] != "environmentVariables.TOKEN" {
 		t.Fatal(refs)
 	}
 	objectSlice(cfg["environmentVariables"])[0]["secretRef"] = "application-asset"
-	discoveryBindingsAfterSave(app, cfg)
+	discoveryBindingsAfterSave(app, cfg, cfg)
 	if len(objectStringSlice(app["discoveryMissingBindings"])) != 0 {
 		t.Fatal("补绑有效凭据后应可继续发布")
 	}

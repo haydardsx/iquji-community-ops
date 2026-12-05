@@ -103,6 +103,35 @@ func claimRemoteDeployment(ctx context.Context, client *ssh.Client, state domain
 	return nil
 }
 func deploymentPlanLabel(plan domain.Object) string { return stringValue(plan["deploymentManifest"]) }
+
+func knownDeploymentPredecessorRevisions(state domain.State, appID string) []string {
+	revisions := []string{}
+	seen := map[string]bool{}
+	add := func(revision string) {
+		if deploymentRevisionPattern.MatchString(revision) && !seen[revision] {
+			seen[revision] = true
+			revisions = append(revisions, revision)
+		}
+	}
+	if app := findObject(state.Applications, appID); app != nil {
+		add(stringValue(app["discoveryRevision"]))
+	}
+	for _, prior := range state.ReleasePlans {
+		if prior["applicationId"] != appID || !releasePlanTerminal(prior) {
+			continue
+		}
+		raw := deploymentPlanLabel(prior)
+		if raw == "" {
+			continue
+		}
+		if _, err := decodeDeploymentManifest(raw, appID); err != nil {
+			continue
+		}
+		add(manifestContentRevision(raw))
+	}
+	return revisions
+}
+
 func rememberDeploymentRevision(state *domain.State, plan domain.Object) {
 	raw := deploymentPlanLabel(plan)
 	if raw == "" {
@@ -112,6 +141,7 @@ func rememberDeploymentRevision(state *domain.State, plan domain.Object) {
 	if app == nil {
 		return
 	}
+	rememberMaintenanceGeneration(app, plan)
 	app["discoveryRevision"] = manifestContentRevision(raw)
 	if cfg := findObjectBy(state.ApplicationDeploymentConfigs, "applicationId", stringValue(app["id"])); cfg != nil && discoveryConfigDigest(cfg) == stringValue(plan["deploymentConfigDigest"]) {
 		app["discoveryConfigDigest"] = discoveryConfigDigest(cfg)
@@ -136,6 +166,7 @@ func registerDeploymentPlan(state domain.State, plan, app, cfg domain.Object) er
 		}
 	}
 	plan["deploymentPredecessor"] = strings.TrimSpace(stringValue(app["discoveryRevision"]))
+	plan["deploymentPredecessorRevisions"] = knownDeploymentPredecessorRevisions(state, stringValue(app["id"]))
 	saved := findObjectBy(state.ApplicationDeploymentConfigs, "applicationId", stringValue(app["id"]))
 	plan["deploymentConfigDigest"] = discoveryConfigDigest(saved)
 	return nil

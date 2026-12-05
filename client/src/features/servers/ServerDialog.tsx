@@ -3,6 +3,7 @@ import {
   IqujiField,
   IqujiInput,
   IqujiSelect,
+  IqujiTag,
   useIqujiNotification,
 } from "@iquji-community/web-component";
 import { useMutation } from "@tanstack/react-query";
@@ -12,7 +13,7 @@ import { errorMessage } from "@/shared/api/client";
 import { useAutomationForm } from "@/shared/desktop/automation-controls";
 import { useI18n } from "@/shared/i18n";
 import { ActionGuideCard } from "@/shared/tutorial/ActionGuideOverlay";
-import { InspectorDrawer } from "@/shared/ui/inspector-drawer";
+import { ExpandableFormDialog } from "@/shared/ui/expandable-form-dialog";
 import { createServer, type ServerInput, updateServer } from "./api";
 
 const withCurrent = (value: string, options: Array<{ label: string; value: string }>) =>
@@ -135,17 +136,17 @@ export function ServerDialog({
     },
   );
   return (
-    <InspectorDrawer
+    <ExpandableFormDialog
+      expandable
       open={open}
-      onClose={() => {
-        if (!mutation.isPending) onOpenChange(false);
+      onOpenChange={(next) => {
+        if (!next && !mutation.isPending) onOpenChange(false);
       }}
-      size="lg"
+      width="640px"
       title={
         server ? `${t("servers.dialogEditTitle")} · ${server.name}` : t("servers.dialogAddTitle")
       }
-      description={t("servers.dialogDesc")}
-      footer={
+      actions={
         <>
           <IqujiButton
             data-ops-guide-command="close"
@@ -168,36 +169,46 @@ export function ServerDialog({
     >
       <div
         data-ops-guide-form={server ? "server.edit" : "server.create"}
-        className="ops-form-stack"
+        className="ops-form-stack ops-dialog-columns"
       >
         {open && <ActionGuideCard form={server ? "server.edit" : "server.create"} />}
         <section className="ops-form-section">
-          <h3 className="ops-form-section__title">{t("servers.title")}</h3>
-          <IqujiField label={t("servers.nameLabel")} required>
-            <IqujiInput
-              data-ops-guide-field="name"
-              value={name}
-              onChange={(event) => setName(event.currentTarget.value)}
-              placeholder={t("servers.namePlaceholder")}
-            />
-          </IqujiField>
-          <IqujiField label={t("servers.publicHostLabel")} required>
-            <IqujiInput
-              data-ops-guide-field="publicHost"
-              value={publicHost}
-              onChange={(event) => setPublicHost(event.currentTarget.value)}
-              placeholder={t("servers.publicHostPlaceholder")}
-            />
-          </IqujiField>
-          <IqujiField label={t("servers.privateHostLabel")}>
-            <IqujiInput
-              data-ops-guide-field="privateHost"
-              value={privateHost}
-              onChange={(event) => setPrivateHost(event.currentTarget.value)}
-              placeholder={t("servers.privateHostPlaceholder")}
-            />
-          </IqujiField>
+          <h3 className="ops-form-section__title">{t("servers.connectionSection")}</h3>
           <div className="ops-form-grid">
+            <IqujiField className="ops-col-span-2" label={t("servers.nameLabel")} required>
+              <IqujiInput
+                autoFocus
+                data-ops-guide-field="name"
+                value={name}
+                onChange={(event) => setName(event.currentTarget.value)}
+                placeholder={t("servers.namePlaceholder")}
+              />
+            </IqujiField>
+            <IqujiField label={t("servers.publicHostLabel")} required>
+              <IqujiInput
+                data-ops-guide-field="publicHost"
+                value={publicHost}
+                onChange={(event) => setPublicHost(event.currentTarget.value)}
+                placeholder={t("servers.publicHostPlaceholder")}
+              />
+            </IqujiField>
+
+            <IqujiField label={t("servers.privateHostLabel")}>
+              <IqujiInput
+                data-ops-guide-field="privateHost"
+                value={privateHost}
+                onChange={(event) => setPrivateHost(event.currentTarget.value)}
+                placeholder={t("servers.privateHostPlaceholder")}
+              />
+            </IqujiField>
+            <IqujiField label={t("servers.sshUserLabel")}>
+              <IqujiInput
+                data-ops-guide-field="sshUser"
+                value={sshUser}
+                onChange={(event) => setSshUser(event.currentTarget.value)}
+                placeholder="root"
+              />
+            </IqujiField>
             <IqujiField
               label={t("servers.sshPortLabel")}
               error={!validPort ? "1 - 65535" : undefined}
@@ -211,26 +222,21 @@ export function ServerDialog({
                 onChange={(event) => setPort(event.currentTarget.value)}
               />
             </IqujiField>
-            <IqujiField label={t("servers.sshUserLabel")}>
-              <IqujiInput
-                data-ops-guide-field="sshUser"
-                value={sshUser}
-                onChange={(event) => setSshUser(event.currentTarget.value)}
-                placeholder="root"
-              />
-            </IqujiField>
           </div>
         </section>
+
         <section className="ops-form-section">
-          <h3 className="ops-form-section__title">{t("servers.specsTitle")}</h3>
-          {server?.platformProfile?.osId ? (
-            <p className="ops-muted">
-              {t("servers.os")}: {String(server.platformProfile.osId)}{" "}
-              {String(server.platformProfile.osVersion ?? "")}
-            </p>
-          ) : null}
+          <div className="ops-server-specs-head">
+            <h3 className="ops-form-section__title">{t("servers.specsTitle")}</h3>
+            {server?.platformProfile?.osId ? (
+              <IqujiTag size="sm" tone="neutral">
+                {String(server.platformProfile.osId)}{" "}
+                {String(server.platformProfile.osVersion ?? "")}
+              </IqujiTag>
+            ) : null}
+          </div>
           <div className="ops-form-grid">
-            <IqujiField label={t("common.type")}>
+            <IqujiField label={t("servers.architectureLabel")}>
               <IqujiSelect
                 data-ops-guide-field="architecture"
                 value={architecture}
@@ -245,7 +251,7 @@ export function ServerDialog({
                 onValueChange={(value) => setArchitecture(value ?? "unknown")}
               />
             </IqujiField>
-            <IqujiField label="Package Manager">
+            <IqujiField label={t("servers.packageManager")}>
               <IqujiSelect
                 data-ops-guide-field="packageManager"
                 value={packageManager}
@@ -258,7 +264,7 @@ export function ServerDialog({
                 onValueChange={(value) => setPackageManager(value ?? "unknown")}
               />
             </IqujiField>
-            <IqujiField label="Service Manager">
+            <IqujiField label={t("servers.serviceManager")}>
               <IqujiSelect
                 data-ops-guide-field="serviceManager"
                 value={serviceManager}
@@ -270,34 +276,32 @@ export function ServerDialog({
                 onValueChange={(value) => setServiceManager(value ?? "unknown")}
               />
             </IqujiField>
+
+            <IqujiField label={t("tutorial.guide.dockerRepoMirror")}>
+              <IqujiSelect
+                data-ops-guide-field="dockerRepoMirror"
+                value={dockerRepoMirror}
+                options={withCurrent(
+                  dockerRepoMirror,
+                  ["auto", "official", "aliyun", "tencent", "tsinghua"].map((value) => ({
+                    value,
+                    label: value,
+                  })),
+                )}
+                onValueChange={(value) => setDockerRepoMirror(value ?? "auto")}
+              />
+            </IqujiField>
+            <IqujiField className="ops-col-span-2" label={t("servers.dockerRegistryMirrorUrl")}>
+              <IqujiInput
+                data-ops-guide-field="dockerRegistryMirrorUrl"
+                value={dockerRegistryMirrorUrl}
+                onChange={(event) => setDockerRegistryMirrorUrl(event.currentTarget.value)}
+                placeholder={t("projects.inheritPullMirror")}
+              />
+            </IqujiField>
           </div>
         </section>
-        <section className="ops-form-section">
-          <h3 className="ops-form-section__title">{t("servers.dockerMirror")}</h3>
-          <IqujiField label={t("tutorial.guide.dockerRepoMirror")}>
-            <IqujiSelect
-              data-ops-guide-field="dockerRepoMirror"
-              value={dockerRepoMirror}
-              options={withCurrent(
-                dockerRepoMirror,
-                ["auto", "official", "aliyun", "tencent", "tsinghua"].map((value) => ({
-                  value,
-                  label: value,
-                })),
-              )}
-              onValueChange={(value) => setDockerRepoMirror(value ?? "auto")}
-            />
-          </IqujiField>
-          <IqujiField label="Docker Registry Mirror URL">
-            <IqujiInput
-              data-ops-guide-field="dockerRegistryMirrorUrl"
-              value={dockerRegistryMirrorUrl}
-              onChange={(event) => setDockerRegistryMirrorUrl(event.currentTarget.value)}
-              placeholder={t("projects.inheritPullMirror")}
-            />
-          </IqujiField>
-        </section>
       </div>
-    </InspectorDrawer>
+    </ExpandableFormDialog>
   );
 }

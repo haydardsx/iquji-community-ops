@@ -1,9 +1,7 @@
 import {
-  IqujiAlert,
   IqujiBadge,
   IqujiButton,
   IqujiDropdownMenu,
-  IqujiTabs,
   useIqujiNotification,
 } from "@iquji-community/web-component";
 import { IqujiIcon } from "@iquji-community/web-icons";
@@ -15,22 +13,16 @@ import { fetchSecretAssets, SECRET_ASSETS_QUERY_KEY } from "@/features/secrets/a
 import { errorMessage } from "@/shared/api/client";
 import { useAutomationOpener, useAutomationScope } from "@/shared/desktop/automation-controls";
 import { useI18n } from "@/shared/i18n";
-import {
-  OperationActivityDot,
-  SERVER_MONITORING_QUERY_FAMILIES,
-} from "@/shared/operations/activity";
+import { SERVER_MONITORING_QUERY_FAMILIES } from "@/shared/operations/activity";
 import { noteGuideFormOpen } from "@/shared/tutorial/action-guide-state";
+import { RequestErrorNotice } from "@/shared/ui/request-error-notice";
 import { TerminalDrawer } from "@/shared/ui/terminal-drawer";
 import { fetchServerHealth, fetchServerResources, probeServerRuntime } from "./api";
 import { runtimeCheckOutcome, runtimeComponentPresentation } from "./runtime-presentation";
 import { ServerConnectionDrawer } from "./ServerConnectionDrawer";
-import { ServerFrpsIdleDot } from "./ServerFrpsIdleDot";
 import { sshConnectCommand } from "./ssh-command";
 import { ServerDeploymentDiscovery } from "./tabs/ServerDeploymentDiscovery";
 import { ServerOverviewTab } from "./tabs/ServerOverviewTab";
-import { ServerRuntimeTab } from "./tabs/ServerRuntimeTab";
-
-export type ServerDetailTab = "overview" | "runtime";
 
 export function ServerDetail({
   onDelete,
@@ -43,10 +35,7 @@ export function ServerDetail({
 }) {
   const queryClient = useQueryClient();
   const { t } = useI18n();
-  const [tab, setTab] = useState<ServerDetailTab>("overview");
-  useAutomationScope("servers-detail", server.id, tab, (value) => {
-    if (value === "overview" || value === "runtime") setTab(value);
-  });
+  useAutomationScope("servers-detail", server.id, "overview");
   const [copied, setCopied] = useState(false);
   const [showConnection, setShowConnection] = useState(false);
   const [showTerminal, setShowTerminal] = useState(false);
@@ -105,6 +94,7 @@ export function ServerDetail({
     void queryClient.invalidateQueries({ queryKey: ["server-deployments", server.id] });
     void queryClient.invalidateQueries({ queryKey: ["projects"] });
     void queryClient.invalidateQueries({ queryKey: ["server-health", server.id] });
+    void queryClient.invalidateQueries({ queryKey: ["shared-environment", server.id] });
     void queryClient.invalidateQueries({ queryKey: ["server-resources", server.id] });
     for (const key of ["servers", ...SERVER_MONITORING_QUERY_FAMILIES]) {
       void queryClient.invalidateQueries({ queryKey: [key] });
@@ -131,20 +121,6 @@ export function ServerDetail({
       });
     }
   };
-
-  const tabsConfig = [
-    { label: t("servers.tabOverview"), value: "overview" as const },
-    {
-      label: (
-        <span className="ops-row">
-          {t("servers.tabRuntime")}
-          <OperationActivityDot scopes={[{ serverId: server.id, section: "server-runtime" }]} />
-          {metrics.frpsIdle ? <ServerFrpsIdleDot /> : null}
-        </span>
-      ),
-      value: "runtime" as const,
-    },
-  ];
 
   return (
     <div className="ops-stack">
@@ -282,37 +258,20 @@ export function ServerDetail({
         />
       )}
       {health.isError || resources.isError || secrets.isError ? (
-        <IqujiAlert title={t("servers.loadDataFailed")} tone="danger">
-          {errorMessage(health.error ?? resources.error ?? secrets.error)}
-        </IqujiAlert>
+        <RequestErrorNotice
+          title={t("servers.loadDataFailed")}
+          message={errorMessage(health.error ?? resources.error ?? secrets.error)}
+        />
       ) : null}
 
-      {/* 顶层双标签导航 */}
-      <div className="ops-server-tabs">
-        <IqujiTabs
-          label={t("servers.viewAria")}
-          onChange={setTab}
-          panelId="server-detail-panel"
-          tabs={tabsConfig}
-          value={tab}
+      <div id="server-detail-panel" data-ops-guide-tab="overview">
+        <ServerOverviewTab
+          onChanged={refresh}
+          health={health.data}
+          resources={resources.data}
+          secrets={relatedSecrets}
+          server={server}
         />
-      </div>
-
-      {/* Tab 内容视窗 */}
-      <div id="server-detail-panel" role="tabpanel">
-        {tab === "overview" ? (
-          <ServerOverviewTab
-            onChanged={refresh}
-            health={health.data}
-            resources={resources.data}
-            secrets={relatedSecrets}
-            server={server}
-          />
-        ) : null}
-
-        {tab === "runtime" ? (
-          <ServerRuntimeTab metrics={metrics} onRefresh={refresh} server={server} />
-        ) : null}
       </div>
     </div>
   );

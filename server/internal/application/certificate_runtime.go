@@ -7,7 +7,7 @@ import (
 	"github.com/haydardsx/iquji-community-ops/server/internal/domain"
 )
 
-// 证书由受管 Traefik 的 ACME 解析器真实签发；本层只触发并校验远端结果。
+// CertificateVerifier 保留未迁移资产的 Traefik 签发路径；已选择插件的资产交由其负责人签发。
 type CertificateVerifier interface {
 	Verify(context.Context, CertificateVerifyInput) (domain.Object, error)
 }
@@ -36,8 +36,14 @@ func (r *Runtime) VerifyCertificate(ctx context.Context, id string) (map[string]
 	if certificate == nil {
 		return nil, errors.New("CERTIFICATE_NOT_FOUND")
 	}
-	if stringValue(certificate["issuer"]) != "lets_encrypt" || stringValue(certificate["challengeType"]) != "http-01" {
+	if stringValue(certificate["signingReleasedAt"]) != "" {
+		return nil, errors.New("CERTIFICATE_OWNER_RELEASED")
+	}
+	if !supportedManagedCertificate(certificate) {
 		return nil, errors.New("CERTIFICATE_ISSUER_UNSUPPORTED")
+	}
+	if stringValue(certificate["signingPluginInstanceId"]) != "" {
+		return r.verifyPluginCertificate(ctx, state, certificate)
 	}
 	domains := objectStringSlice(certificate["domains"])
 	if len(domains) == 0 {

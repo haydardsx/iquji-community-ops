@@ -1,7 +1,8 @@
 .ops-variables-table {
+  background: var(--iquji-color-surface);
   border: 1px solid var(--iquji-color-border);
   border-radius: var(--iquji-radius-panel);
-  background: var(--iquji-color-surface);
+  box-shadow: var(--iquji-shadow-surface);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -91,7 +92,7 @@
 
 .ops-variables-table__header {
   align-items: center;
-  background: var(--iquji-color-surface-raised);
+  background: var(--iquji-color-surface-muted);
   border-bottom: 1px solid var(--iquji-color-border);
   color: var(--iquji-color-muted);
   display: grid;
@@ -99,7 +100,7 @@
   font-weight: 600;
   gap: var(--iquji-space-3);
   grid-template-columns: minmax(200px, 2fr) 120px minmax(150px, 1.2fr) minmax(180px, 2fr) 36px;
-  padding: var(--iquji-space-2) var(--iquji-space-3);
+  padding: var(--iquji-space-3) var(--iquji-space-4);
   user-select: none;
 }
 
@@ -123,7 +124,7 @@
   display: grid;
   gap: var(--iquji-space-3);
   grid-template-columns: minmax(200px, 2fr) 120px minmax(150px, 1.2fr) minmax(180px, 2fr) 36px;
-  padding: var(--iquji-space-2) var(--iquji-space-3);
+  padding: var(--iquji-space-2) var(--iquji-space-4);
   background: transparent;
 }
 

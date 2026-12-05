@@ -1,9 +1,14 @@
-import { IqujiButton, IqujiEmptyState, IqujiPopover } from "@iquji-community/web-component";
+import {
+  IqujiButton,
+  IqujiEmptyState,
+  IqujiPopover,
+  IqujiTag,
+} from "@iquji-community/web-component";
 import { IqujiIcon } from "@iquji-community/web-icons";
 import type { ReactNode } from "react";
 import type { SecretAsset } from "@/contracts/types";
+import { secretSupports } from "@/features/secrets/secrets-model";
 import { useI18n } from "@/shared/i18n";
-import { SectionPanel } from "@/shared/ui/section-panel";
 import "./ApplicationVariableTable.css";
 
 export function applicationCredentialOptions(
@@ -11,7 +16,7 @@ export function applicationCredentialOptions(
   purpose: "application_secret" | "registry_secret" = "application_secret",
 ) {
   return secrets.flatMap((asset) =>
-    asset.assetType === purpose && asset.materialStatus === "available" && asset.secretRef
+    secretSupports(asset, purpose) && asset.materialStatus === "available" && asset.secretRef
       ? [{ value: asset.secretRef, label: asset.name }]
       : [],
   );
@@ -27,6 +32,7 @@ export function variableReferenceOptions(
     : options;
 }
 
+/** 变量配置分区：直接沿用 community-web 设置分区头部与独立表格，避免外层卡片套框。 */
 export function ApplicationVariableTable({
   title,
   actionLabel,
@@ -52,49 +58,58 @@ export function ApplicationVariableTable({
 }) {
   const { t } = useI18n();
   return (
-    <SectionPanel
-      className="ops-variable-settings"
-      icon="code"
-      title={title}
-      description={description}
-      badge={count > 0 ? <span className="ops-variables-count-badge">{count}</span> : null}
-      actions={
-        <div className="ops-variable-table__actions">
-          {guide ? (
-            <IqujiPopover
-              side="bottom"
-              align="end"
-              sideOffset={8}
-              collisionPadding={12}
-              popupClassName="ops-variable-guide-popover"
-              trigger={
-                <IqujiButton
-                  compact
-                  variant="ghost"
-                  className="ops-variable-table__guide-btn"
-                  iconStart={<IqujiIcon decorative name="circle-info" size={14} />}
-                >
-                  {t("apps.varGuide")}
-                </IqujiButton>
-              }
-            >
-              {guide}
-            </IqujiPopover>
-          ) : null}
-          <IqujiButton
-            compact
-            variant="secondary"
-            iconStart={<IqujiIcon decorative name="plus" size={14} />}
-            disabled={disabled}
-            onClick={onAdd}
-          >
-            {actionLabel}
-          </IqujiButton>
+    <section className="iquji-settings-section ops-variable-settings" aria-label={title}>
+      <header className="iquji-settings-section__header">
+        <div>
+          <h2 className="ops-variable-section__title">
+            <span>{title}</span>
+            {count > 0 ? (
+              <IqujiTag size="sm" tone="neutral">
+                {count}
+              </IqujiTag>
+            ) : null}
+          </h2>
+          <p className="iquji-settings-section__description">{description}</p>
         </div>
-      }
-    >
+        <div className="iquji-settings-section__actions">
+          <div className="ops-variable-table__actions">
+            {guide ? (
+              <IqujiPopover
+                side="bottom"
+                align="end"
+                sideOffset={8}
+                collisionPadding={12}
+                popupClassName="ops-variable-guide-popover"
+                trigger={
+                  <IqujiButton
+                    compact
+                    variant="ghost"
+                    className="ops-variable-table__guide-btn"
+                    iconStart={<IqujiIcon decorative name="circle-info" size={14} />}
+                  >
+                    {t("apps.varGuide")}
+                  </IqujiButton>
+                }
+              >
+                {guide}
+              </IqujiPopover>
+            ) : null}
+            <IqujiButton
+              compact
+              variant="secondary"
+              iconStart={<IqujiIcon decorative name="plus" size={14} />}
+              disabled={disabled}
+              onClick={onAdd}
+            >
+              {actionLabel}
+            </IqujiButton>
+          </div>
+        </div>
+      </header>
       {count === 0 ? (
-        <IqujiEmptyState title={emptyTitle} body={description} />
+        <div className="iquji-surface ops-variable-empty-card">
+          <IqujiEmptyState title={emptyTitle} />
+        </div>
       ) : (
         <div className="ops-variables-table" data-columns={columns.length}>
           <div className="ops-variables-table__header" aria-hidden="true">
@@ -105,7 +120,7 @@ export function ApplicationVariableTable({
           {children}
         </div>
       )}
-    </SectionPanel>
+    </section>
   );
 }
 

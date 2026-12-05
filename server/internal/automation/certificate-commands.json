@@ -1,0 +1,6 @@
+[
+  {"name":"certificate_accounts","description":"查询签发账户配置与受控秘密引用；target 必须为 certificates，不返回私钥或 EAB 明文","fields":["target"],"required":["target"],"confirm":false,"group":"data","guide":true},
+  {"name":"certificate_account_save","description":"确认后创建或更新签发账户；创建 target 为 certificates，更新为精确账户 ID；config 与 hostBindings 为 JSON，仅接受秘密引用","fields":["target","name","config","hostBindings","requestKey"],"required":["target","name","config","requestKey"],"confirm":true,"group":"operations","guide":true},
+  {"name":"certificate_account_delete","description":"确认后删除未被实例引用的签发账户；target 为精确账户 ID，不删除远端证书或 ACME 私钥","fields":["target","requestKey"],"required":["target","requestKey"],"confirm":true,"group":"operations","guide":true},
+  {"name":"domain_certificate_bind","description":"将已有效签发的证书条件绑定到域名；certificate 为空表示解绑，expectedCertificate 必须显式提供原绑定（可为空），冲突不覆盖","fields":["target","certificate","expectedCertificate"],"required":["target"],"confirm":true,"group":"operations","guide":true}
+]

@@ -34,7 +34,7 @@ func (r *Runtime) DashboardSummary(ctx context.Context) (map[string]any, error) 
 	return map[string]any{
 		"metrics": map[string]any{
 			"projectCount":         len(state.Projects),
-			"applicationCount":     len(state.Applications),
+			"applicationCount":     len(state.ApplicationAssets),
 			"deploymentsLast7Days": deploymentsLast7Days(state.Tasks),
 		},
 		"statusCounts": map[string]any{

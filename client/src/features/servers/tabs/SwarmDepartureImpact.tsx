@@ -2,6 +2,7 @@ import { IqujiAlert, IqujiButton } from "@iquji-community/web-component";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { errorMessage, operationErrorMessage, swarmImpactReasonMessage } from "@/shared/api/client";
 import { useI18n } from "@/shared/i18n";
+import { RequestErrorNotice } from "@/shared/ui/request-error-notice";
 import type { SwarmUninstallImpact } from "../api";
 
 export function SwarmDepartureImpact({
@@ -18,12 +19,15 @@ export function SwarmDepartureImpact({
     <>
       {query.isFetching ? <p>{t("servers.checkingExitImpact")}</p> : null}
       {query.isError ? (
-        <IqujiAlert title={t("servers.impactCheckFailed")} tone="danger">
-          {errorMessage(query.error)}
+        <>
+          <RequestErrorNotice
+            title={t("servers.impactCheckFailed")}
+            message={errorMessage(query.error)}
+          />
           <IqujiButton compact variant="text" onClick={() => void query.refetch()}>
             {t("servers.recheck")}
           </IqujiButton>
-        </IqujiAlert>
+        </>
       ) : null}
       {query.data ? (
         <IqujiAlert

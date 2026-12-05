@@ -1,6 +1,111 @@
 import type { zhCNAutomation } from "../zh-CN/automation";
 
 export const enUSAutomation: { [K in keyof typeof zhCNAutomation]: string } = {
+  "automation.label.release_check": "Check software updates",
+  "automation.effect.release_check":
+    "Target: workspace. Read official release metadata without downloading or installing.",
+
+  "automation.label.certificate_handover_preview": "Preview existing gateway certificate adoption",
+  "automation.effect.certificate_handover_preview":
+    "Verify original certificate fingerprints, ownership, and maintenance scope on the authorized server and return a preview revision. Private keys are not returned and the gateway is not switched.",
+  "automation.label.certificate_handover": "Adopt existing gateway certificates",
+  "automation.effect.certificate_handover":
+    "After confirmation, adopt all certificates on the target gateway using the preview revision, retaining original fingerprints and briefly switching signing ownership. The two-minute maintenance budget includes recovery.",
+  "automation.label.monitoring_agent_rebind_preview": "Verify existing monitoring Agent",
+  "automation.effect.monitoring_agent_rebind_preview":
+    "Read only verification of the existing Agent on the target server, producing a rebind revision.",
+  "automation.label.monitoring_agent_rebind": "Rebind monitoring Agent",
+  "automation.effect.monitoring_agent_rebind":
+    "Confirm an Agent server identity change while preserving history, limited to authorized servers.",
+  "automation.label.certificate_accounts": "View issuance accounts",
+  "automation.effect.certificate_accounts":
+    "Read account settings and secret references without accessing private keys or EAB values.",
+  "automation.label.certificate_account_save": "Save issuance account",
+  "automation.effect.certificate_account_save":
+    "Create or update an authorized account after confirmation. Issuance settings in use cannot change.",
+  "automation.label.certificate_account_delete": "Delete issuance account",
+  "automation.effect.certificate_account_delete":
+    "Delete unused account settings after confirmation, keeping remote certificates.",
+  "automation.label.tunnel_preview": "Preview tunnel and dependencies",
+  "automation.effect.tunnel_preview":
+    "Reads the selected tunnel server and gateway, checking access settings and planned dependencies without installation or activation.",
+  "automation.label.tunnel_create": "Create tunnel and prepare instance",
+  "automation.effect.tunnel_create":
+    "After confirmation, the Worker prepares explicitly approved missing tunnel instances and starts the tunnel. A separate gateway and instance installation each require authorization.",
+  "automation.label.domain_certificate_bind": "Bind domain certificate",
+  "automation.effect.domain_certificate_bind":
+    "Update the approved domain certificate reference after checking its previous binding. Private keys are not delivered and the entry point is not redeployed.",
+
+  "automation.label.server_shared_environment": "View shared environment & dependencies",
+  "automation.effect.server_shared_environment":
+    "Read the selected server's container environment, cluster members, consumers and maintenance scope.",
+  "automation.label.deployment_list": "List application deployments",
+  "automation.effect.deployment_list":
+    "Read the independent deployments of the selected application asset.",
+  "automation.label.deployment_get": "Read deployment details",
+  "automation.effect.deployment_get":
+    "Read the selected deployment’s source, runtime configuration and release state.",
+
+  "automation.label.template_install_preview": "Preview template installation",
+  "automation.effect.template_install_preview":
+    "Check the selected application template, server roles and dependencies without changes.",
+  "automation.label.template_install": "Install application template",
+  "automation.effect.template_install":
+    "After confirmation, create a deployment for the selected application and prepare plugins on approved servers.",
+  "automation.label.secret_tags": "View secret tags",
+  "automation.effect.secret_tags": "Read classification tags without secret material.",
+  "automation.label.secret_tag_save": "Save secret tag",
+  "automation.effect.secret_tag_save":
+    "Create or rename tags for approved targets after confirmation.",
+  "automation.label.secret_tag_delete": "Delete secret tag",
+  "automation.effect.secret_tag_delete":
+    "Remove classification while preserving secrets and business references.",
+
+  "automation.label.gateway_health": "Gateway health",
+  "automation.effect.gateway_health":
+    "Read the applied route revisions and target health on the selected server.",
+  "automation.label.plugin_packages": "Plugin packages",
+  "automation.effect.plugin_packages":
+    "Plugin packages; restricted to approved targets, with confirmation for changes.",
+  "automation.label.plugin_instances": "Server plugin instances",
+  "automation.effect.plugin_instances":
+    "Server plugin instances; restricted to approved targets, with confirmation for changes.",
+  "automation.label.plugin_import": "Import plugin package",
+  "automation.effect.plugin_import":
+    "Import plugin package; restricted to approved targets, with confirmation for changes.",
+  "automation.label.plugin_remove_package": "Remove plugin package",
+  "automation.effect.plugin_remove_package":
+    "Remove plugin package; restricted to approved targets, with confirmation for changes.",
+  "automation.label.plugin_install": "Install plugin instance",
+  "automation.effect.plugin_install":
+    "Install plugin instance; restricted to approved targets, with confirmation for changes.",
+  "automation.label.plugin_configure": "Configure plugin and grants",
+  "automation.effect.plugin_configure":
+    "Configure plugin and grants; restricted to approved targets, with confirmation for changes.",
+  "automation.label.plugin_start": "Start plugin",
+  "automation.effect.plugin_start":
+    "Start plugin; restricted to approved targets, with confirmation for changes.",
+  "automation.label.plugin_stop": "Stop plugin",
+  "automation.effect.plugin_stop":
+    "Stop plugin; restricted to approved targets, with confirmation for changes.",
+  "automation.label.plugin_upgrade": "Upgrade plugin",
+  "automation.effect.plugin_upgrade":
+    "Upgrade plugin; restricted to approved targets, with confirmation for changes.",
+  "automation.label.plugin_uninstall": "Uninstall plugin",
+  "automation.effect.plugin_uninstall":
+    "Uninstall plugin; restricted to approved targets, with confirmation for changes.",
+  "automation.label.plugin_invoke": "Invoke plugin action",
+  "automation.effect.plugin_invoke":
+    "Invoke plugin action; restricted to approved targets, with confirmation for changes.",
+
+  "automation.label.application_generation_recover": "Recover release",
+  "automation.effect.application_generation_recover":
+    "Verify the original services and route revision, then recover the release.",
+  "automation.label.application_generations": "Release generations",
+  "automation.effect.application_generations": "Read the active generation and retained services.",
+  "automation.label.application_generation_cleanup": "Clean up old generation",
+  "automation.effect.application_generation_cleanup":
+    "Delete retained services; unfinished connections may be interrupted.",
   "automation.label.server_deployments": "View deployments",
   "automation.effect.server_deployments":
     "Read the selected server’s last inventory and missing bindings.",
@@ -22,6 +127,22 @@ export const enUSAutomation: { [K in keyof typeof zhCNAutomation]: string } = {
   "automation.colActions": "Actions",
   "automation.clientPlaceholder": "e.g. Claude Desktop, Cursor",
   "automation.toolsSectionTitle": "Tool Permissions",
+  "automation.presetTitle": "Permission preset",
+  "automation.preset.guide": "Guide only",
+  "automation.preset.readonly": "Read only",
+  "automation.preset.operations": "Daily operations",
+  "automation.preset.custom": "Custom",
+  "automation.presetDescription.guide":
+    "Find resources and controls. You complete changes in the app.",
+  "automation.presetDescription.readonly":
+    "Read resources, runtime status and standard logs without business changes.",
+  "automation.presetDescription.operations":
+    "Inspect, refresh discovery, release and restart apps. Each release and restart still requires confirmation.",
+  "automation.presetDescription.custom":
+    "Choose tools and modes individually. New clients start with the command catalog only.",
+  "automation.presetScope":
+    "Presets retain existing target limits. New permissions cover all targets; narrow them below. No confirmations are bypassed.",
+  "automation.reviewPermissions": "Review & adjust",
   "automation.grantedRatio": "{granted} / {total} authorized",
   "automation.summaryBreakdown": "{direct} direct · {guide} guide",
   "automation.noPermissions": "No authorized tools",
@@ -142,7 +263,8 @@ export const enUSAutomation: { [K in keyof typeof zhCNAutomation]: string } = {
   "automation.label.page_state": "Read window state",
   "automation.effect.page_state": "Read the active page, selection, tab, and open form fields.",
   "automation.label.page_open": "Open page or tab",
-  "automation.effect.page_open": "Navigate to Home, Projects, Servers, Tunnels, or Settings.",
+  "automation.effect.page_open":
+    "Navigate to Home, Servers, Plugins, Domains, Projects, Secrets, Application templates or Settings.",
   "automation.label.page_control": "Operate view controls",
   "automation.effect.page_control":
     "Trigger registered filters, refreshes, or appearance theme/locale controls.",

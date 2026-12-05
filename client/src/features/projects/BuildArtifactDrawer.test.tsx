@@ -40,6 +40,11 @@ describe("构建结果已读", () => {
         </IqujiOverlayProvider>
       </QueryClientProvider>,
     );
-    expect(useOperationLogRead).toHaveBeenCalledWith(run, kind === "console");
+    expect(useOperationLogRead).toHaveBeenCalledWith(
+      run,
+      kind === "console",
+      expect.any(Number),
+      expect.objectContaining({ current: null }),
+    );
   });
 });

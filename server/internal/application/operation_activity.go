@@ -10,16 +10,21 @@ import (
 
 // OperationScope 只含公开资源身份，前端无需读取执行 payload 即可逐层定位日志。
 type OperationScope struct {
-	Navigation    string   `json:"navigation"`
-	TargetKind    string   `json:"targetKind"`
-	TargetID      string   `json:"targetId"`
-	ProjectID     string   `json:"projectId,omitempty"`
-	ApplicationID string   `json:"applicationId,omitempty"`
-	ServerIDs     []string `json:"serverIds"`
-	TunnelID      string   `json:"tunnelId,omitempty"`
-	Category      string   `json:"category,omitempty"`
-	Section       string   `json:"section,omitempty"`
-	Reachable     bool     `json:"reachable"`
+	Navigation         string   `json:"navigation"`
+	PluginID           string   `json:"pluginId,omitempty"`
+	InstanceID         string   `json:"instanceId,omitempty"`
+	TargetKind         string   `json:"targetKind"`
+	TargetID           string   `json:"targetId"`
+	ProjectID          string   `json:"projectId,omitempty"`
+	ApplicationID      string   `json:"applicationId,omitempty"`
+	AssetApplicationID string   `json:"assetApplicationId,omitempty"`
+	CertificateID      string   `json:"certificateId,omitempty"`
+	DomainID           string   `json:"domainId,omitempty"`
+	ServerIDs          []string `json:"serverIds"`
+	TunnelID           string   `json:"tunnelId,omitempty"`
+	Category           string   `json:"category,omitempty"`
+	Section            string   `json:"section,omitempty"`
+	Reachable          bool     `json:"reachable"`
 }
 
 func operationScope(state domain.State, run domain.OperationRun) OperationScope {
@@ -70,7 +75,7 @@ func operationScope(state domain.State, run domain.OperationRun) OperationScope 
 				scope.ServerIDs = append(scope.ServerIDs, tunnelRun.ServerID)
 			}
 		}
-	case "secret_asset":
+	case "secret_asset", "secret_tag":
 		scope.Category = "secrets"
 		for _, server := range state.Servers {
 			if containsString(objectStringSlice(server["secretAssetIds"]), run.TargetID) {
@@ -84,6 +89,7 @@ func operationScope(state domain.State, run domain.OperationRun) OperationScope 
 	}
 	if scope.ApplicationID != "" {
 		app := findObject(state.Applications, scope.ApplicationID)
+		scope.AssetApplicationID = firstNonEmptyString(stringValue(app["parentApplicationId"]), scope.ApplicationID)
 		scope.ProjectID = firstNonEmptyString(scope.ProjectID, stringValue(app["projectId"]))
 		config := findObjectBy(state.ApplicationDeploymentConfigs, "applicationId", scope.ApplicationID)
 		for _, key := range []string{"buildServerId", "deploymentManagerServerId", "gatewayServerId"} {
@@ -110,6 +116,10 @@ func operationScope(state domain.State, run domain.OperationRun) OperationScope 
 		scope.Navigation = "projects"
 	case scope.TunnelID != "":
 		scope.Navigation = "tunnels"
+	case scope.TargetKind == "domain":
+		scope.Navigation = "domains"
+	case scope.Category == "secrets":
+		scope.Navigation = "secrets"
 	case scope.Category != "":
 		scope.Navigation = "settings"
 	case run.Action == "restore_backup" || run.Action == "restore_backup_overwrite":
@@ -117,6 +127,8 @@ func operationScope(state domain.State, run domain.OperationRun) OperationScope 
 	default:
 		scope.Navigation = "servers"
 	}
+	pluginOperationScope(state, run, task, &scope)
+	operationBusinessScope(state, run, task, &scope)
 	unique := map[string]bool{}
 	serverIDs := []string{}
 	for _, id := range scope.ServerIDs {
@@ -136,11 +148,16 @@ func operationMatchesScope(scope OperationScope, query TaskQuery) bool {
 		(query.TargetID == "" || scope.TargetID == query.TargetID) &&
 		(query.ProjectID == "" || scope.ProjectID == query.ProjectID) &&
 		(query.ApplicationID == "" || scope.ApplicationID == query.ApplicationID) &&
+		(query.AssetApplicationID == "" || scope.AssetApplicationID == query.AssetApplicationID) &&
+		(query.CertificateID == "" || scope.CertificateID == query.CertificateID) &&
+		(query.DomainID == "" || scope.DomainID == query.DomainID) &&
+		(query.PluginID == "" || scope.PluginID == query.PluginID) &&
+		(query.InstanceID == "" || scope.InstanceID == query.InstanceID) &&
 		(query.ServerID == "" || containsString(scope.ServerIDs, query.ServerID)) &&
 		(query.TunnelID == "" || scope.TunnelID == query.TunnelID) &&
 		(query.Category == "" || scope.Category == query.Category) &&
 		(query.Section == "" || scope.Section == query.Section) &&
-		(query.Navigation == "" || scope.Navigation == query.Navigation || query.Navigation == "servers" && len(scope.ServerIDs) > 0)
+		(query.Navigation == "" || scope.Navigation == query.Navigation)
 }
 
 func (r *Runtime) MarkOperationRead(ctx context.Context, id, status, updatedAt string) error {

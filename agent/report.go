@@ -98,6 +98,10 @@ func collect(cfg config) report {
 			Labels: map[string]string{"serverId": cfg.ServerID},
 		},
 	}
+	if received, sent, available := networkBytes(); available {
+		samples[0].Values["networkReceivedBytes"] = received
+		samples[0].Values["networkSentBytes"] = sent
+	}
 	if dockerReady {
 		samples = append(samples, collectContainers(sampledAt)...)
 	}

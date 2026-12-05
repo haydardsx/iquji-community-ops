@@ -74,8 +74,8 @@ func TestOperationSectionsKeepRuntimeSuitesAndRoutesSeparate(t *testing.T) {
 func TestDeletedTargetsKeepHistoryWithoutUnreachableNavigation(t *testing.T) {
 	runtime, store, ctx := newTaskTestRuntime(t)
 	want := map[string]bool{
-		"application_removed": false, "application_lifecycle": false, "backup_restore": false,
-		"server_removed": false, "tunnel_removed": false, "route_removed": true, "secret_removed": true, "certificate_removed": true,
+		"application_removed": false, "application_lifecycle": true, "backup_restore": false,
+		"server_removed": false, "tunnel_removed": false, "route_removed": true, "secret_removed": true, "certificate_removed": false,
 	}
 	if err := store.MutateState(ctx, func(state *domain.State) error {
 		state.Servers = []domain.Object{{"id": "server_present"}}
@@ -112,7 +112,7 @@ func TestDeletedTargetsKeepHistoryWithoutUnreachableNavigation(t *testing.T) {
 	for _, item := range items {
 		scope := item["scope"].(OperationScope)
 		if scope.Reachable != want[item["id"].(string)] {
-			t.Fatal("删除后可达性错误")
+			t.Fatalf("删除后可达性错误：%s %+v", item["id"], scope)
 		}
 	}
 	history, err := runtime.ListOperationRuns(ctx, TaskQuery{})

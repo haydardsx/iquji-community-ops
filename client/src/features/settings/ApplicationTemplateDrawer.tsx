@@ -1,9 +1,11 @@
-import { IqujiBadge, IqujiButton, IqujiField, IqujiInput } from "@iquji-community/web-component";
+import { IqujiButton, IqujiField, IqujiInput, IqujiTag } from "@iquji-community/web-component";
 import { IqujiTextEditor } from "@iquji-community/web-editor/text";
 import { IqujiIcon, type IqujiIconName } from "@iquji-community/web-icons";
 import { useEffect, useMemo, useState } from "react";
+import type { ApplicationTemplate } from "@/features/projects/api";
+import { TemplatePluginsEditor } from "@/features/templates/TemplatePluginsEditor";
 import { useI18n } from "@/shared/i18n";
-import { InspectorDrawer } from "@/shared/ui/inspector-drawer";
+import { ExpandableFormDialog } from "@/shared/ui/expandable-form-dialog";
 import "./ApplicationTemplatesSection.css";
 
 export interface TemplateDraft {
@@ -12,6 +14,7 @@ export interface TemplateDraft {
   name: string;
   description: string;
   config: string;
+  plugins: NonNullable<ApplicationTemplate["plugins"]>;
 }
 
 export interface ApplicationTemplateDrawerProps {
@@ -38,6 +41,7 @@ export function resolveTemplateIcon(id: string): IqujiIconName {
   return "boxes";
 }
 
+/** 新建或编辑应用模板的可伸缩弹窗：双列基础属性、扁平插件依赖选择与 JSON 编辑器。 */
 export function ApplicationTemplateDrawer({
   open,
   draft,
@@ -54,13 +58,12 @@ export function ApplicationTemplateDrawer({
         name: "",
         description: "",
         config: "{}",
+        plugins: [],
       },
   );
 
   useEffect(() => {
-    if (draft) {
-      setForm(draft);
-    }
+    if (draft) setForm(draft);
   }, [draft]);
 
   const jsonParseResult = useMemo(() => {
@@ -78,8 +81,7 @@ export function ApplicationTemplateDrawer({
 
   const idValid = useMemo(() => {
     const trimmed = form.id.trim();
-    if (!trimmed) return false;
-    return ID_PATTERN.test(trimmed);
+    return Boolean(trimmed) && ID_PATTERN.test(trimmed);
   }, [form.id]);
 
   const isEditing = Boolean(form.original);
@@ -103,23 +105,25 @@ export function ApplicationTemplateDrawer({
       name: form.name.trim(),
       description: form.description.trim(),
       config: form.config,
+      plugins: form.plugins,
     });
   };
 
-  const iconName = resolveTemplateIcon(form.id);
-
   return (
-    <InspectorDrawer
+    <ExpandableFormDialog
+      expandable
       open={open && Boolean(draft)}
-      size="lg"
+      width="740px"
       title={
         isEditing
           ? t("templates.editTemplateTitle", { name: form.name || form.id })
           : t("templates.newTemplateTitle")
       }
       description={isEditing ? t("templates.editTemplateDesc") : t("templates.newTemplateDesc")}
-      onClose={onClose}
-      footer={
+      onOpenChange={(next) => {
+        if (!next && !loading) onClose();
+      }}
+      actions={
         <>
           <IqujiButton disabled={loading} onClick={onClose} variant="secondary">
             {t("common.cancel")}
@@ -130,82 +134,65 @@ export function ApplicationTemplateDrawer({
         </>
       }
     >
-      <div className="ops-form-stack">
-        <div className="ops-form-hero">
-          <div className="ops-form-hero__icon">
-            <IqujiIcon decorative name={iconName} size={22} />
-          </div>
-          <div className="ops-form-hero__body">
-            <div className="ops-form-hero__headline">
-              <h4 className="ops-form-hero__title">
-                {isEditing ? form.name || form.id : t("templates.newTemplateTitle")}
-              </h4>
-              {form.id ? (
-                <IqujiBadge tone="neutral" className="ops-font-mono">
-                  {form.id}
-                </IqujiBadge>
-              ) : null}
+      <div className="ops-dialog-editor-layout">
+        <div className="ops-form-stack">
+          <section className="ops-form-section">
+            <div className="ops-form-section__header">
+              <h5 className="ops-form-section__title">{t("templates.basicInfo")}</h5>
             </div>
-            <p className="ops-form-hero__desc">
-              {isEditing ? t("templates.editTemplateDesc") : t("templates.newTemplateDesc")}
-            </p>
-          </div>
-        </div>
+            <div className="ops-form-grid">
+              <IqujiField
+                label={t("templates.id")}
+                description={isEditing ? t("templates.idLocked") : t("templates.idHelp")}
+                error={
+                  !isEditing && form.id.trim() && !idValid ? t("templates.idInvalid") : undefined
+                }
+                required={!isEditing}
+              >
+                <IqujiInput
+                  disabled={isEditing || loading}
+                  onChange={(e) => {
+                    const id = e.currentTarget.value;
+                    setForm((prev) => ({ ...prev, id }));
+                  }}
+                  placeholder="my-service"
+                  value={form.id}
+                />
+              </IqujiField>
 
-        <section className="ops-form-section">
-          <div className="ops-form-section__header">
-            <h5 className="ops-form-section__title">{t("templates.basicInfo")}</h5>
-          </div>
-          <div className="ops-form-stack">
-            <IqujiField
-              label={
-                <span className="ops-row">
-                  <span>{t("templates.id")}</span>
-                  {isEditing ? (
-                    <IqujiBadge tone="neutral">{t("templates.idLocked")}</IqujiBadge>
-                  ) : null}
-                </span>
-              }
-              description={isEditing ? undefined : t("templates.idHelp")}
-              error={
-                !isEditing && form.id.trim() && !idValid ? t("templates.idInvalid") : undefined
-              }
-              required={!isEditing}
-            >
-              <IqujiInput
-                disabled={isEditing || loading}
-                onChange={(e) => setForm((prev) => ({ ...prev, id: e.currentTarget.value }))}
-                placeholder="my-service"
-                value={form.id}
-              />
-            </IqujiField>
-
-            <IqujiField label={t("common.name")} required>
-              <IqujiInput
-                disabled={loading}
-                onChange={(e) => setForm((prev) => ({ ...prev, name: e.currentTarget.value }))}
-                placeholder="e.g. Gitea Service"
-                value={form.name}
-              />
-            </IqujiField>
+              <IqujiField label={t("common.name")} required>
+                <IqujiInput
+                  autoFocus={!isEditing}
+                  disabled={loading}
+                  onChange={(e) => {
+                    const name = e.currentTarget.value;
+                    setForm((prev) => ({ ...prev, name }));
+                  }}
+                  placeholder="e.g. Gitea Service"
+                  value={form.name}
+                />
+              </IqujiField>
+            </div>
 
             <IqujiField label={t("common.description")}>
               <IqujiInput
                 disabled={loading}
-                onChange={(e) =>
-                  setForm((prev) => ({
-                    ...prev,
-                    description: e.currentTarget.value,
-                  }))
-                }
+                onChange={(e) => {
+                  const description = e.currentTarget.value;
+                  setForm((prev) => ({ ...prev, description }));
+                }}
                 placeholder={t("templates.description")}
                 value={form.description}
               />
             </IqujiField>
-          </div>
-        </section>
+          </section>
 
-        <section className="ops-form-section">
+          <TemplatePluginsEditor
+            value={form.plugins}
+            onChange={(plugins) => setForm((prev) => ({ ...prev, plugins }))}
+          />
+        </div>
+        <section className="ops-form-section ops-dialog-editor-main">
           <div className="ops-form-section__header">
             <h5 className="ops-form-section__title">{t("templates.deployConfig")}</h5>
             <p className="ops-form-section__description">{t("templates.deployConfigHelp")}</p>
@@ -214,17 +201,19 @@ export function ApplicationTemplateDrawer({
           <div className="ops-template-drawer__editor-wrapper">
             <div className="ops-template-drawer__editor-toolbar">
               <div className="ops-template-drawer__editor-status">
-                {jsonParseResult.ok ? (
-                  <IqujiBadge tone="success">
-                    <IqujiIcon decorative name="check" size={12} />
-                    <span>{t("templates.jsonValid")}</span>
-                  </IqujiBadge>
-                ) : (
-                  <IqujiBadge tone="danger">
-                    <IqujiIcon decorative name="circle-alert" size={12} />
-                    <span>{t("templates.jsonInvalid")}</span>
-                  </IqujiBadge>
-                )}
+                <IqujiTag
+                  size="sm"
+                  tone={jsonParseResult.ok ? "success" : "danger"}
+                  iconStart={
+                    <IqujiIcon
+                      decorative
+                      name={jsonParseResult.ok ? "check" : "circle-alert"}
+                      size={12}
+                    />
+                  }
+                >
+                  {t(jsonParseResult.ok ? "templates.jsonValid" : "templates.jsonInvalid")}
+                </IqujiTag>
               </div>
               <IqujiButton
                 compact
@@ -238,6 +227,7 @@ export function ApplicationTemplateDrawer({
             </div>
 
             <IqujiTextEditor
+              className="ops-dialog-text-editor"
               ariaLabel={t("templates.config")}
               documentKey={form.original ?? "new-template"}
               labels={{
@@ -257,6 +247,6 @@ export function ApplicationTemplateDrawer({
           ) : null}
         </section>
       </div>
-    </InspectorDrawer>
+    </ExpandableFormDialog>
   );
 }

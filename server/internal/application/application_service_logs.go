@@ -224,7 +224,7 @@ func (r *Runtime) applicationLogSecrets(ctx context.Context, applicationID, slot
 	}
 	// 同一资产的旧修订也可能出现在现存容器日志和历史构建摘要中。
 	for _, asset := range state.SecretAssets {
-		if asset["assetType"] != "application_secret" || !(refs[stringValue(asset["secretRef"])] || refs[stringValue(asset["materialRef"])]) {
+		if !secretMaterialCompatible(asset, "application_secret") || !(refs[stringValue(asset["secretRef"])] || refs[stringValue(asset["materialRef"])]) {
 			continue
 		}
 		for _, ref := range objectStringSlice(asset["revisionSecretRefs"]) {

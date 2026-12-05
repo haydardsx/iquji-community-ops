@@ -22,9 +22,13 @@ export function domainRedirectImpact(value: unknown): string[] {
 
 export const domainErrors: Record<string, string> = {
   DOMAIN_ASSET_HAS_ACTIVE_ROUTE: "该资产仍被生效入口引用，请先停用入口。",
+  DOMAIN_ASSET_MANAGED_IDENTITY_READ_ONLY: "网关入口的受管身份不能修改。",
   DOMAIN_ASSET_NAME_CONFLICT: "同类资产已存在该名称。",
   DOMAIN_NAME_INVALID: "请填写完整域名，不包含协议、路径或通配符。",
   DOMAIN_CERTIFICATE_INVALID: "所选证书未包含该域名或不属于受管签发方式。",
+  DOMAIN_CERTIFICATE_BINDING_CHANGED: "域名证书绑定已被修改，请刷新后重新选择。",
+  DOMAIN_CERTIFICATE_BINDING_REQUIRED: "请刷新域名信息后重新绑定证书。",
+  DOMAIN_CERTIFICATE_NOT_READY: "证书尚未有效签发或已过期，请先完成签发。",
   DOMAIN_HAS_ROUTE: "域名仍被应用入口引用，请先删除入口。",
   DOMAIN_REDIRECT_TARGET_INVALID: "目标域名不存在，请重新选择已登记的域名。",
   DOMAIN_REDIRECT_GATEWAY_REQUIRED: "请选择已安装 Traefik 的网关。",

@@ -55,10 +55,23 @@ func (e *SystemFrpTunnelExecutor) StartFrpTunnel(ctx context.Context, input FrpT
 		return frpStartNotActivatedError{err}
 	}
 	defer func() { _ = client.Close() }()
+	if frpUsesTraefik(input.Run.Mappings) {
+		_, closeGateway, err := openFrpGatewayClient(ctx, client, input, true)
+		if err != nil {
+			return frpStartNotActivatedError{err}
+		}
+		closeGateway()
+	}
+	if err := verifyFrpGatewayCertificates(ctx, input, false); err != nil {
+		return frpStartNotActivatedError{err}
+	}
 	if err := activateManagedFrps(ctx, client, input); err != nil {
 		return err
 	}
 	if err := e.startFrpc(input, configPath); err != nil {
+		return err
+	}
+	if err := syncFRPGateway(ctx, client, input, input.Run.ContainerName, false); err != nil {
 		return err
 	}
 	if err := e.verifyPublicEndpoints(ctx, input); err != nil {
@@ -239,7 +252,11 @@ func (b *cappedLogBuffer) String() string {
 
 func (e *SystemFrpTunnelExecutor) verifyPublicEndpoints(ctx context.Context, input FrpTunnelExecutionInput) error {
 	for _, mapping := range input.Run.Mappings {
-		publicURL := frpTunnelPublicURL(input.Server, mapping, input.TraefikHTTPPort, input.TraefikHTTPSPort, false)
+		server := input.Server
+		if mapping.PublicDomain != "" {
+			server = frpExecutionGateway(input)
+		}
+		publicURL := frpTunnelPublicURL(server, mapping, input.TraefikHTTPPort, input.TraefikHTTPSPort, false)
 		input.LogStep("frpc", "public-endpoint-check", "info", "正在检查公共入口 "+publicURL)
 		var err error
 		switch {
@@ -256,7 +273,7 @@ func (e *SystemFrpTunnelExecutor) verifyPublicEndpoints(ctx context.Context, inp
 			return fmt.Errorf("FRP_PUBLIC_ENDPOINT_UNREACHABLE:%s: %w", mapping.Name, err)
 		}
 	}
-	return nil
+	return verifyFrpGatewayCertificates(ctx, input, true)
 }
 
 func (e *SystemFrpTunnelExecutor) frpcRunning(runID string) bool {

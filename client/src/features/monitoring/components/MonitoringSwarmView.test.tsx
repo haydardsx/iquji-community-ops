@@ -2,7 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "@/test/render";
 import { MonitoringSwarmView } from "./MonitoringSwarmView";
 
-vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }));
+vi.mock("@tanstack/react-router", () => ({
+  useNavigate: () => vi.fn(),
+  useRouter: () => undefined,
+}));
 
 describe("首页 Swarm 节点状态", () => {
   it.each([

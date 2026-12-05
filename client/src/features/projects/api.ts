@@ -73,8 +73,13 @@ const logsSchema = z.object({
 export const fetchProjects = () => fetchJson<Page<Project>>("projects");
 export const fetchProjectApplications = (projectId: string) =>
   fetchJson<Page<Application>>(`projects/${projectId}/applications`);
-export const fetchWorkspace = (id: string) =>
-  fetchJson<ProjectWorkspace>(`projects/${id}/workspace`);
+export const fetchWorkspace = async (id: string): Promise<ProjectWorkspace> => {
+  const [workspace, assets] = await Promise.all([
+    fetchJson<ProjectWorkspace>(`projects/${id}/workspace`),
+    fetchProjectApplications(id),
+  ]);
+  return { ...workspace, applications: assets.items };
+};
 export const createProject = (input: { name: string; description: string }) =>
   fetchJson<Project>("projects", { method: "POST", body: input });
 export const updateProject = (id: string, input: { name: string; description: string }) =>
@@ -82,13 +87,24 @@ export const updateProject = (id: string, input: { name: string; description: st
 export const deleteProject = (id: string) =>
   fetchJson<{ ok: boolean }>(`projects/${id}`, { method: "DELETE" });
 const templatesSchema = z.object({
-  version: z.literal(1),
+  version: z.union([z.literal(1), z.literal(2)]),
   items: z.array(
     z.object({
       id: z.string(),
       name: z.string(),
       description: z.string(),
       config: z.record(z.string(), z.unknown()),
+      plugins: z
+        .array(
+          z.object({
+            pluginId: z.string(),
+            version: z.string(),
+            role: z.enum(["runtime", "gateway", "build"]),
+            config: z.record(z.string(), z.unknown()).optional(),
+            permissions: z.array(z.string()).optional(),
+          }),
+        )
+        .optional(),
     }),
   ),
 });
@@ -98,9 +114,9 @@ export const fetchApplicationTemplates = async () =>
   templatesSchema.parse(await fetchJson("projects/application-templates"));
 export const createApplication = (
   projectId: string,
-  input: { name: string; templateId?: string },
+  input: { name: string; description?: string; templateId?: string },
 ) => fetchJson<Application>(`projects/${projectId}/applications`, { method: "POST", body: input });
-export const updateApplication = (id: string, input: { name: string }) =>
+export const updateApplication = (id: string, input: { name: string; description?: string }) =>
   fetchJson<Application>(`projects/applications/${id}`, { method: "PUT", body: input });
 export const deleteApplication = (id: string) =>
   fetchJson<{ ok: boolean }>(`projects/applications/${id}`, { method: "DELETE" });
@@ -109,13 +125,13 @@ export const saveDeploymentConfig = async (
   input: ApplicationDeploymentConfig,
 ): Promise<ApplicationDeploymentConfig> =>
   deploymentSchema.parse(
-    await fetchJson(`projects/applications/${id}/deployment-config`, {
+    await fetchJson(`deployments/${id}/deployment-config`, {
       method: "PUT",
       body: input,
     }),
   );
 export async function fetchApplicationRuntime(id: string): Promise<ApplicationRuntime> {
-  return runtimeSchema.parse(await fetchJson(`projects/applications/${id}/runtime`));
+  return runtimeSchema.parse(await fetchJson(`deployments/${id}/runtime`));
 }
 export async function fetchServiceLogs(id: string, slot: string): Promise<ApplicationServiceLogs> {
   return logsSchema.parse(
@@ -146,23 +162,21 @@ export const runApplicationAction = async (
   requestKey?: string,
 ): Promise<OperationRun> =>
   operationSchema.parse(
-    await fetchJson(`projects/applications/${id}/${action}`, {
+    await fetchJson(`deployments/${id}/${action}`, {
       method: "POST",
       ...(requestKey ? { requestKey } : {}),
       body: {},
     }),
   );
 export const createRoute = async (id: string, input: RouteInput): Promise<RouteRow> =>
-  routeSchema.parse(
-    await fetchJson(`projects/applications/${id}/routes`, { method: "POST", body: input }),
-  );
+  routeSchema.parse(await fetchJson(`deployments/${id}/routes`, { method: "POST", body: input }));
 export const updateRoute = async (
   id: string,
   routeId: string,
   input: RouteInput,
 ): Promise<RouteRow> =>
   routeSchema.parse(
-    await fetchJson(`projects/applications/${id}/routes/${routeId}`, {
+    await fetchJson(`deployments/${id}/routes/${routeId}`, {
       method: "PUT",
       body: input,
     }),
@@ -173,7 +187,7 @@ export const deleteRoute = async (
   requestKey?: string,
 ): Promise<OperationRun> =>
   operationSchema.parse(
-    await fetchJson(`projects/applications/${id}/routes/${routeId}`, {
+    await fetchJson(`deployments/${id}/routes/${routeId}`, {
       method: "DELETE",
       requestKey,
     }),
@@ -184,7 +198,7 @@ export const publishRoute = async (
   requestKey?: string,
 ): Promise<OperationRun> =>
   operationSchema.parse(
-    await fetchJson(`projects/applications/${id}/routes/${routeId}/publish`, {
+    await fetchJson(`deployments/${id}/routes/${routeId}/publish`, {
       method: "POST",
       ...(requestKey ? { requestKey } : {}),
       body: {},
@@ -196,7 +210,7 @@ export const disableRoute = async (
   requestKey?: string,
 ): Promise<OperationRun> =>
   operationSchema.parse(
-    await fetchJson(`projects/applications/${id}/routes/${routeId}/status`, {
+    await fetchJson(`deployments/${id}/routes/${routeId}/status`, {
       method: "PATCH",
       ...(requestKey ? { requestKey } : {}),
       body: { disabled: true },
@@ -208,6 +222,6 @@ export function fetchDeploymentEligibility(
   deploymentManagerServerId: string,
 ) {
   return fetchJson<DeploymentEligibility>(
-    `projects/applications/${encodeURIComponent(applicationId)}/deployment-eligibility?deploymentManagerServerId=${encodeURIComponent(deploymentManagerServerId)}`,
+    `deployments/${encodeURIComponent(applicationId)}/deployment-eligibility?deploymentManagerServerId=${encodeURIComponent(deploymentManagerServerId)}`,
   );
 }

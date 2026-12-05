@@ -2,7 +2,6 @@ package application
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"strings"
 	"time"
@@ -85,6 +84,8 @@ func (r *Runtime) MonitoringServers(ctx context.Context) (map[string]any, error)
 			copyNumericMetric(item, values, "memoryPercent")
 			copyNumericMetric(item, values, "diskPercent")
 			copyNumericMetric(item, values, "dockerDiskBytes")
+			copyNumericMetric(item, values, "networkReceivedBytes")
+			copyNumericMetric(item, values, "networkSentBytes")
 			item["lastSampleAt"] = sample["sampledAt"]
 		}
 		item["sampleStatus"] = monitoringSampleStatus(stringValue(item["lastSampleAt"]), time.Now())
@@ -283,28 +284,11 @@ func numberOrDefault(value any, fallback int) int {
 	return domain.NumberOrDefault(value, fallback)
 }
 
-func jsonNumber(value int) string {
-	data, err := json.Marshal(value)
-	if err != nil {
-		return ""
-	}
-	return string(data)
-}
-
 func objectSummary(item domain.Object, labelKey string) domain.Object {
 	return domain.Object{
 		"id":   stringValue(item["id"]),
 		"name": firstNonEmptyString(stringValue(item[labelKey]), stringValue(item["displayName"]), stringValue(item["id"])),
 	}
-}
-
-func hasServerTask(tasks []domain.Task, serverID string, actionFragment string) bool {
-	for _, task := range tasks {
-		if task.TargetKind == "server" && task.TargetID == serverID && strings.Contains(task.Action, actionFragment) && task.Status == "succeeded" {
-			return true
-		}
-	}
-	return false
 }
 
 func hasMonitoringAgent(agents []domain.Object, serverID string) bool {

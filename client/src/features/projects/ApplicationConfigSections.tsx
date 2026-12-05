@@ -1,10 +1,11 @@
-import { IqujiButton } from "@iquji-community/web-component";
+import { IqujiButton, IqujiField, IqujiSegmentedControl } from "@iquji-community/web-component";
 import { IqujiIcon } from "@iquji-community/web-icons";
 import { useState } from "react";
+import { Controller } from "react-hook-form";
 import type { SecretAsset, Server, ServerRuntimeMetrics } from "@/contracts/types";
+import { secretSupports } from "@/features/secrets/secrets-model";
 import { useI18n } from "@/shared/i18n";
 import { ApplicationCommandField } from "./ApplicationCommandField";
-import { ApplicationConfigPanel } from "./ApplicationConfigPanel";
 import { type ConfigFormProps, FormSelect, FormText } from "./ApplicationFields";
 import { packageManagerLabels, packageManagers } from "./application-source";
 import { RegistrySyncSection } from "./RegistrySyncSection";
@@ -40,7 +41,7 @@ export function gitCredentialOptions(
 ): Array<{ label: string; value: string; disabled?: boolean }> {
   const usable = secrets.filter(
     (item) =>
-      item.assetType === "git_token" &&
+      secretSupports(item, "git_token") &&
       item.secretRef &&
       item.materialStatus !== "missing" &&
       item.materialStatus !== "pending",
@@ -94,20 +95,31 @@ export function ApplicationSourceSection({
         observed?.join(", ") || t(observed ? "projects.mirrorDefault" : "servers.notProbed");
       return `${server.name} · ${t("projects.mirrorOrigin.daemon")} · ${actual}`;
     });
+
   return (
     <>
-      <FormSelect
-        form={form}
-        disabled={disabled}
+      <Controller
+        control={form.control}
         name="source.provider"
-        guideOpen="application.source"
-        label={t("projects.provider")}
-        options={[
-          { value: "git", label: "Git + Jenkins" },
-          { value: "image", label: t("projects.imageSource") },
-          { value: "package", label: t("projects.packageSource") },
-        ]}
+        render={({ field }) => (
+          <IqujiField label={t("projects.provider")}>
+            <div data-ops-guide-field="source.provider">
+              <IqujiSegmentedControl
+                disabled={disabled}
+                label={t("projects.provider")}
+                onChange={(next) => field.onChange(next)}
+                options={[
+                  { value: "git", label: "Git + Jenkins" },
+                  { value: "image", label: t("projects.imageSource") },
+                  { value: "package", label: t("projects.packageSource") },
+                ]}
+                value={field.value}
+              />
+            </div>
+          </IqujiField>
+        )}
       />
+
       {provider !== "package" && (
         <FormText
           form={form}
@@ -118,12 +130,13 @@ export function ApplicationSourceSection({
           help={[t("projects.pullMirrorHelp"), ...(override ? [] : inherited)].join(" · ")}
         />
       )}
+
       {provider === "image" ? (
-        <ApplicationConfigPanel
-          icon="container"
-          title={t("projects.imageSource")}
-          description={t("projects.fixedImageHint")}
-        >
+        <section className="ops-form-section">
+          <div className="ops-form-section__header">
+            <h3 className="ops-form-section__title">{t("projects.imageSource")}</h3>
+            <p className="ops-form-section__description">{t("projects.fixedImageHint")}</p>
+          </div>
           <FormText
             form={form}
             disabled={disabled}
@@ -132,14 +145,14 @@ export function ApplicationSourceSection({
             placeholder="registry.example.com/team/service:1.0"
             required
           />
-        </ApplicationConfigPanel>
+        </section>
       ) : provider === "package" ? (
-        <ApplicationConfigPanel
-          icon="boxes"
-          title={t("projects.packageSource")}
-          description={t("projects.packageSourceHint")}
-        >
-          <div className="ops-package-coords-grid">
+        <section className="ops-form-section">
+          <div className="ops-form-section__header">
+            <h3 className="ops-form-section__title">{t("projects.packageSource")}</h3>
+            <p className="ops-form-section__description">{t("projects.packageSourceHint")}</p>
+          </div>
+          <div className="ops-form-grid">
             <FormSelect
               form={form}
               disabled={disabled}
@@ -153,17 +166,18 @@ export function ApplicationSourceSection({
             <FormText
               form={form}
               disabled={disabled}
-              name="source.packageName"
-              label={t("projects.packageName")}
-              placeholder={pkgPlaceholder.packageName}
+              name="source.version"
+              label={t("projects.packageVersion")}
+              placeholder={pkgPlaceholder.version}
               required
             />
             <FormText
               form={form}
               disabled={disabled}
-              name="source.version"
-              label={t("projects.packageVersion")}
-              placeholder={pkgPlaceholder.version}
+              className="ops-col-span-2"
+              name="source.packageName"
+              label={t("projects.packageName")}
+              placeholder={pkgPlaceholder.packageName}
               required
             />
           </div>
@@ -183,14 +197,14 @@ export function ApplicationSourceSection({
             variant="embedded"
             required
           />
-        </ApplicationConfigPanel>
+        </section>
       ) : (
         <>
-          <ApplicationConfigPanel
-            icon="code"
-            title={t("projects.sourceRepoSectionTitle")}
-            description={t("projects.sourceRepoSectionDesc")}
-          >
+          <section className="ops-form-section">
+            <div className="ops-form-section__header">
+              <h3 className="ops-form-section__title">{t("projects.sourceRepoSectionTitle")}</h3>
+              <p className="ops-form-section__description">{t("projects.sourceRepoSectionDesc")}</p>
+            </div>
             <FormText
               form={form}
               disabled={disabled}
@@ -198,7 +212,7 @@ export function ApplicationSourceSection({
               label={t("projects.repoUrl")}
               placeholder="https://git.example.org/team/repo.git"
             />
-            <div className="ops-source-grid--3">
+            <div className="ops-form-grid">
               <FormSelect
                 form={form}
                 disabled={disabled}
@@ -220,18 +234,20 @@ export function ApplicationSourceSection({
               <FormSelect
                 form={form}
                 disabled={disabled}
+                className="ops-col-span-2"
                 name="source.authSecretRef"
                 label={t("projects.authSecret")}
                 options={gitCredentialOptions(secrets, form.watch("source.authSecretRef"), t)}
               />
             </div>
-          </ApplicationConfigPanel>
-          <ApplicationConfigPanel
-            icon="wrench"
-            title={t("projects.buildEnvSectionTitle")}
-            description={t("projects.buildEnvSectionDesc")}
-          >
-            <div className="ops-source-grid--2">
+          </section>
+
+          <section className="ops-form-section">
+            <div className="ops-form-section__header">
+              <h3 className="ops-form-section__title">{t("projects.buildEnvSectionTitle")}</h3>
+              <p className="ops-form-section__description">{t("projects.buildEnvSectionDesc")}</p>
+            </div>
+            <div className="ops-form-grid">
               <FormSelect
                 form={form}
                 disabled={disabled}
@@ -242,6 +258,7 @@ export function ApplicationSourceSection({
               <FormText
                 form={form}
                 disabled={disabled}
+                className="ops-col-span-2"
                 name="source.jenkinsfilePath"
                 label={t("projects.jenkinsfilePath")}
                 required
@@ -274,17 +291,22 @@ export function ApplicationSourceSection({
                 ) : null}
               </div>
               {advanced ? (
-                <div id="application-source-advanced" className="ops-advanced-disclosure__body">
+                <div
+                  id="application-source-advanced"
+                  className="ops-advanced-disclosure__body ops-form-grid"
+                >
                   <FormText
                     form={form}
                     disabled={disabled}
+                    className="ops-col-span-2"
                     name="source.sourcePath"
                     label={t("projects.sourcePath")}
                   />
                 </div>
               ) : null}
             </div>
-          </ApplicationConfigPanel>
+          </section>
+
           <RegistrySyncSection form={form} disabled={disabled} secrets={secrets} />
         </>
       )}

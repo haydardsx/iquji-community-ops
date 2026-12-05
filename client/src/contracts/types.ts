@@ -14,6 +14,10 @@ export type Project = {
 };
 
 export type Application = {
+  deploymentName?: string;
+  parentApplicationId?: string;
+  description?: string;
+  deployments?: import("./deployments").Deployment[];
   inputChanges?: Array<{
     key: string;
     stage: "build" | "runtime";
@@ -87,6 +91,17 @@ export type OperationRun = {
     blockedByOperationRunId?: string;
   };
   details?: {
+    monitoringRebindRecovery?: {
+      sourceAgentId: Id;
+      oldServerId: Id;
+      serverId: Id;
+      revision: string;
+      fingerprint: string;
+      version?: string;
+      wasRunning: boolean;
+      recoveryOperationId: Id;
+      phase: string;
+    } | null;
     swarmRebuildRecovery?: { needsRecovery: boolean; operationRunId: Id };
     [key: string]: unknown;
   };
@@ -94,31 +109,13 @@ export type OperationRun = {
   updatedAt: Timestamp;
 };
 
-export type OperationRunPage = {
-  items: OperationRun[];
-  page: number;
-  pageSize: number;
-  total: number;
-};
-
-export type DashboardSummary = {
-  metrics: { projectCount: number; applicationCount: number; deploymentsLast7Days: number };
-  statusCounts: { running: number; errored: number; idle: number };
-  recentDeployments: Array<{
-    id: Id;
-    projectId?: Id;
-    applicationId: Id;
-    applicationName: string;
-    versionLabel: string;
-    status: string;
-    createdAt: Timestamp;
-  }>;
-  recentProgress?: unknown[];
-};
-
 export type Page<T> = { items: T[]; page: number; pageSize: number; total: number };
 
+export type SecretTag = { id: string; name: string; createdAt: Timestamp; updatedAt: Timestamp };
+
 export type SecretAsset = {
+  tagIds?: string[];
+  materialKind?: "text" | "ssh_private_key";
   id: Id;
   assetType: string;
   purpose?: string;
@@ -153,9 +150,15 @@ export type DomainRedirect = {
 };
 
 export type Certificate = {
+  signingPluginInstanceId?: Id;
+  signingOwnerId?: Id;
+  signingReleasedAt?: string;
+  signingReleasedOwnerId?: Id;
+  fingerprint?: string;
   id: Id;
   name: string;
   issuer?: string;
+  caProvider?: string;
   challengeType?: string;
   domains?: string[];
   resolverId?: Id;
@@ -187,6 +190,7 @@ export type FrpTunnel = {
   id: Id;
   name: string;
   serverId: Id;
+  gatewayServerId?: Id;
   frpsBindPort: number;
   mappings: Array<Record<string, unknown>>;
   status?: string;
@@ -195,18 +199,6 @@ export type FrpTunnel = {
   lastRunAt?: string;
   createdAt: Timestamp;
   updatedAt: Timestamp;
-};
-
-export type LocalPlatformConfig = {
-  controlPlane: {
-    hostname: string;
-    apiHost: string;
-    apiPort: number;
-    publicBaseUrl?: string;
-    dataDirectory: string;
-    version: string;
-  };
-  generatedAt: Timestamp;
 };
 
 export type RouteRow = {
@@ -334,6 +326,9 @@ export type ApplicationDeploymentConfig = {
   outputVariables?: ApplicationOutput[];
   deliveryConfig?: Record<string, unknown>;
   swarmRuntime?: {
+    releaseStrategy?: "maintenance" | "continuous";
+    readiness?: { path: string; statusCodes: number[] };
+    coexistenceConfirmed?: boolean;
     ports?: ContainerPort[];
     volumes?: ContainerVolume[];
     command?: string[];

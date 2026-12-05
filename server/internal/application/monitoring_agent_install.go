@@ -26,18 +26,37 @@ func installMonitoringAgentFiles(ctx context.Context, client *ssh.Client, input 
 	action := func(ctx context.Context, name string) error {
 		return remoteRun(ctx, client, monitoringAgentInstallAction(name))
 	}
+	serverID := stringValue(input.Server["id"])
+	if _, err := readRemoteMonitoringAgentConfig(ctx, client, serverID); err != nil {
+		return nil, err
+	}
 	if err := remoteRun(ctx, client, monitoringAgentInstallDirectoryCommand()); err != nil {
 		return nil, errors.New("MONITORING_AGENT_DIRECTORY_FAILED")
 	}
 	if err := action(ctx, "recover"); err != nil {
 		return nil, errors.New("MONITORING_AGENT_ROLLBACK_FAILED")
 	}
-	previous, readErr := remoteMonitoringAgentReport(ctx, client)
-	serverID := stringValue(input.Server["id"])
-	if readErr == nil && stringValue(previous["serverId"]) != "" && stringValue(previous["serverId"]) != serverID {
-		return nil, errors.New("MONITORING_AGENT_SERVER_MISMATCH")
+	previous, err := readRemoteMonitoringAgentConfig(ctx, client, serverID)
+	if err != nil {
+		return nil, err
 	}
-	upgrading := readErr == nil && serverID != "" && previous["serverId"] == serverID
+	upgrading := previous != nil
+	wasRunning := false
+	if upgrading {
+		if err := verifyMonitoringAgentUnit(ctx, client); err != nil {
+			return nil, err
+		}
+		active, err := remoteOutput(ctx, client, "systemctl is-active iquops-monitoring-agent 2>/dev/null || true")
+		if err != nil {
+			return nil, errors.New("MONITORING_AGENT_SERVICE_PROBE_FAILED")
+		}
+		wasRunning = active == "active"
+	} else {
+		presence, err := remoteOutput(ctx, client, monitoringAgentFilesCommand())
+		if err != nil || presence != "missing" {
+			return nil, errors.New("MONITORING_AGENT_INSTALLATION_INCOMPLETE")
+		}
+	}
 	if err := action(ctx, "prepare"); err != nil {
 		return nil, errors.New("MONITORING_AGENT_PREPARE_FAILED")
 	}
@@ -54,11 +73,12 @@ func installMonitoringAgentFiles(ctx context.Context, client *ssh.Client, input 
 		if err := writeRemoteFileBytes(ctx, client, stage+"new-config", cfg); err != nil {
 			return nil, errors.New("MONITORING_AGENT_UPLOAD_FAILED")
 		}
-		if err := writeRemoteFile(ctx, client, stage+"new-unit", monitoringAgentUnit()); err != nil {
-			return nil, errors.New("MONITORING_AGENT_UPLOAD_FAILED")
-		}
 	}
-	err := action(ctx, "activate")
+	// 服务定义可随升级更新，既有身份、认证材料与端口配置继续保留。
+	if err := writeRemoteFile(ctx, client, stage+"new-unit", monitoringAgentUnit()); err != nil {
+		return nil, errors.New("MONITORING_AGENT_UPLOAD_FAILED")
+	}
+	err = action(ctx, "activate")
 	var report domain.Object
 	if err == nil {
 		report, err = waitForMonitoringAgentReport(ctx, client, serverID)
@@ -81,7 +101,7 @@ func installMonitoringAgentFiles(ctx context.Context, client *ssh.Client, input 
 			}
 			recoveryClient = fresh
 		}
-		if upgrading {
+		if wasRunning {
 			if _, verifyErr := waitForMonitoringAgentReport(finishCtx, recoveryClient, serverID); verifyErr != nil {
 				return nil, errors.New("MONITORING_AGENT_ROLLBACK_FAILED")
 			}

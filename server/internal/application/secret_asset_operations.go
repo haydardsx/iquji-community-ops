@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/haydardsx/iquji-community-ops/server/internal/domain"
+	"golang.org/x/crypto/ssh"
 )
 
 // PrepareSecretAssetOperation 只暂存本次材料，确认并领取任务后才改变正式凭据。
@@ -42,10 +43,21 @@ func (r *Runtime) PrepareSecretAssetOperation(ctx context.Context, action string
 			if err := validateSecretAssetMaterial(assetType, material); err != nil {
 				return err
 			}
+			tagIDs, err := normalizeSecretTagIDs(*state, input["tagIds"])
+			if err != nil {
+				return err
+			}
+			materialKind := "text"
+			if _, parseErr := ssh.ParsePrivateKey([]byte(material)); parseErr == nil {
+				materialKind = "ssh_private_key"
+			}
+			if declared := stringValue(input["materialKind"]); declared != "" && declared != materialKind {
+				return errors.New("SECRET_MATERIAL_KIND_INVALID")
+			}
 			now := domain.Now()
 			asset = domain.Object{
 				"id": domain.NewID("asset"), "name": firstNonEmptyString(strings.TrimSpace(stringValue(input["name"])), assetType),
-				"assetType": assetType, "purpose": purpose, "description": stringValue(input["description"]),
+				"assetType": assetType, "purpose": purpose, "description": stringValue(input["description"]), "tagIds": tagIDs, "materialKind": materialKind,
 				"provider": "manual", "bindingScope": "global", "secretRef": domain.NewID("secret"),
 				"createdAt": now, "updatedAt": now, "pendingCreationOperationId": task.ID,
 			}
@@ -57,13 +69,19 @@ func (r *Runtime) PrepareSecretAssetOperation(ctx context.Context, action string
 			if stringValue(asset["pendingCreationOperationId"]) != "" {
 				return errors.New("SECRET_MATERIAL_NOT_FOUND")
 			}
-			if err := validateSecretAssetMaterial(stringValue(asset["assetType"]), material); err != nil {
+			if err := validateSecretAssetMaterial(secretValidationKind(asset), material); err != nil {
 				return err
+			}
+			// 已有引用按材料格式选用密钥；轮换不得悄悄改变它的格式能力。
+			if asset["materialKind"] == "text" {
+				if _, parseErr := ssh.ParsePrivateKey([]byte(material)); parseErr == nil {
+					return errors.New("SECRET_MATERIAL_KIND_INVALID")
+				}
 			}
 		}
 		serverID := strings.TrimSpace(stringValue(input["bindServerId"]))
 		if serverID != "" {
-			if asset["assetType"] != "ssh_key" {
+			if !secretMaterialCompatible(asset, "ssh_key") {
 				return errors.New("SERVER_SSH_SECRET_ASSET_REQUIRED")
 			}
 			if findObject(state.Servers, serverID) == nil {
@@ -86,7 +104,7 @@ func (r *Runtime) PrepareSecretAssetOperation(ctx context.Context, action string
 		}
 		return nil
 	})
-	if result["assetType"] == "application_secret" || result["assetType"] == "registry_secret" {
+	if result["assetType"] == "secret" || result["assetType"] == "application_secret" || result["assetType"] == "registry_secret" {
 		delete(result, "fingerprint")
 		delete(result, "materialRef")
 		delete(result, "revisionSecretRefs")
@@ -118,7 +136,7 @@ func (r *Runtime) applyStagedSecretAssetTask(ctx context.Context, task domain.Ta
 	} else if stringValue(asset["purpose"]) != purpose {
 		return "凭据资产用途无效", errors.New("SECRET_ASSET_PURPOSE_INVALID")
 	}
-	if err := validateSecretAssetMaterial(assetType, material); err != nil {
+	if err := validateSecretAssetMaterial(secretValidationKind(asset), material); err != nil {
 		return "凭据材料无效", err
 	}
 	secretRef := stringValue(asset["secretRef"])
@@ -146,7 +164,7 @@ func (r *Runtime) applyStagedSecretAssetTask(ctx context.Context, task domain.Ta
 			}
 		}
 		fingerprint := shortHash(material + task.TargetID)
-		if (assetType == "application_secret" || assetType == "registry_secret") && (target["fingerprint"] != fingerprint || target["materialRef"] == nil) {
+		if target["fingerprint"] != fingerprint || target["materialRef"] == nil {
 			ref := domain.NewID("appmaterial")
 			materials[ref] = material
 			target["revisionSecretRefs"] = append(objectStringSlice(target["revisionSecretRefs"]), ref)

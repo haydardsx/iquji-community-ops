@@ -1,7 +1,6 @@
 import {
   type ColumnDef,
   IconButton,
-  IqujiAlert,
   IqujiBadge,
   IqujiButton,
   IqujiConfirmDialog,
@@ -10,495 +9,351 @@ import {
   IqujiEmptyState,
   IqujiInput,
   IqujiLoadingState,
-  IqujiSettingsContent,
-  IqujiTabs,
 } from "@iquji-community/web-component";
 import { IqujiIcon } from "@iquji-community/web-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { WorkspaceSidebar } from "@/app/shell";
 import type { SecretAsset } from "@/contracts/types";
 import {
   deleteSecretAsset,
   fetchSecretAssets,
   fetchSecretDeletePreview,
+  fetchSecretTags,
   SECRET_ASSETS_QUERY_KEY,
+  SECRET_TAGS_QUERY_KEY,
 } from "@/features/secrets/api";
-import { SecretCopySnippet } from "@/features/secrets/components/SecretCopySnippet";
-import { GitTokenFormDrawer } from "@/features/secrets/GitTokenFormDrawer";
+import { GenericSecretDrawer } from "@/features/secrets/GenericSecretDrawer";
 import { SecretDetailDrawer } from "@/features/secrets/SecretDetailDrawer";
 import { SecretRotationDrawer } from "@/features/secrets/SecretRotationDrawer";
-import { SshKeyFormDrawer } from "@/features/secrets/SshKeyFormDrawer";
+import { SecretTagsDrawer } from "@/features/secrets/SecretTagsDrawer";
 import {
-  assetTypeLabel,
-  assetTypeTone,
-  countByTab,
+  describeDeleteImpact,
   filterByQuery,
-  filterByTab,
   linkedServers,
   materialLabel,
   materialTone,
-  type SecretTab,
 } from "@/features/secrets/secrets-model";
 import { fetchServers } from "@/features/servers/api";
 import { errorMessage } from "@/shared/api/client";
+import { useAutomationOpener, useAutomationScope } from "@/shared/desktop/automation-controls";
 import { useI18n } from "@/shared/i18n";
-import { OperationActivityDot } from "@/shared/operations/activity";
 import { OperationHistoryButton } from "@/shared/ui/operation-history";
-import { useOperationError, useOperationNotice } from "@/shared/ui/use-operation-feedback";
+import { RequestErrorNotice } from "@/shared/ui/request-error-notice";
+import { ScopeMasterPanel } from "@/shared/ui/ScopeMasterPanel";
+import { SelectionCard } from "@/shared/ui/selection-card";
+import { useOperationError } from "@/shared/ui/use-operation-feedback";
+import "@/features/secrets/secret-assets.css";
 
+/** 密钥与凭据工作区：左侧展示标签分类侧栏，右侧按所选标签展示并管理凭据列表。 */
 export function SecretsSettingsSection() {
   const { t, locale } = useI18n();
-  const queryClient = useQueryClient();
-  const [tab, setTab] = useState<SecretTab>("all");
+  const client = useQueryClient();
   const [query, setQuery] = useState("");
-  const [sshDrawerOpen, setSshDrawerOpen] = useState(false);
-  const [gitDrawerOpen, setGitDrawerOpen] = useState(false);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [rotationTarget, setRotationTarget] = useState<SecretAsset | null>(null);
+  const [tagQuery, setTagQuery] = useState("");
+  const [tagId, setTagId] = useState("");
+  const [createOpen, setCreateOpen] = useState(false);
+  const [tagsOpen, setTagsOpen] = useState(false);
+  useAutomationOpener("secret.tags", () => setTagsOpen(true));
+  useAutomationOpener("secret.create", () => setCreateOpen(true));
+  const [selectedId, setSelectedId] = useState("");
+  const [rotate, setRotate] = useState<SecretAsset | null>(null);
   const [pendingDelete, setPendingDelete] = useState<SecretAsset | null>(null);
-  const notify = useOperationNotice();
 
-  const assets = useQuery({ queryKey: SECRET_ASSETS_QUERY_KEY, queryFn: fetchSecretAssets });
-  const servers = useQuery({ queryKey: ["servers"], queryFn: fetchServers });
-  const serverList = useMemo(() => servers.data?.items ?? [], [servers.data]);
-  const allItems = useMemo(() => assets.data?.items ?? [], [assets.data]);
-  const [appOpen, setAppOpen] = useState(false);
-  const [registryOpen, setRegistryOpen] = useState(false);
-  const preview = useQuery({
-    queryFn: () => fetchSecretDeletePreview(pendingDelete?.id ?? ""),
-    queryKey: ["secret-delete-preview", pendingDelete?.id],
-    enabled: Boolean(pendingDelete?.id),
+  const assets = useQuery({
+    queryKey: SECRET_ASSETS_QUERY_KEY,
+    queryFn: fetchSecretAssets,
+    refetchInterval: 5000,
   });
-  useOperationError(preview.error, t("secrets.deleteInfluenceFailed"));
+  const tags = useQuery({ queryKey: SECRET_TAGS_QUERY_KEY, queryFn: fetchSecretTags });
+  const servers = useQuery({ queryKey: ["servers"], queryFn: fetchServers });
+  const items = assets.data?.items ?? [];
+  const tagItems = tags.data?.items ?? [];
 
-  const remove = useMutation({
-    mutationFn: async () => {
-      if (!pendingDelete) throw new Error(t("secrets.missingDeleteTarget"));
-      return deleteSecretAsset(pendingDelete.id);
+  useEffect(() => {
+    if (tags.data && tagId && !tagItems.some((item) => item.id === tagId)) {
+      setTagId("");
+    }
+  }, [tagId, tagItems, tags.data]);
+
+  useAutomationScope(
+    "secrets",
+    selectedId || "secrets",
+    "",
+    undefined,
+    {
+      details: {
+        run: (id) => {
+          if (!items.some((item) => item.id === id)) throw Error("AUTOMATION_OBJECT_DELETED");
+          setSelectedId(id);
+        },
+      },
     },
+    { ready: !assets.isPending && !assets.error },
+  );
+
+  const tagCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const asset of items) {
+      for (const id of asset.tagIds ?? []) {
+        counts.set(id, (counts.get(id) ?? 0) + 1);
+      }
+    }
+    return counts;
+  }, [items]);
+
+  const filteredTags = useMemo(() => {
+    const keyword = tagQuery.trim().toLowerCase();
+    if (!keyword) return tagItems;
+    return tagItems.filter((tag) => tag.name.toLowerCase().includes(keyword));
+  }, [tagItems, tagQuery]);
+
+  const activeTag = tagItems.find((item) => item.id === tagId);
+  const serverList = servers.data?.items ?? [];
+  const visible = filterByQuery(
+    items.filter((asset) => !tagId || asset.tagIds?.includes(tagId)),
+    query,
+    serverList,
+  );
+
+  const preview = useQuery({
+    queryKey: ["secret-delete-preview", pendingDelete?.id],
+    queryFn: () => fetchSecretDeletePreview(pendingDelete?.id ?? ""),
+    enabled: Boolean(pendingDelete),
+  });
+  const remove = useMutation({
+    mutationFn: () => deleteSecretAsset(pendingDelete?.id ?? ""),
     onSuccess: async () => {
-      const name = pendingDelete?.name ?? t("secrets.newSecret");
       setPendingDelete(null);
-      setSelectedId(null);
-      setRotationTarget(null);
-      notify(t("secrets.deleteSuccessNotif", { name }));
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: SECRET_ASSETS_QUERY_KEY }),
-        queryClient.invalidateQueries({ queryKey: ["servers"] }),
-      ]);
+      setSelectedId("");
+      await client.invalidateQueries({ queryKey: SECRET_ASSETS_QUERY_KEY });
     },
   });
   useOperationError(remove.error, t("common.opFailed"));
 
-  const counts = countByTab(allItems);
-  const visible = useMemo(
-    () => filterByQuery(filterByTab(allItems, tab), query, serverList),
-    [allItems, tab, query, serverList],
-  );
-  const selected = allItems.find((item) => item.id === selectedId) ?? null;
-
-  const openDetail = useCallback((id: string) => {
-    setSelectedId(id);
-  }, []);
-
-  const columns = useMemo<ColumnDef<SecretAsset>[]>(
-    () => [
-      {
-        accessorKey: "name",
-        header: t("secrets.colName"),
-        cell: ({ row }) => {
-          const icon =
-            row.original.assetType === "ssh_key"
-              ? "key-round"
-              : row.original.assetType === "git_token"
-                ? "code"
-                : "server-cog";
-          return (
-            <div className="ops-table-title-cell">
-              <span className="ops-table-title-cell__icon">
-                <IqujiIcon decorative name={icon} size={16} />
-              </span>
-              <div className="ops-stack-xs">
-                <strong className="ops-table-primary-cell">
-                  {row.original.name}
-                  <OperationActivityDot
-                    scope={{ targetKind: "secret_asset", targetId: row.original.id }}
-                  />
-                </strong>
-                <span className="ops-muted ops-text-micro">
-                  {row.original.description || t("secrets.noRemark")}
-                </span>
-              </div>
-            </div>
-          );
-        },
-      },
-      {
-        cell: ({ row }) => (
-          <IqujiBadge tone={assetTypeTone(row.original.assetType)}>
-            {assetTypeLabel(row.original.assetType, t)}
-          </IqujiBadge>
-        ),
-        header: t("secrets.colType"),
-        id: "type",
-      },
-      {
-        cell: ({ row }) => (
-          <SecretCopySnippet
-            displayValue={row.original.maskedSummary ?? "••••••••"}
-            label={t("secrets.colMasked")}
-            value={row.original.maskedSummary ?? ""}
-          />
-        ),
-        header: t("secrets.colMasked"),
-        id: "masked",
-      },
-      {
-        cell: ({ row }) => {
-          if (row.original.assetType === "registry_secret")
-            return <span>{t("secrets.registryPurpose")}</span>;
-          if (row.original.assetType === "application_secret")
-            return <span>{t("secrets.purposeApplicationSecret")}</span>;
-          if (row.original.assetType === "git_token") {
-            return <span className="ops-muted">{t("secrets.repoAuth")}</span>;
-          }
-          const names = linkedServers(row.original.id, serverList);
-          return (
-            <span className="ops-muted">
-              {names.length > 0 ? names.join("、") : t("secrets.unboundStatus")}
-            </span>
-          );
-        },
-        header: t("secrets.colLinked"),
-        id: "linked",
-      },
-      {
-        cell: ({ row }) => (
-          <IqujiBadge tone={materialTone(row.original.materialStatus)}>
-            {materialLabel(row.original.materialStatus, t)}
-          </IqujiBadge>
-        ),
-        header: t("secrets.colMaterial"),
-        id: "material",
-      },
-      {
-        cell: ({ row }) => (
-          <span className="ops-muted">
-            {row.original.rotatedAt
-              ? new Date(row.original.rotatedAt).toLocaleDateString(locale)
-              : "—"}
-          </span>
-        ),
-        header: t("secrets.colRotated"),
-        id: "rotated",
-      },
-      {
-        id: "actions",
-        header: t("secrets.colActions"),
-        cell: ({ row }) => (
-          <div className="ops-table-actions-cell" data-no-row-click>
-            <IqujiDropdownMenu
-              ariaLabel={t("secrets.actionMenuAria", { name: row.original.name })}
-              items={[
-                {
-                  key: "detail",
-                  label: t("secrets.actionDetail"),
-                  onSelect: () => openDetail(row.original.id),
-                },
-                ...[
-                  {
-                    key: "rotate",
-                    label: t("secrets.actionRotate"),
-                    disabled: row.original.materialStatus === "pending",
-                    onSelect: () => {
-                      setSelectedId(null);
-                      setRotationTarget(row.original);
-                    },
-                  },
-                  {
-                    key: "delete",
-                    label: t("secrets.actionDelete"),
-                    tone: "danger" as const,
-                    onSelect: () => {
-                      setSelectedId(null);
-                      setPendingDelete(row.original);
-                    },
-                  },
-                ],
-              ]}
-              trigger={
-                <IconButton
-                  compact
-                  icon={<IqujiIcon decorative name="more" />}
-                  label={t("secrets.actionMore")}
-                  onClick={(e) => e.stopPropagation()}
-                  variant="ghost"
-                />
-              }
-            />
+  const columns: ColumnDef<SecretAsset>[] = [
+    {
+      accessorKey: "name",
+      header: t("common.name"),
+      cell: ({ row: { original } }) => (
+        <div className="ops-secret-list-name">
+          <IqujiIcon decorative name="key-round" size={17} />
+          <div className="ops-secret-list-name__text">
+            <strong>{original.name}</strong>
+            {original.description ? <small>{original.description}</small> : null}
           </div>
-        ),
+        </div>
+      ),
+    },
+    {
+      id: "tags",
+      header: t("secrets.tags"),
+      cell: ({ row: { original } }) => (
+        <div className="ops-secret-tags">
+          {(original.tagIds ?? []).map((id) => {
+            const tag = tagItems.find((item) => item.id === id);
+            return tag ? <IqujiBadge key={id}>{tag.name}</IqujiBadge> : null;
+          })}
+          {!original.tagIds?.length ? <span className="ops-muted">—</span> : null}
+        </div>
+      ),
+    },
+    {
+      id: "material",
+      header: t("secrets.colMaterial"),
+      cell: ({ row: { original } }) => (
+        <IqujiBadge tone={materialTone(original.materialStatus)}>
+          {materialLabel(original.materialStatus, t)}
+        </IqujiBadge>
+      ),
+    },
+    {
+      id: "servers",
+      header: t("secrets.boundServers"),
+      cell: ({ row }) => {
+        const names = linkedServers(row.original.id, serverList);
+        return (
+          <span className="ops-secret-server-summary" title={names.join(" · ")}>
+            {names[0] || "—"}
+            {names.length > 1 ? <small>+{names.length - 1}</small> : null}
+          </span>
+        );
       },
-    ],
-    [serverList, openDetail, t, locale],
-  );
-
-  const renderHeaderActions = () => {
-    if (tab === "ssh") {
-      return (
-        <IqujiButton onClick={() => setSshDrawerOpen(true)} variant="primary">
-          <IqujiIcon decorative name="plus" size={14} /> {t("secrets.newSshKey")}
-        </IqujiButton>
-      );
-    }
-    if (tab === "git") {
-      return (
-        <IqujiButton onClick={() => setGitDrawerOpen(true)} variant="primary">
-          <IqujiIcon decorative name="plus" size={14} /> {t("secrets.newGitToken")}
-        </IqujiButton>
-      );
-    }
-    if (tab === "registry")
-      return (
-        <IqujiButton onClick={() => setRegistryOpen(true)}>
-          {t("secrets.newRegistrySecret")}
-        </IqujiButton>
-      );
-    if (tab === "application") {
-      return (
-        <IqujiButton onClick={() => setAppOpen(true)}>
-          {t("secrets.newApplicationSecret")}
-        </IqujiButton>
-      );
-    }
-    return (
-      <IqujiDropdownMenu
-        ariaLabel={t("secrets.newSecretMenuAria")}
-        items={[
-          {
-            key: "registry",
-            label: t("secrets.newRegistrySecret"),
-            onSelect: () => setRegistryOpen(true),
-          },
-          {
-            key: "new-app",
-            label: t("secrets.newApplicationSecret"),
-            onSelect: () => setAppOpen(true),
-          },
-          {
-            key: "new-ssh",
-            label: t("secrets.newSshKey"),
-            onSelect: () => setSshDrawerOpen(true),
-          },
-          {
-            key: "new-git",
-            label: t("secrets.newGitToken"),
-            onSelect: () => setGitDrawerOpen(true),
-          },
-        ]}
-        trigger={
-          <IqujiButton variant="primary">
-            <IqujiIcon decorative name="plus" size={14} /> {t("secrets.newSecret")}
-            <IqujiIcon decorative name="chevron-down" size={14} />
-          </IqujiButton>
-        }
-      />
-    );
-  };
+    },
+    {
+      id: "updated",
+      header: t("secrets.lastModified"),
+      cell: ({ row }) => new Date(row.original.updatedAt).toLocaleDateString(locale),
+    },
+    {
+      id: "actions",
+      header: t("secrets.colActions"),
+      cell: ({ row: { original } }) => (
+        <div data-no-row-click>
+          <IqujiDropdownMenu
+            ariaLabel={t("secrets.colActions")}
+            trigger={
+              <IqujiButton compact variant="ghost">
+                <IqujiIcon decorative name="menu" />
+              </IqujiButton>
+            }
+            items={[
+              { key: "edit", label: t("common.edit"), onSelect: () => setSelectedId(original.id) },
+              { key: "rotate", label: t("secrets.rotate"), onSelect: () => setRotate(original) },
+              {
+                key: "delete",
+                label: t("common.delete"),
+                onSelect: () => setPendingDelete(original),
+              },
+            ]}
+          />
+        </div>
+      ),
+    },
+  ];
 
   return (
-    <IqujiSettingsContent
-      actions={
-        <div className="ops-row">
-          <OperationHistoryButton scope={{ category: "secrets" }} />
-          {renderHeaderActions()}
-        </div>
-      }
-      description={t("secrets.desc")}
-      title={t("secrets.title")}
-    >
-      {assets.isError ? (
-        <IqujiAlert title={t("secrets.readSecretsFailed")} tone="danger">
-          {errorMessage(assets.error)}
-        </IqujiAlert>
-      ) : null}
-
-      <IqujiTabs
-        label={t("secrets.tabAriaLabel")}
-        onChange={setTab}
-        tabs={[
-          { label: t("secrets.tabAll", { count: counts.all }), value: "all" },
-          { label: t("secrets.tabGit", { count: counts.git }), value: "git" },
-          { label: t("secrets.tabRegistry", { count: counts.registry }), value: "registry" },
-          { label: t("secrets.tabSsh", { count: counts.ssh }), value: "ssh" },
-          {
-            label: t("secrets.tabApplication", { count: counts.application }),
-            value: "application",
-          },
-        ]}
-        value={tab}
-      />
-
-      <div className="ops-secret-toolbar">
-        <IqujiInput
-          aria-label={t("secrets.searchAria")}
-          onChange={(event) => setQuery(event.currentTarget.value)}
-          placeholder={t("secrets.searchPlaceholder")}
-          value={query}
-        />
-        <span className="ops-muted">{t("secrets.totalCount", { count: visible.length })}</span>
-      </div>
-
-      {assets.isLoading ? (
-        <IqujiLoadingState label={t("secrets.readingSecrets")} />
-      ) : visible.length === 0 ? (
-        <IqujiEmptyState
+    <>
+      <WorkspaceSidebar>
+        <ScopeMasterPanel
+          title={t("secrets.tags")}
+          count={tagItems.length}
           action={
-            query.trim() ? null : tab === "ssh" ? (
-              <IqujiButton onClick={() => setSshDrawerOpen(true)} variant="primary">
-                {t("secrets.newSshKey")}
-              </IqujiButton>
-            ) : tab === "git" ? (
-              <IqujiButton onClick={() => setGitDrawerOpen(true)} variant="primary">
-                {t("secrets.newGitToken")}
-              </IqujiButton>
-            ) : tab === "registry" ? (
-              <IqujiButton onClick={() => setRegistryOpen(true)} variant="primary">
-                {t("secrets.newRegistrySecret")}
-              </IqujiButton>
-            ) : tab === "all" ? (
-              <div className="ops-cluster-actions">
-                <IqujiButton onClick={() => setSshDrawerOpen(true)} variant="primary">
-                  {t("secrets.newSshKey")}
-                </IqujiButton>
-                <IqujiButton onClick={() => setGitDrawerOpen(true)} variant="secondary">
-                  {t("secrets.newGitToken")}
-                </IqujiButton>
-              </div>
-            ) : null
+            <IconButton
+              compact
+              variant="ghost"
+              label={t("secrets.manageTags")}
+              icon={<IqujiIcon decorative name="pencil" />}
+              onClick={() => setTagsOpen(true)}
+              data-ops-guide-action="secret.tags.open"
+            />
           }
-          body={
-            query.trim()
-              ? t("secrets.emptySearchDesc")
-              : tab === "ssh"
-                ? t("secrets.emptySshDesc")
-                : tab === "git"
-                  ? t("secrets.emptyGitDesc")
-                  : tab === "application"
-                    ? t("secrets.emptyApplicationDesc")
-                    : tab === "registry"
-                      ? t("secrets.emptyRegistryDesc")
-                      : t("secrets.emptyAllDesc")
+          search={
+            <IqujiInput
+              aria-label={t("secrets.searchTagsAria")}
+              placeholder={t("secrets.searchTagsPlaceholder")}
+              value={tagQuery}
+              onChange={(event) => setTagQuery(event.currentTarget.value)}
+            />
           }
-          title={query.trim() ? t("secrets.emptySearchTitle") : t("secrets.emptyTitle")}
-        />
-      ) : (
+        >
+          {tags.isPending ? <IqujiLoadingState label={t("common.loading")} /> : null}
+          {!tagQuery.trim() ? (
+            <SelectionCard
+              active={tagId === ""}
+              icon="key-round"
+              title={t("secrets.allTags")}
+              trailing={<span className="ops-master-sidebar__count">{items.length}</span>}
+              onClick={() => setTagId("")}
+            />
+          ) : null}
+          {filteredTags.map((tag) => (
+            <SelectionCard
+              key={tag.id}
+              active={tagId === tag.id}
+              icon="filter"
+              title={tag.name}
+              trailing={
+                <span className="ops-master-sidebar__count">{tagCounts.get(tag.id) ?? 0}</span>
+              }
+              onClick={() => setTagId(tag.id)}
+            />
+          ))}
+          {tags.data && filteredTags.length === 0 ? (
+            <IqujiEmptyState
+              title={tagQuery.trim() ? t("secrets.emptySearchTitle") : t("secrets.noTags")}
+            />
+          ) : null}
+        </ScopeMasterPanel>
+      </WorkspaceSidebar>
+
+      <div className="ops-workbench__center ops-secrets-workspace__main">
+        <header className="ops-secret-workspace-header">
+          <div className="ops-secret-workspace-header__title">
+            <h1>{activeTag ? activeTag.name : t("secrets.title")}</h1>
+            <span className="ops-muted">{t("secrets.totalCount", { count: visible.length })}</span>
+          </div>
+          <div className="ops-secret-workspace-header__actions">
+            <OperationHistoryButton scope={{ category: "secrets" }} />
+            <IqujiButton
+              compact
+              iconStart={<IqujiIcon decorative name="plus" />}
+              onClick={() => setCreateOpen(true)}
+              data-ops-guide-action="secret.create"
+            >
+              {t("secrets.newSecret")}
+            </IqujiButton>
+          </div>
+        </header>
+        {assets.error || tags.error ? (
+          <RequestErrorNotice
+            title={t("secrets.loadError")}
+            message={errorMessage(assets.error ?? tags.error, t)}
+          />
+        ) : null}
+
+        <div className="ops-secret-assets-toolbar">
+          <div className="ops-secret-assets-toolbar__search">
+            <IqujiInput
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              aria-label={t("secrets.searchAria")}
+              placeholder={t("secrets.searchPlaceholder")}
+            />
+          </div>
+        </div>
+
         <IqujiDataTable
           columns={columns}
           data={visible}
-          label={t("secrets.tableLabel")}
-          onRowClick={(row) => openDetail(row.id)}
-          pinLastColumn
           rowKey={(row) => row.id}
+          onRowClick={(row) => setSelectedId(row.id)}
+          busy={assets.isPending}
+          label={t("secrets.tableLabel")}
+          emptyTitle={t("secrets.emptyTitle")}
+          emptyBody={t("secrets.genericDescription")}
         />
-      )}
+      </div>
 
-      <SshKeyFormDrawer onOpenChange={setSshDrawerOpen} open={sshDrawerOpen} servers={serverList} />
-
-      <GitTokenFormDrawer registrySecret open={registryOpen} onOpenChange={setRegistryOpen} />
-      <GitTokenFormDrawer applicationSecret open={appOpen} onOpenChange={setAppOpen} />
-      <GitTokenFormDrawer onOpenChange={setGitDrawerOpen} open={gitDrawerOpen} />
-
+      <GenericSecretDrawer
+        open={createOpen}
+        initialTagIds={tagId ? [tagId] : undefined}
+        onOpenChange={setCreateOpen}
+      />
+      <SecretTagsDrawer open={tagsOpen} onClose={() => setTagsOpen(false)} />
       <SecretDetailDrawer
-        asset={selected}
-        assets={allItems}
-        onChanged={() => undefined}
-        onOpenChange={(next) => {
-          if (!next) setSelectedId(null);
-        }}
+        asset={items.find((item) => item.id === selectedId) ?? null}
         servers={serverList}
-      />
-
-      <SecretRotationDrawer
-        asset={rotationTarget}
+        onChanged={() => undefined}
         onOpenChange={(open) => {
-          if (!open) setRotationTarget(null);
+          if (!open) setSelectedId("");
         }}
-        open={rotationTarget !== null}
       />
-
+      <SecretRotationDrawer
+        asset={rotate}
+        open={Boolean(rotate)}
+        onOpenChange={(open) => {
+          if (!open) setRotate(null);
+        }}
+      />
       <IqujiConfirmDialog
-        cancelLabel={t("common.cancel")}
-        closeLabel={t("secrets.confirmDeleteClose")}
-        confirmDisabled={preview.data?.blocked === true}
-        confirmLabel={
-          preview.data?.blocked ? t("secrets.hasReferences") : t("secrets.confirmDeleteAction")
-        }
-        confirmLoading={remove.isPending}
+        closeLabel={t("common.close")}
+        open={Boolean(pendingDelete)}
+        title={t("secrets.deleteTitle")}
         description={
-          pendingDelete
-            ? preview.isLoading
-              ? t("secrets.readingImpact", { name: pendingDelete.name })
-              : preview.data?.blocked
-                ? t("secrets.blockedImpact", { name: pendingDelete.name })
-                : t("secrets.unrecoverableImpact", { name: pendingDelete.name })
-            : undefined
+          pendingDelete && preview.data
+            ? describeDeleteImpact(preview.data, pendingDelete.name, t)
+            : t("secrets.readingSecrets")
         }
+        confirmDisabled={!preview.data || preview.data.blocked}
+        confirmLoading={remove.isPending}
+        confirmLabel={t("common.delete")}
+        cancelLabel={t("common.cancel")}
         onConfirm={() => remove.mutate()}
         onOpenChange={(open) => {
           if (!open) setPendingDelete(null);
         }}
-        open={pendingDelete !== null}
-        title={
-          preview.data?.blocked ? t("secrets.blockedDeleteTitle") : t("secrets.confirmDeleteTitle")
-        }
-      >
-        {pendingDelete && !preview.isLoading ? (
-          <div className="ops-confirm-delete-body">
-            {preview.data?.blocked ? (
-              <IqujiAlert title={t("secrets.blockedRefTitle")} tone="danger">
-                <ul className="ops-confirm-impact-list">
-                  {preview.data.usage.registryApplications?.length ? (
-                    <li>
-                      {t("secrets.registryUsage", {
-                        apps: preview.data.usage.registryApplications.join("、"),
-                      })}
-                    </li>
-                  ) : null}
-                  {preview.data.usage.applicationVariables.length > 0 ? (
-                    <li>
-                      {t("secrets.appVarPrefix")}
-                      {preview.data.usage.applicationVariables.join("、")}
-                    </li>
-                  ) : null}
-                </ul>
-              </IqujiAlert>
-            ) : (preview.data?.usage.servers.length ?? 0) > 0 ||
-              (preview.data?.usage.gitApplications.length ?? 0) > 0 ? (
-              <IqujiAlert title={t("secrets.cascadeImpactTitle")} tone="warning">
-                <ul className="ops-confirm-impact-list">
-                  {(preview.data?.usage.servers.length ?? 0) > 0 ? (
-                    <li>
-                      {t("secrets.unbindServerPrefix", {
-                        count: preview.data?.usage.servers.length,
-                      })}
-                      {preview.data?.usage.servers.join("、")}
-                    </li>
-                  ) : null}
-                  {(preview.data?.usage.gitApplications.length ?? 0) > 0 ? (
-                    <li>
-                      {t("secrets.clearGitAuthPrefix", {
-                        count: preview.data?.usage.gitApplications.length,
-                      })}
-                      {preview.data?.usage.gitApplications.join("、")}
-                    </li>
-                  ) : null}
-                </ul>
-              </IqujiAlert>
-            ) : null}
-          </div>
-        ) : null}
-      </IqujiConfirmDialog>
-    </IqujiSettingsContent>
+      />
+    </>
   );
 }

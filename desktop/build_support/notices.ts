@@ -8,6 +8,10 @@ const root = path.dirname(desktop);
 const supplemental = (name: string) =>
   fs.readFileSync(path.join(desktop, "license-sources", name), "utf8").trim();
 const index = new NoticeIndex();
+const remotePluginBinaries = ["amd64", "arm64"].flatMap((arch) =>
+  ["plugin-host", "health-plugin", "cert-plugin", "tinyslb"].map((name) =>
+    `iquops-${name}-linux-${arch}`),
+);
 
 function command(program: string, args: string[], cwd = desktop, env = process.env) {
   return execFileSync(program, args, {
@@ -27,6 +31,7 @@ function goNotices() {
   const suffix = process.env.TAURI_ENV_PLATFORM === "windows" ? ".exe" : "";
   const binaries = [
     ...["frpc", "iquops-server", "iquops-worker", "iquops-mcp"].map((name) => path.join(runtime, name + suffix)),
+    ...remotePluginBinaries.map((name) => path.join(runtime, name)),
     ...["amd64", "arm64"].map((arch) => path.join(agent, "iquops-monitoring-agent-linux-" + arch)),
   ];
   const go = (args: string[], env = process.env) =>
@@ -161,6 +166,7 @@ function checkRuntimeResources() {
   const files = new Set([
     "frpc" + suffix, "iquops-server" + suffix, "iquops-worker" + suffix, "iquops-mcp" + suffix,
     "frpc-LICENSE", "third-party-notices.json", "jenkins-plugins.tar",
+    ...remotePluginBinaries,
   ]);
   for (const entry of fs.readdirSync(runtime, { withFileTypes: true })) {
     if (!entry.isFile() || !files.has(entry.name)) throw new Error("桌面运行时包含未声明资源");

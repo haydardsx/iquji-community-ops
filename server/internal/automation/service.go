@@ -272,9 +272,44 @@ func (s *Service) execute(w http.ResponseWriter, r *http.Request) {
 }
 func (s *Service) business(ctx context.Context, c Client, call Call) (any, error) {
 	target := call.Args["target"]
+	if isDeploymentCommand(call.Name) {
+		var err error
+		target, err = s.deploymentTarget(ctx, c, call)
+		if err != nil {
+			return nil, err
+		}
+	}
 	switch call.Name {
+	case "certificate_handover_preview", "certificate_handover":
+		return s.certificateHandoverBusiness(ctx, c, call)
+	case "deployment_list":
+		if _, err := s.runtime.ApplicationAsset(ctx, target); err != nil {
+			return nil, err
+		}
+		return s.runtime.Deployments(ctx, target, "")
+	case "deployment_get":
+		return s.runtime.Deployment(ctx, target)
+	case "template_install_preview", "template_install":
+		return s.templateBusiness(ctx, c, call)
+	case "secret_tags", "secret_tag_save", "secret_tag_delete":
+		return s.secretTagBusiness(ctx, c, call)
+	case "certificate_accounts", "certificate_account_save", "certificate_account_delete":
+		return s.certificateAccountBusiness(ctx, c, call)
+	case "server_shared_environment":
+		return s.runtime.ServerSharedEnvironment(ctx, target)
+	case "gateway_health":
+		return s.runtime.GatewayHealth(ctx, target)
+	case "plugin_packages", "plugin_instances", "plugin_import", "plugin_remove_package", "plugin_install", "plugin_configure", "plugin_start", "plugin_stop", "plugin_upgrade", "plugin_uninstall", "plugin_invoke":
+		return s.pluginBusiness(ctx, c, call)
+	case "release_check":
+		if target != "workspace" {
+			return nil, errors.New("AUTOMATION_ARGUMENT_INVALID")
+		}
+		return s.runtime.CheckRelease(ctx)
 	case "command_catalog":
 		return c.Directory(), nil
+	case "monitoring_agent_rebind_preview", "monitoring_agent_rebind":
+		return s.monitoringRebindBusiness(ctx, call)
 	case "monitoring_summary":
 		return s.runtime.DashboardSummary(ctx)
 	case "projects_list":
@@ -283,6 +318,16 @@ func (s *Service) business(ctx context.Context, c Client, call Call) (any, error
 		return s.runtime.ListObjects(ctx, "servers")
 	case "tunnels_list":
 		return s.runtime.ListFrpTunnels(ctx)
+	case "tunnel_preview", "tunnel_create":
+		return s.tunnelBusiness(ctx, c, call)
+	case "domain_certificate_bind":
+		if _, present := call.Args["expectedCertificate"]; !present {
+			return nil, errors.New("AUTOMATION_ARGUMENT_REQUIRED")
+		}
+		if _, present := call.Args["certificate"]; !present {
+			return nil, errors.New("AUTOMATION_ARGUMENT_REQUIRED")
+		}
+		return s.runtime.BindDomainCertificate(ctx, target, call.Args["certificate"], call.Args["expectedCertificate"])
 	case "templates_list":
 		return s.runtime.ApplicationTemplates(ctx)
 	case "operation_get":
@@ -296,6 +341,24 @@ func (s *Service) business(ctx context.Context, c Client, call Call) (any, error
 		raw, _ := json.Marshal(a)
 		ctx = application.WithTaskRequest(ctx, "mcp-"+c.ID+"-"+tokenHash(a["requestKey"]), tokenHash(call.Name+string(raw)))
 		task, err := s.runtime.CreateDeploymentAdoption(ctx, target, application.AdoptDeploymentInput{ApplicationID: a["application"], ProjectID: a["projectId"], ProjectName: a["projectName"], ApplicationName: a["applicationName"], Revision: a["revision"]})
+		if err != nil {
+			return nil, err
+		}
+		if _, err = s.runtime.ConfirmTask(ctx, task.ID); err != nil && err.Error() != "TASK_NOT_CONFIRMABLE" {
+			return nil, err
+		}
+		return s.runtime.GetOperationRun(ctx, task.ID)
+	case "application_generations":
+		return s.runtime.ApplicationGenerations(ctx, target)
+	case "application_generation_cleanup", "application_generation_recover":
+		ctx = application.WithTaskRequest(ctx, "mcp-"+c.ID+"-"+tokenHash(call.Args["requestKey"]), tokenHash(call.Name+"\n"+target+"\n"+call.Args["generation"]))
+		var task domain.Task
+		var err error
+		if call.Name == "application_generation_recover" {
+			task, err = s.runtime.CreateGenerationRecovery(ctx, target, call.Args["generation"])
+		} else {
+			task, err = s.runtime.CreateGenerationCleanup(ctx, target, call.Args["generation"])
+		}
 		if err != nil {
 			return nil, err
 		}

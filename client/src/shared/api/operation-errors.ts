@@ -1,6 +1,7 @@
 import { backupErrors } from "./backup-errors";
 import { containerErrors } from "./container-errors";
 import { domainErrors } from "./domain-errors";
+import { pluginErrors } from "./plugin-errors";
 
 export const jenkinsInstallErrors: Record<string, string> = {
   JENKINS_PLUGIN_BUNDLE_INVALID:
@@ -25,6 +26,7 @@ export const jenkinsInstallErrors: Record<string, string> = {
 };
 
 export const operationErrors: Record<string, string> = {
+  ...pluginErrors,
   ...containerErrors,
   ...domainErrors,
   ...backupErrors,
@@ -229,7 +231,7 @@ export const operationErrors: Record<string, string> = {
   ROUTE_PATH_HANDLING_INVALID: "请选择有效的路径处理方式。",
   ROUTE_REWRITE_PATH_INVALID: "重写后的路径须以 / 开头。",
   ROUTE_HOST_PATH_CONFLICT: "该域名与路径已由其他入口使用，请先停用原入口。",
-  ROUTE_CERTIFICATE_INVALID: "证书必须包含当前域名，并使用受管 Let's Encrypt HTTP-01。",
+  ROUTE_CERTIFICATE_INVALID: "证书必须包含当前域名，并使用受管 HTTP-01 签发。",
   ROUTE_CERTIFICATE_GATEWAY_MISMATCH: "证书签发入口未绑定当前网关，请在设置中调整。",
   ROUTE_SSH_UNAVAILABLE: "无法连接路由网关，请检查 SSH 凭据和网络。",
   ROUTE_SWARM_MANAGER_REQUIRED: "路由网关必须为就绪的 Swarm manager。",
@@ -256,7 +258,7 @@ export const operationErrors: Record<string, string> = {
   ROUTE_GATEWAY_ACCESS_FAILED: "无法通过网关访问入口，请检查监听端口与网络。",
   ROUTE_ROLLBACK_FAILED: "路由操作失败且恢复未完成，请先停用入口后重试。",
   CERTIFICATE_MANAGED_BY_TRAEFIK: "证书随应用路由申请与验证，续期由 Traefik 管理。",
-  CERTIFICATE_ISSUER_UNSUPPORTED: "仅支持受管 Let's Encrypt HTTP-01。",
+  CERTIFICATE_ISSUER_UNSUPPORTED: "仅支持受管 HTTP-01 签发；其他 CA 请配置证书插件。",
   CERTIFICATE_UPLOAD_UNSUPPORTED: "当前不支持上传证书，请创建受管签发配置。",
   CERTIFICATE_RESOLVER_REQUIRED: "请先选择证书签发入口。",
   CERTIFICATE_DOMAIN_REQUIRED: "请填写至少一个证书域名。",
@@ -267,6 +269,25 @@ export const operationErrors: Record<string, string> = {
   RESOLVER_HAS_CERTIFICATE: "签发入口仍被证书引用，请先调整证书绑定。",
   INGRESS_HAS_RESOLVER: "网关分组仍被签发入口引用，请先调整绑定。",
   APPLICATION_RUNTIME_CHECK_REQUIRED: "无法确认远端资源已清理，请恢复网关连接后重试。",
+  APPLICATION_GENERATION_ACTIVE: "不能清理当前接流的发布代际。",
+  APPLICATION_GENERATION_BASE_REQUIRED: "请先接管并核验现有应用服务，再使用不停机发布。",
+  APPLICATION_GENERATION_CAPACITY_REQUIRED:
+    "可用容量不足以同时运行新旧版本，请增加容量或选择维护发布。",
+  APPLICATION_GENERATION_CLEANUP_FAILED: "旧代服务清理未完成，请核验远端状态后重试。",
+  APPLICATION_GENERATION_CLEANUP_READBACK_FAILED: "尚未确认旧代服务已删除，请恢复连接后重试清理。",
+  APPLICATION_GENERATION_CLEANUP_REQUIRED: "存在保留旧代，请先确认并清理；清理可能中断旧连接。",
+  APPLICATION_GENERATION_CUTOVER_REQUIRED: "当前发布尚未完成网关切流，请先恢复原发布。",
+  APPLICATION_GENERATION_DELIVERY_INCOMPLETE: "原发布的构建或制品交付尚未完成，暂不能恢复切流。",
+  APPLICATION_GENERATION_NOT_FOUND: "未找到指定发布代际，请刷新应用运行状态。",
+  APPLICATION_GENERATION_OPERATION_ACTIVE: "此发布代际已有操作进行中，请等待完成。",
+  APPLICATION_GENERATION_OWNERSHIP_MISMATCH: "远端服务归属与记录不一致，已阻止清理。",
+  APPLICATION_GENERATION_PENDING: "存在未完成发布，请先恢复或清理候选代际。",
+  APPLICATION_GENERATION_RECOVERY_REQUIRED:
+    "网关切流结果尚未确认，请先恢复原发布，暂不能启停或清理。",
+  APPLICATION_GENERATION_ROUTE_CHANGED: "应用入口已变化，请核验原发布及网关配置。",
+  APPLICATION_GENERATION_ROUTE_SNAPSHOT_REQUIRED: "发布缺少冻结的入口声明，请重新创建发布计划。",
+  APPLICATION_GENERATION_STATE_CHANGED: "发布代际或服务映射已变化，请刷新后重新提交确认。",
+  APPLICATION_GENERATION_STATE_INVALID: "发布检查点不完整，请核验远端服务与网关状态。",
   APPLICATION_GATEWAY_PROJECT_MISMATCH: "网关不在当前项目可用范围内。",
   APPLICATION_SWARM_MANAGER_REQUIRED: "应用运维需要具备控制能力的 Swarm manager。",
   APPLICATION_SWARM_CLUSTER_MISMATCH:
