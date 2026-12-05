@@ -4,6 +4,14 @@
 
 - Record version changes with the published desktop installers.
 
+## [0.3.1] - 2026-12-06
+
+- 修复 Windows 安装包的 Web 依赖许可收集，确保完整包含 React、终端组件及共享组件的许可正文。
+- 原生安装包验证新增直接依赖与许可正文核对，防止不完整清单通过；保留 0.3.0 的全部产品功能。
+
+- Fix Windows Web dependency notices so the installer includes complete React, terminal and shared-component license texts.
+- Verify direct dependency versions and license bodies during native package checks; retain all 0.3.0 product features.
+
 ## [0.3.0] - 2026-12-06
 
 - 重构资产导航与插件工作区，集中管理项目、应用、密钥标签、域名和服务器；重新整理抽屉、表单与操作日志提示。
