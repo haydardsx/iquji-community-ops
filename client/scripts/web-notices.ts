@@ -4,20 +4,27 @@ import path from "node:path";
 import type { Plugin } from "vite";
 import { licenseTexts, NoticeIndex } from "./notices";
 
+export function packageDirectory(file: string) {
+  // Rollup 的模块 ID 使用正斜杠，realpath 在 Windows 返回反斜杠。
+  const normalized = file.replaceAll("\\", "/");
+  const marker = "/node_modules/";
+  const boundary = normalized.lastIndexOf(marker);
+  if (boundary < 0) return;
+  const start = boundary + marker.length;
+  const parts = normalized.slice(start).split("/");
+  const name = parts.slice(0, parts[0].startsWith("@") ? 2 : 1);
+  return normalized.slice(0, start) + name.join("/");
+}
+
 function modulePackage(id: string) {
   if (/^\0(?:vite\/|commonjsHelpers\.js$)/.test(id)) {
     return path.dirname(createRequire(import.meta.url).resolve("vite/package.json"));
   }
   const file = id.replace(/^\0/, "").split("?")[0];
-  if (!file.includes(`${path.sep}node_modules${path.sep}`) || !fs.existsSync(file)) return;
-  const resolved = fs.realpathSync(file);
-  const marker = `${path.sep}node_modules${path.sep}`;
-  const boundary = resolved.lastIndexOf(marker);
-  if (boundary < 0) throw new Error("依赖实际路径不在已安装包内");
-  const start = boundary + marker.length;
-  const parts = resolved.slice(start).split(path.sep);
-  const name = parts.slice(0, parts[0].startsWith("@") ? 2 : 1);
-  return path.join(resolved.slice(0, start), ...name);
+  if (!packageDirectory(file) || !fs.existsSync(file)) return;
+  const root = packageDirectory(fs.realpathSync(file));
+  if (!root) throw new Error("依赖实际路径不在已安装包内");
+  return path.normalize(root);
 }
 
 export function webNotices(): Plugin {
