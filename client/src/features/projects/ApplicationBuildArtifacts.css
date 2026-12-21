@@ -6,8 +6,8 @@
 }
 
 .ops-build-artifact-card {
-  background: var(--iquji-color-surface-subtle, rgba(0, 0, 0, 0.02));
-  border: 1px solid var(--iquji-color-border-subtle);
+  background: var(--iquji-color-surface-muted);
+  border: 1px solid var(--iquji-color-border);
   border-radius: var(--iquji-radius-sm, 6px);
   display: flex;
   flex-direction: column;
@@ -17,7 +17,7 @@
 
 .ops-build-artifact-card__head {
   align-items: center;
-  border-bottom: 1px dashed var(--iquji-color-border-subtle);
+  border-bottom: 1px dashed var(--iquji-color-border);
   display: flex;
   justify-content: space-between;
   padding-bottom: 6px;

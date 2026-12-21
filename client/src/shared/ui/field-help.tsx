@@ -1,7 +1,7 @@
 import {
-  IconButton,
   IqujiField,
   type IqujiFieldProps,
+  IqujiIconButton,
   IqujiPopover,
 } from "@iquji-community/web-component";
 import { IqujiIcon } from "@iquji-community/web-icons";
@@ -18,7 +18,7 @@ export function FieldHelp({ label, help }: HelpProps) {
       collisionPadding={12}
       popupClassName="ops-field-help-popup"
       trigger={
-        <IconButton
+        <IqujiIconButton
           compact
           className="ops-field-help-trigger"
           icon={<IqujiIcon name="circle-help" size={14} decorative />}
@@ -33,7 +33,7 @@ export function FieldHelp({ label, help }: HelpProps) {
 
 export function SettingFieldLabel({ label, help }: HelpProps) {
   return (
-    <span className="ops-setting-row__label ops-label-with-help">
+    <span className="ops-label-with-help">
       {label}
       <FieldHelp label={label} help={help} />
     </span>

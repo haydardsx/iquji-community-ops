@@ -1,11 +1,9 @@
+import { IqujiBadge, IqujiButton, IqujiIconButton } from "@iquji-community/web-component";
 import {
-  type ColumnDef,
-  IconButton,
-  IqujiBadge,
-  IqujiButton,
-  IqujiConfirmDialog,
   IqujiDataTable,
-} from "@iquji-community/web-component";
+  type IqujiDataTableColumn,
+} from "@iquji-community/web-component/data-table";
+import { IqujiConfirmDialog } from "@iquji-community/web-component/patterns";
 import { IqujiIcon } from "@iquji-community/web-icons";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -67,7 +65,7 @@ export function ApplicationAssetDetail({
       },
     });
   const rows = deployments.data?.items ?? [];
-  const columns: ColumnDef<Deployment>[] = [
+  const columns: IqujiDataTableColumn<Deployment>[] = [
     {
       accessorKey: "name",
       header: t("deployments.name"),
@@ -96,7 +94,7 @@ export function ApplicationAssetDetail({
       header: "",
       cell: ({ row }) => (
         <div className="ops-asset-table-action" data-no-row-click>
-          <IconButton
+          <IqujiIconButton
             compact
             variant="ghost"
             label={t("assetOverview.viewDeployment")}
@@ -126,7 +124,7 @@ export function ApplicationAssetDetail({
           >
             {t("assetOverview.edit")}
           </IqujiButton>
-          <IconButton
+          <IqujiIconButton
             variant="ghost"
             label={t("common.delete")}
             icon={<IqujiIcon decorative name="trash" size={16} />}

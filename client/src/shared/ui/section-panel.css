@@ -1,6 +1,6 @@
 .ops-section-panel {
   background: var(--iquji-color-surface, #ffffff);
-  border: 1px solid var(--iquji-color-border-subtle, #e5e7eb);
+  border: 1px solid var(--iquji-color-border);
   border-radius: var(--iquji-radius-md, 10px);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
   transition:
@@ -39,7 +39,7 @@
 .ops-section-panel__icon {
   align-items: center;
   background: var(--iquji-color-accent-soft, rgba(37, 99, 235, 0.08));
-  border: 1px solid rgba(37, 99, 235, 0.15);
+  border: 1px solid var(--iquji-color-info-border);
   border-radius: 10px;
   color: var(--iquji-color-accent, #2563eb);
   display: inline-flex;
@@ -51,20 +51,20 @@
 
 .ops-section-panel__icon[data-tone="neutral"] {
   background: var(--iquji-color-surface-muted, rgba(0, 0, 0, 0.04));
-  border-color: var(--iquji-color-border-subtle, rgba(0, 0, 0, 0.08));
+  border-color: var(--iquji-color-border);
   color: var(--iquji-color-muted, #64748b);
 }
 
 .ops-section-panel__icon[data-tone="positive"] {
-  background: var(--iquji-color-positive-subtle, rgba(16, 185, 129, 0.08));
-  border-color: rgba(16, 185, 129, 0.2);
-  color: var(--iquji-color-positive, #059669);
+  background: var(--iquji-color-positive-fill);
+  border-color: var(--iquji-color-positive-border);
+  color: var(--iquji-color-positive-text);
 }
 
 .ops-section-panel__icon[data-tone="warning"] {
-  background: rgba(245, 158, 11, 0.08);
-  border-color: rgba(245, 158, 11, 0.2);
-  color: #d97706;
+  background: var(--iquji-color-warning-fill);
+  border-color: var(--iquji-color-warning-border);
+  color: var(--iquji-color-warning-text);
 }
 
 .ops-section-panel__copy {
@@ -83,9 +83,9 @@
 
 .ops-section-panel__title {
   color: var(--iquji-color-text);
-  font-size: var(--iquji-font-size-body, 15px);
+  font-size: var(--iquji-font-size-body-md);
   font-weight: 600;
-  line-height: var(--iquji-line-height-body, 1.4);
+  line-height: var(--iquji-line-height-body-md);
   margin: 0;
   letter-spacing: -0.01em;
 }
@@ -121,7 +121,7 @@
 }
 
 .ops-section-panel__body {
-  border-top: 1px solid var(--iquji-color-border-subtle, #e5e7eb);
+  border-top: 1px solid var(--iquji-color-border);
   padding: var(--iquji-space-4, 16px) var(--iquji-space-5, 20px);
 }
 

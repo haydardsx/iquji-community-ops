@@ -171,9 +171,10 @@ export function MonitoringProjectsGroupView({
                   {t("monitoring.appCount", { count: group.applications.length })}
                 </span>
                 <span className="ops-project-meta-pill">
-                  <span
-                    className="ops-status-dot"
-                    data-tone={group.runningCount > 0 ? "success" : "neutral"}
+                  <IqujiBadge
+                    variant="dot"
+                    aria-hidden="true"
+                    tone={group.runningCount > 0 ? "success" : "neutral"}
                   />
                   {t("monitoring.runningCount", { count: group.runningCount })}
                 </span>
@@ -182,7 +183,7 @@ export function MonitoringProjectsGroupView({
                 </span>
                 {group.abnormalCount > 0 ? (
                   <span className="ops-project-meta-pill" data-tone="danger">
-                    <span className="ops-status-dot" data-tone="danger" />
+                    <IqujiBadge variant="dot" aria-hidden="true" tone="danger" />
                     {t("monitoring.abnormalCount", { count: group.abnormalCount })}
                   </span>
                 ) : null}
@@ -272,10 +273,7 @@ export function MonitoringProjectsGroupView({
                       {/* 运行状态 */}
                       <td>
                         <div style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                          <span
-                            className={`ops-status-dot ${isRunning ? "ops-status-dot--pulse" : ""}`}
-                            data-tone={tone}
-                          />
+                          <IqujiBadge variant="dot" aria-hidden="true" tone={tone} />
                           <IqujiBadge tone={tone}>{label}</IqujiBadge>
                         </div>
                       </td>
@@ -295,8 +293,8 @@ export function MonitoringProjectsGroupView({
                               display: "inline-flex",
                               alignItems: "center",
                               gap: 4,
-                              color: "#10b981",
-                              fontSize: 12,
+                              color: "var(--iquji-color-positive-text)",
+                              fontSize: "var(--iquji-font-size-caption)",
                             }}
                           >
                             <IqujiIcon decorative name="shield" size={14} />

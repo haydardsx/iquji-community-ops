@@ -49,10 +49,6 @@
     --ops-content-inset: var(--iquji-space-3);
   }
 
-  .ops-workspace-sidebar .ops-master-sidebar__title {
-    display: none;
-  }
-
   .ops-control-plane-status {
     display: none;
   }
@@ -90,4 +86,25 @@
   min-height: 0;
   padding: 0;
   border: 0;
+}
+
+.ops-workspace-title {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  gap: var(--iquji-density-space-2);
+  padding-inline: var(--iquji-density-space-2);
+  font-weight: var(--iquji-font-weight-medium);
+}
+
+.ops-workspace-title > span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ops-workspace-title > svg {
+  flex: none;
+  color: var(--iquji-color-muted);
 }

@@ -1,4 +1,5 @@
-import { IqujiButton, IqujiSettingsActionRow } from "@iquji-community/web-component";
+import { IqujiButton } from "@iquji-community/web-component";
+import { IqujiSettingsActionRow } from "@iquji-community/web-component/patterns";
 import { useMutation } from "@tanstack/react-query";
 import { z } from "zod";
 import { errorMessage, fetchJson } from "@/shared/api/client";

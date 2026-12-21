@@ -1,9 +1,6 @@
-import {
-  IqujiBadge,
-  IqujiButton,
-  IqujiConfirmDialog,
-  IqujiLogViewer,
-} from "@iquji-community/web-component";
+import { IqujiBadge, IqujiButton } from "@iquji-community/web-component";
+import { IqujiLogViewer } from "@iquji-community/web-component/log-viewer";
+import { IqujiConfirmDialog } from "@iquji-community/web-component/patterns";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import type { OperationRun } from "@/contracts/types";
@@ -107,7 +104,7 @@ export function OperationLogViewerPanel({
   showMetaBar?: boolean;
   state?: ReturnType<typeof useOperationLogState>;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const internalState = useOperationLogState(
     externalState ? undefined : operationId,
     externalState ? false : active,
@@ -166,6 +163,7 @@ export function OperationLogViewerPanel({
         ) : null}
 
         <IqujiLogViewer
+          locale={locale}
           actions={
             logs.hasNextPage ? (
               <IqujiButton
@@ -183,7 +181,7 @@ export function OperationLogViewerPanel({
           )}
           error={
             fault
-              ? { title: t("operations.logReadFailed"), message: errorMessage(fault) }
+              ? { title: t("operations.logReadFailed"), message: errorMessage(fault, t) }
               : operationError
                 ? {
                     title: t("common.opFailed"),

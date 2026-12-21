@@ -1,15 +1,17 @@
 import {
-  type ColumnDef,
-  IconButton,
   IqujiBadge,
   IqujiButton,
-  IqujiConfirmDialog,
-  IqujiDataTable,
   IqujiDropdownMenu,
   IqujiEmptyState,
+  IqujiIconButton,
   IqujiInput,
   IqujiLoadingState,
 } from "@iquji-community/web-component";
+import {
+  IqujiDataTable,
+  type IqujiDataTableColumn,
+} from "@iquji-community/web-component/data-table";
+import { IqujiConfirmDialog } from "@iquji-community/web-component/patterns";
 import { IqujiIcon } from "@iquji-community/web-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
@@ -131,7 +133,7 @@ export function SecretsSettingsSection() {
   });
   useOperationError(remove.error, t("common.opFailed"));
 
-  const columns: ColumnDef<SecretAsset>[] = [
+  const columns: IqujiDataTableColumn<SecretAsset>[] = [
     {
       accessorKey: "name",
       header: t("common.name"),
@@ -219,7 +221,7 @@ export function SecretsSettingsSection() {
           title={t("secrets.tags")}
           count={tagItems.length}
           action={
-            <IconButton
+            <IqujiIconButton
               compact
               variant="ghost"
               label={t("secrets.manageTags")}

@@ -1,16 +1,15 @@
 import {
-  IconButton,
   IqujiButton,
-  IqujiConfirmDialog,
   IqujiDropdownMenu,
   IqujiEmptyState,
   IqujiField,
+  IqujiIconButton,
   IqujiInput,
   IqujiLoadingState,
   IqujiSelect,
-  IqujiSettingsContent,
   IqujiTag,
 } from "@iquji-community/web-component";
+import { IqujiConfirmDialog, IqujiSettingsContent } from "@iquji-community/web-component/patterns";
 import { IqujiIcon } from "@iquji-community/web-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
@@ -270,7 +269,7 @@ export function ApplicationTemplatesSection() {
                   <IqujiDropdownMenu
                     ariaLabel={t("common.more")}
                     trigger={
-                      <IconButton
+                      <IqujiIconButton
                         compact
                         variant="ghost"
                         label={t("common.more")}

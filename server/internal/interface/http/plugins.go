@@ -13,6 +13,10 @@ func (s *Server) RegisterPluginRoutes() {
 		value, err := s.runtime.PluginPackages(r.Context())
 		writeResult(w, r, value, err)
 	})
+	s.mux.HandleFunc("GET /platform/home/cards", func(w http.ResponseWriter, r *http.Request) {
+		value, err := s.runtime.PluginHomeCards(r.Context())
+		writeResult(w, r, value, err)
+	})
 	s.mux.HandleFunc("POST /platform/plugins/import", func(w http.ResponseWriter, r *http.Request) {
 		r.Body = http.MaxBytesReader(w, r.Body, plugins.MaxPackageBytes)
 		task, err := s.runtime.ImportPluginPackage(r.Context(), r.Body)

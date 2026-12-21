@@ -289,12 +289,14 @@ export function CertificateDialog({
             />
           </IqujiField>
           <IqujiMultiSelect
+            emptyLabel={t("common.noOptions")}
             clearLabel={t("domains.clear")}
             label={t("domains.domainsForHttps")}
             onChange={setDomainIds}
             options={domains.map((item) => ({ label: item.name, value: item.id }))}
             placeholder={t("domains.selectDomains")}
             searchable
+            searchLabel={t("common.search")}
             value={domainIds}
           />
           {domains.length === 0 ? (
@@ -341,12 +343,14 @@ export function CertificateDialog({
           ) : null}
           {!certificate && (
             <IqujiMultiSelect
+              emptyLabel={t("common.noOptions")}
               clearLabel={t("domains.clear")}
               label={t("domains.validateGateway")}
               onChange={setServerIds}
               options={servers.map((item) => ({ label: item.name, value: item.id }))}
               placeholder={t("certificateWorkspace.gatewayPlaceholder")}
               searchable
+              searchLabel={t("common.search")}
               value={serverIds}
             />
           )}

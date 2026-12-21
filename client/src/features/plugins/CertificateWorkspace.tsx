@@ -1,13 +1,15 @@
 import {
-  type ColumnDef,
-  IconButton,
   IqujiBadge,
   IqujiButton,
-  IqujiConfirmDialog,
-  IqujiDataTable,
+  IqujiIconButton,
   IqujiInput,
   IqujiSelect,
 } from "@iquji-community/web-component";
+import {
+  IqujiDataTable,
+  type IqujiDataTableColumn,
+} from "@iquji-community/web-component/data-table";
+import { IqujiConfirmDialog } from "@iquji-community/web-component/patterns";
 import { IqujiIcon } from "@iquji-community/web-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -252,7 +254,7 @@ function CertificateList({ instanceId, certificateId, domainId, operationId, onS
       setBusy(false);
     }
   };
-  const columns: ColumnDef<Certificate>[] = [
+  const columns: IqujiDataTableColumn<Certificate>[] = [
     {
       id: "name",
       header: t("domains.colCertName"),
@@ -322,7 +324,7 @@ function CertificateList({ instanceId, certificateId, domainId, operationId, onS
   return (
     <section className="ops-plugin-records">
       <PluginActionSlot>
-        <IconButton
+        <IqujiIconButton
           compact
           variant="ghost"
           icon={<IqujiIcon decorative name="plus" />}
@@ -371,7 +373,7 @@ function CertificateList({ instanceId, certificateId, domainId, operationId, onS
           />
         </div>
         <div className="ops-plugin-records-actions">
-          <IconButton
+          <IqujiIconButton
             variant="ghost"
             compact
             label={t("common.refresh")}

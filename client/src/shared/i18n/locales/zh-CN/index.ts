@@ -7,6 +7,7 @@ import { zhCNDeployments } from "./deployments";
 import { zhCNEnvironmentOverview } from "./environment-overview";
 import { zhCNGatewayDriver } from "./gateway-driver";
 import { zhCNMonitoring } from "./monitoring";
+import { zhCNHome } from "./home";
 import { zhCNMonitoringRebind } from "./monitoring-rebind";
 import { zhCNOperations } from "./operations";
 import { zhCNPluginInfrastructure } from "./plugin-infrastructure";
@@ -54,6 +55,7 @@ export const zhCN = {
   ...zhCNTunnels,
   ...zhCNTutorial,
   ...zhCNMonitoring,
+  ...zhCNHome,
   ...zhCNOperations,
   ...zhCNSettings,
 } as const;

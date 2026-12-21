@@ -79,6 +79,8 @@ function ProjectGuidance() {
     <>
       <ProjectTree
         projects={[project]}
+        selectedProjectId={project.id}
+        selectedApplicationId={application.id}
         onSelectProject={() => {}}
         onSelectApplication={() => {}}
         onCreateApplication={() => {}}
@@ -103,6 +105,15 @@ function ProjectGuidance() {
 }
 
 describe("项目逐层活动引导", () => {
+  it("项目树反映当前应用和层级，并保留项目操作的引导目标", () => {
+    const html = renderActivity(<ProjectGuidance />);
+    expect(html).toContain('role="tree" aria-label="项目与应用"');
+    expect(html).toMatch(/role="treeitem"[^>]*aria-expanded="true"[^>]*aria-level="1"/);
+    expect(html).toMatch(/role="treeitem"[^>]*aria-selected="true"[^>]*aria-level="2"/);
+    expect(html).toContain('data-ops-guide-open="application.create"');
+    expect(html).toContain('data-ops-guide-menu="project.edit"');
+  });
+
   it("部署构建只提示实际构建记录，不误亮项目资产树", () => {
     const markup = renderActivity(<ProjectGuidance />);
     expect(markup.match(/data-variant="dot"/g)).toHaveLength(1);

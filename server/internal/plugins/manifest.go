@@ -18,7 +18,17 @@ type Action struct {
 	Title       string          `json:"title"`
 	ControlID   string          `json:"controlId"`
 	Permission  string          `json:"permission"`
+	ReadOnly    bool            `json:"readOnly,omitempty"`
 	InputSchema json.RawMessage `json:"inputSchema"`
+}
+
+// HomeCard 声明插件在平台首页提供的只读摘要卡片。
+type HomeCard struct {
+	ID          string `json:"id"`
+	Title       string `json:"title"`
+	Description string `json:"description,omitempty"`
+	DefaultSize string `json:"defaultSize"`
+	Action      string `json:"action"`
 }
 
 type Dependency struct {
@@ -39,6 +49,7 @@ type Manifest struct {
 	Dependencies            []Dependency             `json:"dependencies"`
 	ConfigSchema            json.RawMessage          `json:"configSchema"`
 	Actions                 []Action                 `json:"actions"`
+	HomeCards               []HomeCard               `json:"homeCards,omitempty"`
 	Frontend                string                   `json:"frontend,omitempty"`
 	Reversible              bool                     `json:"reversible"`
 }
@@ -101,6 +112,26 @@ func (m Manifest) Validate(builtin bool) error {
 			return err
 		}
 	}
+	homeCardIDs := map[string]bool{}
+	for _, card := range m.HomeCards {
+		if !ValidID(card.ID) || homeCardIDs[card.ID] || strings.TrimSpace(card.Title) == "" || len(card.Title) > 120 {
+			return errors.New("PLUGIN_HOME_CARD_INVALID")
+		}
+		if card.DefaultSize != "small" && card.DefaultSize != "medium" && card.DefaultSize != "large" {
+			return errors.New("PLUGIN_HOME_CARD_INVALID")
+		}
+		var declared *Action
+		for index := range m.Actions {
+			if m.Actions[index].ID == card.Action {
+				declared = &m.Actions[index]
+				break
+			}
+		}
+		if declared == nil || !declared.ReadOnly || !strings.Contains(strings.ToLower(declared.Permission), "read") || ValidateValue(declared.InputSchema, map[string]any{}) != nil {
+			return errors.New("PLUGIN_HOME_CARD_INVALID")
+		}
+		homeCardIDs[card.ID] = true
+	}
 	for _, dep := range m.Dependencies {
 		if !ValidID(dep.ID) || dep.ID == m.ID || !version.MatchString(dep.Version) {
 			return errors.New("PLUGIN_DEPENDENCY_INVALID")
@@ -160,7 +191,23 @@ func Builtins() []Manifest {
 			m.Dependencies = []Dependency{{ID: "iquops-tinyslb", Version: "1.0.0"}}
 		}
 		m.Permissions = []string{"status-read"}
-		m.Actions = []Action{{ID: "status", Title: "查询状态", ControlID: "plugin." + m.ID + ".status", Permission: "status-read", InputSchema: json.RawMessage(`{"type":"object","additionalProperties":false}`)}}
+		m.Actions = []Action{{ID: "status", Title: "查询状态", ControlID: "plugin." + m.ID + ".status", Permission: "status-read", ReadOnly: true, InputSchema: json.RawMessage(`{"type":"object","additionalProperties":false}`)}}
+		m.HomeCards = []HomeCard{{ID: "summary", Title: m.Name, Description: "插件只读摘要", DefaultSize: "small", Action: "status"}}
+		if m.ID == "iquops-deploy" {
+			m.HomeCards[0] = HomeCard{ID: "summary", Title: "项目部署", Description: "应用部署与运行状态", DefaultSize: "medium", Action: "status"}
+		}
+		if m.ID == "iquops-health" {
+			m.HomeCards[0] = HomeCard{ID: "summary", Title: "服务器健康", Description: "受管主机与探针状态", DefaultSize: "medium", Action: "status"}
+		}
+		if m.ID == "iquops-tinyslb" {
+			m.HomeCards[0] = HomeCard{ID: "summary", Title: "网关", Description: "网关插件实例状态", DefaultSize: "small", Action: "status"}
+		}
+		if m.ID == "iquops-cert" {
+			m.HomeCards[0] = HomeCard{ID: "summary", Title: "证书", Description: "证书插件实例状态", DefaultSize: "small", Action: "status"}
+		}
+		if m.ID == "iquops-frps" {
+			m.HomeCards[0] = HomeCard{ID: "summary", Title: "FRPS", Description: "内网穿透隧道状态", DefaultSize: "small", Action: "status"}
+		}
 		if m.ID == "iquops-tinyslb" {
 			m.ConfigSchema = json.RawMessage(`{"type":"object","properties":{"driver":{"type":"string","enum":["traefik","nginx","caddy","cloud-slb"]}},"additionalProperties":false}`)
 		}

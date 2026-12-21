@@ -63,6 +63,7 @@ export function TemplatePluginsEditor({
                 key={pkg.id}
               >
                 <IqujiCheckbox
+                  className="ops-template-plugin-tile__choice"
                   label={pluginDisplayName(pkg.manifest, t)}
                   checked={checked}
                   onChange={(event) =>

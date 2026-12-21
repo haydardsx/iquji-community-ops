@@ -1,4 +1,4 @@
-import { IqujiConfirmDialog } from "@iquji-community/web-component";
+import { IqujiConfirmDialog } from "@iquji-community/web-component/patterns";
 import { useBlocker } from "@tanstack/react-router";
 import { useState } from "react";
 import { useWorkspaceUnloadGuard } from "@/shared/desktop/workspace-interactions";

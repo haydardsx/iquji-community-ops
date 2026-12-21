@@ -107,6 +107,30 @@ func TestManifestRejectsRemoteSchemaAndUnfixedImage(t *testing.T) {
 		t.Fatal("不匹配参数被接受")
 	}
 }
+
+func TestManifestHomeCardRequiresReadOnlyAction(t *testing.T) {
+	m := testManifest()
+	m.Permissions = append(m.Permissions, "status-read")
+	m.Actions = append(m.Actions, Action{ID: "status", Title: "状态", ControlID: "plugin.example-echo.status", Permission: "status-read", ReadOnly: true, InputSchema: json.RawMessage(`{"type":"object","additionalProperties":false}`)})
+	m.HomeCards = []HomeCard{{ID: "summary", Title: "摘要", DefaultSize: "medium", Action: "status"}}
+	if err := m.Validate(false); err != nil {
+		t.Fatal(err)
+	}
+	m.HomeCards[0].Action = "echo"
+	if err := m.Validate(false); err == nil {
+		t.Fatal("首页卡片接受了非只读动作")
+	}
+	m.Actions[1].ReadOnly = false
+	if err := m.Validate(false); err == nil {
+		t.Fatal("首页卡片接受了未声明为只读的动作")
+	}
+	m.Actions[1].ReadOnly = true
+	m.HomeCards[0].Action = "status"
+	m.HomeCards[0].DefaultSize = "wide"
+	if err := m.Validate(false); err == nil {
+		t.Fatal("首页卡片接受了非法尺寸")
+	}
+}
 func TestPackageRejectsOversizeUncompressed(t *testing.T) {
 	var buffer bytes.Buffer
 	writer := zip.NewWriter(&buffer)

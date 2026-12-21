@@ -1,10 +1,12 @@
 import {
-  IqujiDesktopRail,
-  type IqujiDesktopRailItem,
-  IqujiDesktopWorkbench,
+  IqujiBadge,
   IqujiDrawer,
-  StatusBadge,
+  IqujiIconButton,
+  IqujiNavigationRail,
+  type IqujiNavigationRailItem,
 } from "@iquji-community/web-component";
+import { IqujiWindowTitleBar } from "@iquji-community/web-component/window";
+import { IqujiWorkbench, type IqujiWorkbenchState } from "@iquji-community/web-component/workbench";
 import { IqujiIcon, type IqujiIconName } from "@iquji-community/web-icons";
 import { useQuery } from "@tanstack/react-query";
 import { Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
@@ -68,6 +70,8 @@ export function ShellLayout() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const [sidebarHost, setSidebarHost] = useState<HTMLDivElement | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(readCollapsed);
+  const [navigationWidth, setNavigationWidth] = useState<number>();
+  const [focusedPage, setFocusedPage] = useState<string | null>(null);
   const [compactSidebarPage, setCompactSidebarPage] = useState<string | null>(null);
   const [tourExpanded, setTourExpanded] = useState(false);
   const compact = useSyncExternalStore(
@@ -85,27 +89,29 @@ export function ShellLayout() {
     activePage === "plugins" ||
     activePage === "secrets";
   const compactSidebarOpen = compactSidebarPage === pathname || tourExpanded;
-  const collapsed = compact ? !compactSidebarOpen : sidebarCollapsed && !tourExpanded;
+  const focused = hasSidebar && !compact && !tourExpanded && focusedPage === pathname;
+  const collapsed = compact ? !compactSidebarOpen : (sidebarCollapsed || focused) && !tourExpanded;
+  const projectPage = activePage === "projects";
   const nativeMac = isTauriDesktop() && navigator.platform.startsWith("Mac");
   useEffect(() => {
     if (!compact) setCompactSidebarPage(null);
   }, [compact]);
 
-  function changeCollapsed(next: boolean) {
-    if (compact) {
-      setCompactSidebarPage(next ? null : pathname);
-      return;
-    }
-    setSidebarCollapsed(next);
+  function changeLayout(next: IqujiWorkbenchState) {
+    setNavigationWidth(next.navigationWidth);
+    setFocusedPage(next.view === "focus-primary" ? pathname : null);
+    if (tourExpanded || next.navigationCollapsed === sidebarCollapsed) return;
+    const nextCollapsed = next.navigationCollapsed;
+    setSidebarCollapsed(nextCollapsed);
     try {
-      window.localStorage.setItem(COLLAPSE_KEY, String(next));
+      window.localStorage.setItem(COLLAPSE_KEY, String(nextCollapsed));
     } catch {
       // 禁用站点存储时，桌面端仍会保存偏好。
     }
-    void saveDesktopPreference(COLLAPSE_KEY, String(next));
+    void saveDesktopPreference(COLLAPSE_KEY, String(nextCollapsed));
   }
 
-  const railItems: IqujiDesktopRailItem[] = workspacePageOrder.map((id) => ({
+  const railItems: IqujiNavigationRailItem[] = workspacePageOrder.map((id) => ({
     id,
     active: id === activePage,
     icon: <IqujiIcon decorative name={pagePresentation[id].icon} />,
@@ -118,72 +124,129 @@ export function ShellLayout() {
   }));
 
   const sidebar = <div className="ops-workspace-sidebar" ref={setSidebarHost} />;
+  const history = (
+    <>
+      <IqujiIconButton
+        compact
+        variant="ghost"
+        label={t("shell.back")}
+        icon={<IqujiIcon decorative name="chevron-left" />}
+        onClick={() => window.history.back()}
+      />
+      <IqujiIconButton
+        compact
+        variant="ghost"
+        label={t("shell.forward")}
+        icon={<IqujiIcon decorative name="chevron-right" />}
+        onClick={() => window.history.forward()}
+      />
+    </>
+  );
+  const actions = (
+    <>
+      <TutorialMenu path={pathname} expand={setTourExpanded} />
+      <span className="ops-control-plane-status" role="status">
+        <IqujiBadge
+          variant="dot"
+          aria-hidden="true"
+          tone={healthy ? "success" : health.isPending ? "neutral" : "danger"}
+        />
+        {t(
+          healthy
+            ? "shell.controlPlaneHealthy"
+            : health.isPending
+              ? "shell.controlPlaneChecking"
+              : "shell.controlPlaneUnavailable",
+        )}
+      </span>
+    </>
+  );
+  const sidebarLabel = t(collapsed ? "shell.expandSidebar" : "shell.collapseSidebar");
   return (
     <SidebarHost.Provider value={sidebarHost}>
-      <IqujiDesktopWorkbench
-        contentId="ops-main-content"
-        skipLinkLabel={t("nav.skipToContent")}
-        railItems={railItems.filter(
-          (item) => !["settings", "application-templates"].includes(item.id),
-        )}
-        railFooter={
-          <IqujiDesktopRail
-            label={t("nav.settings")}
-            items={railItems.filter((item) =>
-              ["settings", "application-templates"].includes(item.id),
+      <IqujiWorkbench
+        heightMode="viewport"
+        labels={{
+          skipToContent: t("nav.skipToContent"),
+          navigation: sidebarLabel,
+          primary: title,
+          resizeNavigation: t("shell.resizeSidebar"),
+          focusPrimary: t("shell.focusPrimary"),
+          restore: t("shell.restore"),
+        }}
+        rail={
+          <IqujiNavigationRail
+            label={t("nav.main")}
+            items={railItems.filter(
+              (item) => !["settings", "application-templates"].includes(item.id),
             )}
-            className="ops-rail-footer"
+            footer={
+              <IqujiNavigationRail
+                label={t("nav.settings")}
+                items={railItems.filter((item) =>
+                  ["settings", "application-templates"].includes(item.id),
+                )}
+                className="ops-rail-footer"
+                showDivider={false}
+              />
+            }
           />
         }
-        railLabel={t("nav.main")}
-        windowControlsSpace={nativeMac ? 82 : 0}
-        dragRegion={nativeMac}
-        titleBarAttributes={nativeMac ? { "data-tauri-drag-region": "deep" } : undefined}
-        historyNavigation={{
-          backLabel: t("shell.back"),
-          forwardLabel: t("shell.forward"),
-          onBack: () => window.history.back(),
-          onForward: () => window.history.forward(),
-        }}
-        left={hasSidebar && !compact ? sidebar : undefined}
-        leftAvailable={hasSidebar}
-        leftCollapsed={collapsed}
-        onLeftCollapsedChange={changeCollapsed}
-        defaultLeftWidth={activePage === "projects" ? 260 : 280}
-        leftMinWidth={activePage === "projects" ? 220 : 240}
-        leftMaxWidth={activePage === "projects" ? 360 : 380}
-        leftResizeLabel={t("projects.resizeLabel")}
-        sidebarToggleLabel={t(collapsed ? "shell.expandSidebar" : "shell.collapseSidebar")}
-        centerTitle={title}
-        centerIcon={<IqujiIcon decorative name={current.icon} />}
-        centerMinWidth={0}
-        globalActions={
+        titleBar={
+          nativeMac ? (
+            <IqujiWindowTitleBar
+              windowControlsSpace={82}
+              data-tauri-drag-region="deep"
+              dragRegion
+              leading={history}
+              actions={actions}
+            >
+              iQuji Ops
+            </IqujiWindowTitleBar>
+          ) : undefined
+        }
+        toolbar={
           <>
-            <TutorialMenu path={pathname} expand={setTourExpanded} />
-            <span className="ops-control-plane-status">
-              <StatusBadge
-                tone={healthy ? "positive" : health.isPending ? "neutral" : "critical"}
+            {compact && hasSidebar ? (
+              <IqujiIconButton
+                compact
+                label={sidebarLabel}
+                aria-expanded={compactSidebarOpen}
+                icon={<IqujiIcon decorative name="panel-left" />}
+                onClick={() => setCompactSidebarPage(compactSidebarOpen ? null : pathname)}
               />
-              {t(
-                healthy
-                  ? "shell.controlPlaneHealthy"
-                  : health.isPending
-                    ? "shell.controlPlaneChecking"
-                    : "shell.controlPlaneUnavailable",
-              )}
+            ) : null}
+            {!nativeMac && history}
+            <span className="ops-workspace-title">
+              <IqujiIcon decorative name={current.icon} />
+              <span>{title}</span>
             </span>
+            {!nativeMac && actions}
           </>
         }
-        center={
-          <div className="ops-shell-main">
+        navigation={hasSidebar && !compact ? sidebar : undefined}
+        sizing={{
+          navigationMinWidth: projectPage ? 220 : 240,
+          navigationMaxWidth: projectPage ? 360 : 380,
+          primaryMinWidth: 420,
+        }}
+        value={{
+          view: focused ? "focus-primary" : "primary",
+          navigationCollapsed: sidebarCollapsed && !tourExpanded,
+          navigationWidth: navigationWidth ?? (projectPage ? 260 : 280),
+          secondaryWidth: 420,
+        }}
+        onChange={changeLayout}
+        primary={
+          <main className="ops-shell-main" id="ops-main-content">
             <Outlet />
-          </div>
+          </main>
         }
       />
       {compact && hasSidebar ? (
         <IqujiDrawer
           open={compactSidebarOpen}
-          onOpenChange={(open) => changeCollapsed(!open)}
+          onOpenChange={(open) => setCompactSidebarPage(open ? pathname : null)}
           title={title}
           closeLabel={t("common.close")}
           width="min(340px, 90vw)"

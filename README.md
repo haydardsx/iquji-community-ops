@@ -99,7 +99,7 @@ iquops-mcp call tutorial_hint '{"target":"project-create","step":"name","message
 
 ## Built with iQuji Community Web
 
-The React client uses nine MIT-licensed npm packages from [iQuji Community Web](https://github.com/haydardsx/iquji-community-web). The lockfile pins all nine to `0.4.0`.
+The React client uses nine MIT-licensed npm packages from [iQuji Community Web](https://github.com/haydardsx/iquji-community-web). The lockfile pins all nine to `1.0.0`.
 
 | Package | Where it is used |
 | --- | --- |
@@ -108,9 +108,9 @@ The React client uses nine MIT-licensed npm packages from [iQuji Community Web](
 | [`web-i18n`](https://www.npmjs.com/package/@iquji-community/web-i18n) | English and Simplified Chinese |
 | [`web-icons`](https://www.npmjs.com/package/@iquji-community/web-icons) | Navigation and action icons |
 | [`web-motion`](https://www.npmjs.com/package/@iquji-community/web-motion) | Interface transitions |
-| [`web-network`](https://www.npmjs.com/package/@iquji-community/web-network) | HTTP requests and the terminal channel |
+| [`web-network`](https://www.npmjs.com/package/@iquji-community/web-network) | HTTP requests |
 | [`web-query`](https://www.npmjs.com/package/@iquji-community/web-query) | Server state and query caching |
-| [`web-terminal`](https://www.npmjs.com/package/@iquji-community/web-terminal) | Server and container terminals and their styles |
+| [`web-terminal`](https://www.npmjs.com/package/@iquji-community/web-terminal) | Server and container terminals, connections and styles |
 | [`web-theme`](https://www.npmjs.com/package/@iquji-community/web-theme) | Light, dark and system themes |
 
 ## Build for personal use

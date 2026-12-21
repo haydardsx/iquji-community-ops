@@ -1,4 +1,4 @@
-import { IconButton, IqujiButton, IqujiInput } from "@iquji-community/web-component";
+import { IqujiButton, IqujiIconButton, IqujiInput } from "@iquji-community/web-component";
 import { IqujiIcon } from "@iquji-community/web-icons";
 import { type ChangeEvent, type DragEvent, useRef, useState } from "react";
 import { useI18n } from "@/shared/i18n";
@@ -119,7 +119,7 @@ export function FileSelector({
             </span>
           </IqujiButton>
           {!disabled && (
-            <IconButton
+            <IqujiIconButton
               compact
               label={t("common.remove")}
               icon={<IqujiIcon decorative name="close" size={13} />}

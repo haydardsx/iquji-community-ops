@@ -1,12 +1,12 @@
 import {
   IqujiBadge,
   IqujiButton,
-  IqujiConfirmDialog,
   IqujiDiagnosticBanner,
   IqujiLoadingState,
   IqujiPanel,
   IqujiTag,
 } from "@iquji-community/web-component";
+import { IqujiConfirmDialog } from "@iquji-community/web-component/patterns";
 import { IqujiIcon, type IqujiIconName } from "@iquji-community/web-icons";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";

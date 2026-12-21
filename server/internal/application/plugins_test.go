@@ -13,6 +13,68 @@ func pluginTestPackage(version string, permissions []string) domain.Object {
 	m := plugins.Manifest{ID: "example-echo", Name: "回声", Version: version, ProtocolVersion: 1, Image: "registry.example.com/plugin@sha256:" + strings.Repeat("a", 64), Capabilities: []string{"echo"}, Permissions: permissions, Dependencies: []plugins.Dependency{}, ConfigSchema: json.RawMessage(`{"type":"object","additionalProperties":false}`), Actions: []plugins.Action{{ID: "echo", Title: "回声", ControlID: "plugin.example-echo.echo", Permission: "echo", InputSchema: json.RawMessage(`{"type":"object","required":["message"],"properties":{"message":{"type":"string"}},"additionalProperties":false}`)}}, Reversible: true}
 	return domain.Object{"id": m.ID + "@" + version, "manifest": pluginObject(m), "builtin": false, "digest": strings.Repeat("a", 64)}
 }
+
+func TestPluginHomeCardsReturnReadOnlySummariesWithoutTasks(t *testing.T) {
+	runtime, store, ctx := newTaskTestRuntime(t)
+	executor := &fakeReadOnlyPluginSummaryExecutor{result: domain.Object{
+		"status":  "warning",
+		"summary": "有一个实例需要关注",
+		"metric":  domain.Object{"value": "2", "label": "运行中项目"},
+		"target":  domain.Object{"kind": "instance", "instanceId": "plugin-test"},
+		"items":   []domain.Object{{"id": "item-one", "label": "项目状态", "secondary": "运行中"}},
+	}}
+	runtime.PluginExecutor = executor
+	base, err := runtime.PluginHomeCards(ctx)
+	if err != nil || base["total"] != 5 {
+		t.Fatalf("內置插件首页卡声明缺失: %#v, %v", base, err)
+	}
+	pkg := pluginTestPackage("1.0.0", []string{"status-read"})
+	manifest, _ := pluginManifest(pkg)
+	manifest.Permissions = []string{"status-read"}
+	manifest.Actions = []plugins.Action{{ID: "status", Title: "查询状态", ControlID: "plugin.example-echo.status", Permission: "status-read", ReadOnly: true, InputSchema: json.RawMessage(`{"type":"object","additionalProperties":false}`)}}
+	manifest.HomeCards = []plugins.HomeCard{{ID: "summary", Title: "示例插件", DefaultSize: "small", Action: "status"}}
+	pkg["manifest"] = pluginObject(manifest)
+	if err = store.UpsertSecretMaterial(ctx, "secret-ssh", "测试 SSH 材料"); err != nil {
+		t.Fatal(err)
+	}
+	if err = store.MutateState(ctx, func(state *domain.State) error {
+		state.Servers = []domain.Object{{"id": "server-plugin", "name": "示例服务器", "secretAssetIds": []string{"ssh-asset"}}}
+		state.SecretAssets = []domain.Object{{"id": "ssh-asset", "assetType": "ssh_key", "purpose": "deployment_server", "secretRef": "secret-ssh"}}
+		state.PluginPackages = []domain.Object{pkg}
+		state.PluginInstances = []domain.Object{{"id": "plugin-test", "serverId": "server-plugin", "pluginId": "example-echo", "packageId": pkg["id"], "status": "running", "health": domain.Object{"status": "healthy"}}}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	result, err := runtime.PluginHomeCards(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	items := result["items"].([]domain.Object)
+	var external domain.Object
+	for _, item := range items {
+		if item["pluginId"] == "example-echo" {
+			external = item
+		}
+	}
+	if external == nil || external["status"] != "warning" || external["metric"].(domain.Object)["value"] != "2" || external["summary"] != "有一个实例需要关注" {
+		t.Fatalf("缺少外部插件实例摘要: %#v", external)
+	}
+	if target := objectMapFromAny(external["target"]); target["page"] != "plugins" || objectMapFromAny(target["search"])["pluginId"] != "example-echo" {
+		t.Fatalf("插件卡片跳转范围无效: %#v", target)
+	}
+	cardItems := objectSlice(external["items"])
+	if len(cardItems) != 1 || objectMapFromAny(cardItems[0]["target"])["search"].(domain.Object)["instanceId"] != "plugin-test" {
+		t.Fatalf("插件摘要条目未指向其所属工作区: %#v", cardItems)
+	}
+	if len(executor.inputs) != 1 || executor.inputs[0].Action != "invoke_plugin_action" || executor.inputs[0].PluginAction != "status" {
+		t.Fatalf("首页未执行声明的只读 action: %#v", executor.inputs)
+	}
+	state, err := store.LoadState(ctx)
+	if err != nil || len(state.Tasks) != 0 {
+		t.Fatalf("首页读取不得创建任务: %v, %d", err, len(state.Tasks))
+	}
+}
 func TestPluginOperationsCheckInstancePermissionsAndUpgrade(t *testing.T) {
 	runtime, store, ctx := newTaskTestRuntime(t)
 	first, upgrade := pluginTestPackage("1.0.0", []string{"echo"}), pluginTestPackage("1.1.0", []string{"echo", "admin"})

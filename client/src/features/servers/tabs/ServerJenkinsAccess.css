@@ -1,8 +1,8 @@
 /* Jenkins 访问入口抽屉样式 */
 .ops-jenkins-access-hero {
   align-items: center;
-  background: var(--iquji-color-fill-secondary, rgba(0, 0, 0, 0.03));
-  border: 1px solid var(--iquji-color-border-subtle);
+  background: var(--iquji-color-surface-muted);
+  border: 1px solid var(--iquji-color-border);
   border-radius: var(--iquji-radius-panel, 8px);
   display: flex;
   flex-wrap: wrap;
@@ -20,7 +20,7 @@
 }
 
 .ops-jenkins-access-hero__icon {
-  color: var(--iquji-color-primary, #2563eb);
+  color: var(--iquji-color-accent);
   display: inline-flex;
   flex-shrink: 0;
 }

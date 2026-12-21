@@ -12,6 +12,26 @@ A manifest uses `protocolVersion: 1` and declares the plugin ID, three-part vers
 
 Configuration and actions use self-contained object JSON Schemas. Each action declares `id`, `title`, `permission`, `inputSchema` and a stable `controlId: plugin.<pluginId>.<actionId>`. Users grant permissions explicitly. Permissions added by upgrades are disabled by default.
 
+## Home summaries
+
+Register one or more home cards with `manifest.homeCards`. Each card declares an `id`, `title`, `description`, `defaultSize` and `action`. The referenced action must set `readOnly: true`, use a read-only permission and accept an empty object as input. The home only reads running plugin instances. It does not create operation tasks, start services or change plugin permissions.
+
+The home action returns a common summary object through `plugin.invoke`. The platform validates the status, metric, summary text and up to five list items. Navigation is limited to `workspace` or the current plugin instance. The platform maps the target into the plugin's workspace, and plugins cannot provide arbitrary links. Example response:
+
+```json
+{
+  "status": "ready",
+  "summary": "All checks are healthy",
+  "metric": { "value": "3", "label": "Online nodes" },
+  "target": { "kind": "workspace" },
+  "items": [
+    { "id": "node-one", "label": "Node one", "secondary": "Running" }
+  ]
+}
+```
+
+Status may be `ready`, `warning`, `error` or `unavailable`. `metric` and `items` are optional, while `target` is required. For an instance target, return `{"kind":"instance","instanceId":"<current instance ID>"}`.
+
 Optional `environmentRequirements` declare `container.runtime` or `container.orchestration`, with `minimumVersion` and `beforeVersion` constraints. Incompatible environments block installation; existing shared environments are not silently upgraded.
 
 ## Backend SDK

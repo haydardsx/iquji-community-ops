@@ -1,4 +1,4 @@
-import { IconButton } from "@iquji-community/web-component";
+import { IqujiIconButton } from "@iquji-community/web-component";
 import { IqujiIcon } from "@iquji-community/web-icons";
 import { type MouseEvent, useState } from "react";
 import { useI18n } from "@/shared/i18n";
@@ -52,7 +52,7 @@ export function RecordSnippet({
       title={label ? `${label}：${value}` : value}
     >
       <code className="ops-record-snippet__code">{displayText}</code>
-      <IconButton
+      <IqujiIconButton
         aria-label={copyLabel}
         className={`ops-record-snippet__copy-btn ${copied ? "is-copied" : ""}`}
         compact

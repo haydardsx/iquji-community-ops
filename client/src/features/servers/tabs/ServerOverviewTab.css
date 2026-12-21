@@ -64,7 +64,7 @@
 
 .ops-credential-picker__item {
   align-items: center;
-  border-bottom: 1px solid var(--iquji-color-border-subtle, var(--iquji-color-border));
+  border-bottom: 1px solid var(--iquji-color-border);
   display: flex;
   gap: var(--iquji-space-3);
   justify-content: space-between;
@@ -81,11 +81,7 @@
 }
 
 .ops-credential-picker__item[data-selected="true"] {
-  background: color-mix(
-    in srgb,
-    var(--iquji-color-primary, #3b82f6) 6%,
-    var(--iquji-color-surface)
-  );
+  background: color-mix(in srgb, var(--iquji-color-accent) 6%, var(--iquji-color-surface));
 }
 
 .ops-credential-picker__item > :first-child {

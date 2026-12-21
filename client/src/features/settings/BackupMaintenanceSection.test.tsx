@@ -148,7 +148,12 @@ it("出厂重置前端清理函数清空本地 UI 偏好键与查询缓存", () 
 
   try {
     resetClientAfterFactoryReset(queryClient);
-    expect(removed).toEqual(["iquops.theme", "iquops.language", "iquops.sidebarCollapsed"]);
+    expect(removed).toEqual([
+      "iquops.theme",
+      "iquops.language",
+      "iquops.sidebarCollapsed",
+      "iquops.homeLayout",
+    ]);
     expect(clearSpy).toHaveBeenCalledTimes(1);
   } finally {
     vi.unstubAllGlobals();

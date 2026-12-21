@@ -36,7 +36,7 @@
   border-color: var(--iquji-color-info-border, var(--iquji-color-accent));
 }
 
-.ops-template-plugin-tile .iquji-checkbox {
+.ops-template-plugin-tile__choice {
   flex: 1;
   min-width: 0;
 }
@@ -65,7 +65,7 @@
 }
 
 .ops-template-plugin-role-row + .ops-template-plugin-role-row {
-  border-top: 1px solid var(--iquji-color-border-subtle, var(--iquji-color-border));
+  border-top: 1px solid var(--iquji-color-border);
 }
 
 .ops-template-plugin-role-row__name {

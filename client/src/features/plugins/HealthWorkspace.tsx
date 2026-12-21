@@ -1,4 +1,4 @@
-import { IconButton, IqujiBadge, IqujiButton } from "@iquji-community/web-component";
+import { IqujiBadge, IqujiButton, IqujiIconButton } from "@iquji-community/web-component";
 import { IqujiIcon } from "@iquji-community/web-icons";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -7,10 +7,10 @@ import {
   fetchMonitoringServers,
   MONITORING_REFRESH_MS,
 } from "@/features/monitoring/api";
+import { ResourceUsage } from "@/features/monitoring/components/ResourceUsage";
 import {
   agentStatusLabel,
   formatBytes,
-  formatPercent,
   formatSampleTime,
 } from "@/features/monitoring/monitoring-utils";
 import { fetchServers } from "@/features/servers/api";
@@ -88,7 +88,7 @@ export function HealthWorkspace({ serverId }: { serverId?: string }) {
             </IqujiBadge>
           ) : null}
         </div>
-        <IconButton
+        <IqujiIconButton
           compact
           variant="ghost"
           icon={<IqujiIcon decorative name="refresh" size={16} />}
@@ -111,24 +111,11 @@ export function HealthWorkspace({ serverId }: { serverId?: string }) {
           <div className="ops-monitoring-overview">
             <section className="ops-monitoring-section">
               <h2>{t("healthWorkspace.resources")}</h2>
-              <dl className="ops-monitoring-resources">
+              <div className="ops-monitoring-resources">
                 {metrics.map(({ label, value }) => (
-                  <div key={label}>
-                    <dt>{label}</dt>
-                    <dd>
-                      <span className="ops-monitoring-meter" aria-hidden="true">
-                        <span
-                          style={{
-                            width: `${fresh ? Math.min(Math.max(value ?? 0, 0), 100) : 0}%`,
-                          }}
-                          data-warning={(fresh && value !== undefined && value >= 85) || undefined}
-                        />
-                      </span>
-                      <strong>{fresh ? formatPercent(value) : "—"}</strong>
-                    </dd>
-                  </div>
+                  <ResourceUsage key={label} label={label} value={fresh ? value : undefined} />
                 ))}
-              </dl>
+              </div>
             </section>
             <section className="ops-monitoring-section ops-monitoring-section--network">
               <h2>{t("healthWorkspace.network")}</h2>

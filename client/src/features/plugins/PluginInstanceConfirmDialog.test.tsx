@@ -24,6 +24,13 @@ const state = vi.hoisted(() => ({
   buttons: [] as Action[],
   permissions: [] as Permission[],
 }));
+vi.mock("@iquji-community/web-component/patterns", () => ({
+  IqujiConfirmDialog: (props: Dialog) => {
+    state.kind = "danger";
+    state.dialog = props;
+    return <>{props.children}</>;
+  },
+}));
 vi.mock("@iquji-community/web-component", async (original) => ({
   ...(await original<typeof import("@iquji-community/web-component")>()),
   IqujiDialog: (props: Dialog) => {
@@ -35,11 +42,6 @@ vi.mock("@iquji-community/web-component", async (original) => ({
         {props.actions}
       </>
     );
-  },
-  IqujiConfirmDialog: (props: Dialog) => {
-    state.kind = "danger";
-    state.dialog = props;
-    return <>{props.children}</>;
   },
   IqujiButton: (props: Action) => {
     state.buttons.push(props);

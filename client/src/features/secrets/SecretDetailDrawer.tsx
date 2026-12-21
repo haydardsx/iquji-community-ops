@@ -163,6 +163,7 @@ function SecretDetailEditor({
               />
             </IqujiField>
             <IqujiMultiSelect
+              emptyLabel={t("common.noOptions")}
               label={t("secrets.tags")}
               value={tagIds}
               onChange={setTagIds}

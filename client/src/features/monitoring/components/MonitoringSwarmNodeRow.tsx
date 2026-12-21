@@ -164,9 +164,10 @@ export function MonitoringSwarmNodeRow({
       </td>
       <td>
         <div className="ops-node-status-cell">
-          <span
-            className="ops-status-dot"
-            data-tone={
+          <IqujiBadge
+            variant="dot"
+            aria-hidden="true"
+            tone={
               isStale
                 ? "warning"
                 : isUnverified
@@ -212,9 +213,10 @@ export function MonitoringSwarmNodeRow({
                     data-tone={isRunning ? "success" : "warning"}
                     title={`${task.serviceName || "task"} · ID: ${task.id?.slice(0, 10)}`}
                   >
-                    <span
-                      className="ops-status-dot"
-                      data-tone={isRunning ? "success" : "warning"}
+                    <IqujiBadge
+                      variant="dot"
+                      aria-hidden="true"
+                      tone={isRunning ? "success" : "warning"}
                     />
                     <span className="ops-node-task-chip__name">
                       {task.serviceName || task.id?.slice(0, 8)}

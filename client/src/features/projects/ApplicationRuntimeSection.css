@@ -25,7 +25,7 @@
 /* 运行槽位卡片容器 */
 .ops-runtime-slot {
   background: var(--iquji-color-surface, #ffffff);
-  border: 1px solid var(--iquji-color-border-subtle, #e5e7eb);
+  border: 1px solid var(--iquji-color-border);
   border-radius: var(--iquji-radius-md, 8px);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
   display: flex;
@@ -37,7 +37,7 @@
 /* 槽位卡片头部 */
 .ops-runtime-slot__header {
   align-items: center;
-  border-bottom: 1px solid var(--iquji-color-border-subtle);
+  border-bottom: 1px solid var(--iquji-color-border);
   display: flex;
   flex-wrap: wrap;
   gap: var(--iquji-space-3, 12px);
@@ -114,7 +114,7 @@
 
 .ops-runtime-slot__title {
   color: var(--iquji-color-text);
-  font-size: var(--iquji-font-size-body, 14px);
+  font-size: var(--iquji-font-size-body-md);
   font-weight: 600;
   margin: 0;
 }
@@ -127,8 +127,8 @@
 
 /* 核心指标网格（服务器 / 副本数 / 任务状态） */
 .ops-runtime-meta-grid {
-  background: var(--iquji-color-surface-subtle, rgba(0, 0, 0, 0.02));
-  border: 1px solid var(--iquji-color-border-subtle);
+  background: var(--iquji-color-surface-muted);
+  border: 1px solid var(--iquji-color-border);
   border-radius: var(--iquji-radius-sm, 6px);
   display: grid;
   gap: var(--iquji-space-3, 12px);
@@ -180,7 +180,7 @@
 .ops-runtime-task-pill {
   align-items: center;
   background: var(--iquji-color-surface);
-  border: 1px solid var(--iquji-color-border-subtle);
+  border: 1px solid var(--iquji-color-border);
   border-radius: 999px;
   display: inline-flex;
   font-size: 12px;
@@ -196,15 +196,15 @@
 }
 
 .ops-runtime-task-dot[data-tone="success"] {
-  background: var(--iquji-color-positive, #10b981);
+  background: var(--iquji-color-positive-text);
 }
 
 .ops-runtime-task-dot[data-tone="danger"] {
-  background: var(--iquji-color-critical, #ef4444);
+  background: var(--iquji-color-critical-text);
 }
 
 .ops-runtime-task-dot[data-tone="warning"] {
-  background: var(--iquji-color-warning, #f59e0b);
+  background: var(--iquji-color-warning-text);
 }
 
 .ops-runtime-task-dot[data-tone="info"] {
@@ -216,7 +216,7 @@
 }
 
 .ops-runtime-task-err {
-  color: var(--iquji-color-critical);
+  color: var(--iquji-color-critical-text);
 }
 
 /* 具名端口区 */
@@ -248,8 +248,8 @@
 
 .ops-runtime-port-chip {
   align-items: center;
-  background: var(--iquji-color-surface-subtle, rgba(0, 0, 0, 0.02));
-  border: 1px solid var(--iquji-color-border-subtle);
+  background: var(--iquji-color-surface-muted);
+  border: 1px solid var(--iquji-color-border);
   border-radius: var(--iquji-radius-sm, 6px);
   display: inline-flex;
   font-size: 12px;
@@ -360,6 +360,6 @@
   background: var(--iquji-color-surface-hover);
 }
 .ops-runtime-table [data-ops-selected-service="true"] .ops-table-primary-cell {
-  color: var(--iquji-color-primary);
+  color: var(--iquji-color-accent);
   font-weight: 600;
 }

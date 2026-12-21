@@ -1,11 +1,11 @@
 import {
-  IconButton,
-  IqujiConfirmDialog,
   IqujiEmptyState,
+  IqujiIconButton,
   IqujiInput,
   IqujiLoadingState,
   useIqujiNotification,
 } from "@iquji-community/web-component";
+import { IqujiConfirmDialog } from "@iquji-community/web-component/patterns";
 import { IqujiIcon } from "@iquji-community/web-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
@@ -118,7 +118,7 @@ export function TunnelsPage({ sidebarOnly = false }: { sidebarOnly?: boolean }) 
       ) : null}
 
       <PluginActionSlot>
-        <IconButton
+        <IqujiIconButton
           compact
           icon={<IqujiIcon decorative name="plus" />}
           data-ops-guide-open="tunnel.create"

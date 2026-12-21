@@ -2,6 +2,7 @@ import { gatewayHealthSchema } from "@/contracts/gateway";
 import {
   type PluginOperation,
   pluginFrontendSchema,
+  pluginHomeCardsSchema,
   pluginInstancesSchema,
   pluginOperationRunSchema,
   pluginOperationSchema,
@@ -12,6 +13,9 @@ import { fetchJson } from "@/shared/api/client";
 export const pluginQueryKey = ["plugins"];
 export async function fetchPluginPackages() {
   return pluginPackagesSchema.parse(await fetchJson("platform/plugins"));
+}
+export async function fetchPluginHomeCards() {
+  return pluginHomeCardsSchema.parse(await fetchJson("platform/home/cards"));
 }
 export async function fetchPluginInstances(serverId?: string) {
   return pluginInstancesSchema.parse(

@@ -2,7 +2,15 @@
 
 ## Unreleased
 
-- Record version changes with the published desktop installers.
+- 升级至 Community Web 1.0.0。桌面工作台支持用键盘调整侧栏宽度，窄屏可从抽屉选择资源。
+- 项目树支持用方向键导航，按回车打开项目或应用。点击项目行的「+」可新建应用。
+- 更新主题预览、监控筛选与资源用量显示，保留原有主题和语言偏好。
+- 首页改为可定制的资产与插件卡片工作台，支持显示/隐藏、排序、尺寸调整和本机布局持久化。插件通过 manifest 注册只读摘要，首页移除 Docker Swarm 专属内容。
+
+- Upgrade to Community Web 1.0.0 with keyboard resizing for the desktop sidebar and a resource drawer on narrow screens.
+- Navigate the project tree with the arrow keys and press Enter to open a project or application. Use the + button on a project row to add an application.
+- Refresh theme previews, monitoring filters and resource usage indicators while preserving theme and language preferences.
+- Turn the home page into a customizable asset and plugin-card workspace with local layout persistence, and remove Docker Swarm-specific home content. Plugins register read-only summaries through their manifests.
 
 ## [0.3.1] - 2026-12-06
 

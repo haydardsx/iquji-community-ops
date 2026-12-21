@@ -20,17 +20,10 @@ const rootRoute = createRootRoute({
   }),
 });
 
-export type MonitoringRouteSearch = {
-  tab?: "projects" | "servers" | "swarm";
-};
-
 const indexRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: workspacePages.home.path,
-  validateSearch: (search: Record<string, unknown>): MonitoringRouteSearch => ({
-    tab: (["projects", "servers", "swarm"] as const).find((t) => t === search.tab) ?? "projects",
-  }),
-  component: lazyRouteComponent(() => import("@/pages/monitoring"), "MonitoringPage"),
+  component: lazyRouteComponent(() => import("@/pages/home"), "HomePage"),
 });
 
 const projectsRoute = createRoute({

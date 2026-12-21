@@ -9,6 +9,7 @@ import { OperationActivityProvider } from "@/shared/operations/activity";
 import { OperationTrackerProvider } from "@/shared/operations/operation-tracker";
 import { RequestErrorProvider } from "@/shared/ui/request-error-notice";
 import { router } from "./router";
+import { opsTheme } from "./theme";
 import { WorkspaceInteractions } from "./WorkspaceInteractions";
 
 function LocalizedNotificationProvider({ children }: { children: ReactNode }) {
@@ -26,10 +27,12 @@ function LocalizedNotificationProvider({ children }: { children: ReactNode }) {
 
 export function App() {
   return (
-    <IqujiThemeProvider defaultMode="system" density="compact" storageKey="iquops.theme">
+    <IqujiThemeProvider {...opsTheme}>
       <IqujiLocaleProvider
         catalogs={opsCatalogs}
-        defaultLocale="zh-CN"
+        detectBrowser
+        fallbackLocale="zh-CN"
+        syncDocumentLanguage
         storageKey="iquops.language"
       >
         <IqujiQueryProvider>

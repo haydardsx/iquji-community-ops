@@ -46,7 +46,7 @@ beforeEach(() => {
       "data-ops-guide-command": "submit",
       "data-ops-guide-form": "project.create",
       "data-ops-guide-field": "name",
-      "data-ops-guide-control": "home.search",
+      "data-ops-guide-control": "home.refresh",
       "data-ops-action-card": "",
     }).map(([attr, value]) => [`[${attr}]`, [fakeNode({ [attr]: value })]]),
   );
@@ -58,7 +58,7 @@ beforeEach(() => {
   liveControls.scopes.set("home", () => ({
     target: "",
     tab: "",
-    controls: { search: { run: input } },
+    controls: { refresh: { run: input } },
   }));
 });
 afterEach(() => {
@@ -188,13 +188,13 @@ describe("操作引导", () => {
     );
   });
   it("只定位已注册的控件，控件未挂载时明确失败", async () => {
-    expect(await invoke("page_control", "home", "search")).toMatchObject({
+    expect(await invoke("page_control", "home", "refresh")).toMatchObject({
       located: true,
       executed: false,
     });
     expect(input).not.toHaveBeenCalled();
     delete nodes["[data-ops-guide-control]"];
-    await expect(invoke("page_control", "home", "search")).rejects.toThrow(
+    await expect(invoke("page_control", "home", "refresh")).rejects.toThrow(
       "AUTOMATION_TARGET_UNAVAILABLE",
     );
     await expect(invoke("page_control", "home", "unknown")).rejects.toThrow(

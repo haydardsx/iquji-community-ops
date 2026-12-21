@@ -1,4 +1,5 @@
-import { IqujiLoadingState, IqujiLogViewer } from "@iquji-community/web-component";
+import { IqujiLoadingState } from "@iquji-community/web-component";
+import { IqujiLogViewer } from "@iquji-community/web-component/log-viewer";
 import { useQuery } from "@tanstack/react-query";
 import { lazy, Suspense, useRef } from "react";
 import type { OperationRun } from "@/contracts/types";
@@ -28,7 +29,7 @@ export function BuildArtifactDrawer({
   artifact: BuildArtifactSelection;
   onClose: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const query = useQuery({
     queryKey: ["application-build-artifact", artifact.url, artifact.kind],
     queryFn: async () => {
@@ -73,6 +74,7 @@ export function BuildArtifactDrawer({
         artifact.kind === "console" ? (
           <div className="ops-log-drawer__fill" ref={body}>
             <IqujiLogViewer
+              locale={locale}
               fill
               label={artifact.label}
               logs={String(query.data.content).split(/\r?\n/)}

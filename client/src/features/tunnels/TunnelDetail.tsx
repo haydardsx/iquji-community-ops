@@ -1,8 +1,8 @@
 import {
-  IconButton,
   IqujiAlert,
   IqujiBadge,
   IqujiButton,
+  IqujiIconButton,
   IqujiTabs,
   useIqujiNotification,
 } from "@iquji-community/web-component";
@@ -225,7 +225,7 @@ export function TunnelDetail({
               <IqujiIcon decorative name="trash" />
               {t("common.delete")}
             </IqujiButton>
-            <IconButton
+            <IqujiIconButton
               compact
               disabled={detailQuery.isFetching}
               icon={<IqujiIcon decorative name="rotate-ccw" />}

@@ -87,9 +87,9 @@
 .ops-certificate-sidebar [aria-pressed="true"] {
   background: var(
     --iquji-color-surface-active,
-    color-mix(in srgb, var(--iquji-color-primary) 9%, transparent)
+    color-mix(in srgb, var(--iquji-color-accent) 9%, transparent)
   );
-  color: var(--iquji-color-primary);
+  color: var(--iquji-color-accent);
 }
 .ops-certificate-sidebar__hint {
   margin: 4px 8px;

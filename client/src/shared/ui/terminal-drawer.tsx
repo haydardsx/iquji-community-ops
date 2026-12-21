@@ -1,11 +1,11 @@
 import { IqujiButton, IqujiDrawer } from "@iquji-community/web-component";
-import { createTerminalConnection } from "@iquji-community/web-network";
 import { IqujiTerminal } from "@iquji-community/web-terminal";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ApplicationRuntime, Server } from "@/contracts/types";
 import { testServerConnection, trustServerConnection } from "@/features/servers/connection-api";
 import { errorMessage, fetchJson } from "@/shared/api/client";
 import { useI18n } from "@/shared/i18n";
+import { connectTerminal } from "./terminal-connection";
 
 type Ticket = { ticket: string; serverId: string };
 type Target = { id: string; kind: "application" | "server"; taskId?: string };
@@ -48,17 +48,22 @@ function TerminalConnection({ id, kind, taskId, retry }: Target & { retry: () =>
       setBusy(false);
     }
   };
+  const fail = useCallback(() => setStatus(t("terminal.failed")), [t]);
   const connect = useMemo(
     () =>
       ticket
-        ? createTerminalConnection("/api/servers/terminal-stream", { ticket }, (event) => {
-            const code = event.reason || (event.code === 1000 ? "" : "TERMINAL_CONNECTION_FAILED");
-            setStatus(code ? errorMessage(new Error(code), t) : t("terminal.ended"));
-          })
+        ? connectTerminal(
+            ticket,
+            (event) => {
+              const code =
+                event.reason || (event.code === 1000 ? "" : "TERMINAL_CONNECTION_FAILED");
+              setStatus(code ? errorMessage(new Error(code), t) : t("terminal.ended"));
+            },
+            fail,
+          )
         : undefined,
-    [ticket, t],
+    [ticket, t, fail],
   );
-  const fail = useCallback(() => setStatus(t("terminal.failed")), [t]);
   return (
     <div className="ops-stack">
       {identity && !identity.host.trusted && (

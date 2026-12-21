@@ -12,6 +12,26 @@ manifest 使用 `protocolVersion: 1`，声明插件 ID、三段版本号、按 S
 
 配置与动作使用自包含的 object JSON Schema。每个动作声明 `id`、`title`、`permission`、`inputSchema` 和稳定的 `controlId: plugin.<pluginId>.<actionId>`。权限须由使用者授予；升级新增权限默认关闭。
 
+## 首页摘要
+
+可用 `manifest.homeCards` 注册一个或多个首页卡片，每项声明 `id`、`title`、`description`、`defaultSize` 和 `action`。被引用动作须设置 `readOnly: true`，声明只读权限，并允许空对象输入。首页只读取运行中的插件实例，不会创建操作任务、启动服务或修改插件授权。
+
+首页动作通过 `plugin.invoke` 返回统一摘要对象，平台校验状态、指标、摘要文本和最多五条列表项。跳转目标只能是 `workspace` 或当前调用实例，平台会映射到本插件的工作区，插件不能提交任意链接。示例返回值如下。
+
+```json
+{
+  "status": "ready",
+  "summary": "所有检查均正常",
+  "metric": { "value": "3", "label": "在线节点" },
+  "target": { "kind": "workspace" },
+  "items": [
+    { "id": "node-one", "label": "节点一", "secondary": "运行中" }
+  ]
+}
+```
+
+状态可为 `ready`、`warning`、`error` 或 `unavailable`。`metric` 和 `items` 可省略，`target` 必须存在。若目标为当前插件实例，需返回 `{"kind":"instance","instanceId":"<当前实例 ID>"}`。
+
 可选 `environmentRequirements` 声明 `container.runtime` 或 `container.orchestration`，以及 `minimumVersion`、`beforeVersion`。版本不满足时安装会被拒绝，不会隐式升级已有共享环境。
 
 ## 后端 SDK

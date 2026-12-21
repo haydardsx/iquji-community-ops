@@ -1,9 +1,9 @@
 import {
-  IconButton,
   IqujiBadge,
   IqujiButton,
   IqujiEmptyState,
   IqujiField,
+  IqujiIconButton,
   IqujiInput,
   IqujiTag,
 } from "@iquji-community/web-component";
@@ -202,7 +202,7 @@ export function SecretTagsDrawer({ open, onClose }: { open: boolean; onClose: ()
                       </span>
                     </div>
                     <div className="ops-secret-tag-row__actions">
-                      <IconButton
+                      <IqujiIconButton
                         compact
                         variant="ghost"
                         label={t("common.edit")}
@@ -214,7 +214,7 @@ export function SecretTagsDrawer({ open, onClose }: { open: boolean; onClose: ()
                         }}
                         data-ops-guide-action="secret.tag.edit"
                       />
-                      <IconButton
+                      <IqujiIconButton
                         compact
                         variant="ghost"
                         label={t("common.delete")}

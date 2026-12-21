@@ -1,5 +1,5 @@
-import type { IqujiConfirmDialogProps } from "@iquji-community/web-component";
 import { IqujiOverlayProvider } from "@iquji-community/web-component";
+import type { IqujiConfirmDialogProps } from "@iquji-community/web-component/patterns";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -22,8 +22,8 @@ const mocks = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("@iquji-community/web-component", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@iquji-community/web-component")>()),
+vi.mock("@iquji-community/web-component/patterns", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@iquji-community/web-component/patterns")>()),
   IqujiConfirmDialog: (props: IqujiConfirmDialogProps) => {
     mocks.dialogs.push(props);
     return <div>{props.children}</div>;

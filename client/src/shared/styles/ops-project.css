@@ -187,7 +187,7 @@ button.ops-application-page__back-link:hover {
 }
 
 .ops-application-logs__viewer-wrapper {
-  border: 1px solid var(--iquji-color-border-subtle, #e5e7eb);
+  border: 1px solid var(--iquji-color-border);
   border-radius: var(--iquji-radius-control, 8px);
   display: flex;
   flex-direction: column;
@@ -215,7 +215,7 @@ button.ops-application-page__back-link:hover {
 .ops-application-logs__pagination-bar {
   align-items: center;
   background: var(--iquji-color-surface, #ffffff);
-  border-top: 1px solid var(--iquji-color-border-subtle, #e5e7eb);
+  border-top: 1px solid var(--iquji-color-border);
   display: flex;
   flex-shrink: 0;
   justify-content: flex-end;
@@ -254,11 +254,11 @@ button.ops-application-page__back-link:hover {
   gap: var(--iquji-space-3);
 }
 .ops-route-rule + .ops-route-rule {
-  border-top: 1px solid var(--iquji-color-border-subtle);
+  border-top: 1px solid var(--iquji-color-border);
   padding-top: var(--iquji-space-4);
 }
 .ops-field-error {
-  color: var(--iquji-color-danger);
+  color: var(--iquji-color-critical-text);
   font-size: var(--iquji-font-size-caption);
   margin: var(--iquji-space-1) 0;
 }
@@ -293,251 +293,9 @@ button.ops-application-page__back-link:hover {
   font-size: var(--iquji-font-size-caption);
 }
 
-/* ==========================================================================
-   项目与应用树
-   ========================================================================== */
-
-.ops-tree-list {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  width: 100%;
-}
-
-.ops-tree-branch {
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-}
-
-/* 统一树行基类 */
-.ops-tree-row {
-  align-items: center;
-  border-radius: var(--iquji-radius-control);
-  box-sizing: border-box;
-  display: flex;
-  min-height: 32px;
-  position: relative;
-  transition:
-    background 120ms ease,
-    color 120ms ease;
-  width: 100%;
-}
-
-.ops-tree-row:hover {
-  background: var(--iquji-color-surface-hover);
-}
-
-/* 项目行选中态 */
-.ops-tree-row--project[data-selected="true"] {
-  background: var(--iquji-color-surface-hover);
-}
-
-.ops-tree-row--project[data-selected="true"]::before {
-  background: var(--iquji-color-primary, #3b82f6);
-  border-radius: 2px;
-  bottom: 6px;
-  content: "";
-  left: 0;
-  position: absolute;
-  top: 6px;
-  width: 3px;
-}
-
-/* 折叠/展开小箭头 */
-.ops-tree-arrow-btn {
+.ops-project-count {
   color: var(--iquji-color-muted);
-  flex-shrink: 0;
-  height: 24px;
-  margin-left: 2px;
-  opacity: 0.7;
-  padding: 0;
-  transition:
-    opacity 120ms ease,
-    color 120ms ease;
-  width: 24px;
-}
-
-.ops-tree-arrow-btn:hover {
-  color: var(--iquji-color-text);
-  opacity: 1;
-}
-
-/* 项目标签主体按钮 */
-.ops-tree-list button.ops-tree-label-btn {
-  align-items: center;
-  background: transparent;
-  border: none;
-  border-radius: var(--iquji-radius-control);
-  box-sizing: border-box;
-  color: var(--iquji-color-text);
-  display: flex;
-  flex: 1 1 auto;
-  font-size: var(--iquji-font-size-body-sm);
-  font-weight: 500;
-  gap: var(--iquji-space-2);
-  height: 32px;
-  justify-content: flex-start;
-  min-width: 0;
-  padding: 0 4px;
-  text-align: left;
-}
-
-.ops-tree-list button.ops-tree-label-btn:hover {
-  background: transparent;
-}
-
-.ops-tree-label-btn .ops-tree-icon {
-  color: var(--iquji-color-muted);
-  flex-shrink: 0;
-}
-
-.ops-tree-row--project[data-selected="true"] .ops-tree-label-btn,
-.ops-tree-row--project[data-has-child-selected="true"] .ops-tree-label-btn {
-  font-weight: 600;
-}
-
-.ops-tree-text {
-  flex: 1 1 auto;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* 项目数量小胶囊 */
-.ops-tree-count-pill {
-  background: var(--iquji-color-surface-muted, rgba(0, 0, 0, 0.04));
-  border-radius: 999px;
-  color: var(--iquji-color-muted);
-  flex-shrink: 0;
-  font-size: var(--iquji-font-size-micro);
-  font-weight: 500;
-  line-height: var(--iquji-line-height-micro);
-  margin-left: auto;
-  padding: 2px 6px;
-}
-
-/* 操作按钮 */
-.ops-tree-actions {
-  align-items: center;
-  display: flex;
-  flex-shrink: 0;
-  margin-right: 4px;
-  opacity: 0;
-  transition: opacity 120ms ease;
-}
-
-.ops-tree-row:hover .ops-tree-actions,
-.ops-tree-row:focus-within .ops-tree-actions {
-  opacity: 1;
-}
-
-.ops-tree-more-btn {
-  color: var(--iquji-color-muted);
-  height: 24px;
-  width: 24px;
-}
-
-.ops-tree-more-btn:hover {
-  color: var(--iquji-color-text);
-}
-
-/* 子节点列表 */
-.ops-tree-sublist {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  padding-left: 20px;
-  width: 100%;
-}
-
-.ops-tree-loading-row {
-  padding: 4px 8px;
-}
-
-/* 应用子项 */
-.ops-tree-row--app {
-  min-height: 28px;
-}
-
-.ops-tree-list button.ops-tree-app-btn {
-  align-items: center;
-  background: transparent;
-  border: none;
-  border-radius: var(--iquji-radius-control);
-  box-sizing: border-box;
-  color: var(--iquji-color-text);
-  display: flex;
-  flex: 1 1 auto;
-  font-size: var(--iquji-font-size-body-sm);
-  font-weight: 400;
-  gap: var(--iquji-space-2);
-  height: 28px;
-  justify-content: flex-start;
-  min-width: 0;
-  padding: 0 var(--iquji-space-2);
-  text-align: left;
-}
-
-.ops-tree-list button.ops-tree-app-btn:hover {
-  background: transparent;
-}
-
-.ops-tree-row--app[data-selected="true"] {
-  background: var(--iquji-color-surface-hover);
-  color: var(--iquji-color-primary, #3b82f6);
-}
-
-.ops-tree-row--app[data-selected="true"] .ops-tree-app-btn {
-  color: var(--iquji-color-primary, #3b82f6);
-  font-weight: 600;
-}
-
-.ops-tree-row--app[data-selected="true"]::before {
-  background: var(--iquji-color-primary, #3b82f6);
-  border-radius: 999px;
-  bottom: 7px;
-  content: "";
-  left: 2px;
-  position: absolute;
-  top: 7px;
-  width: 3px;
-}
-
-/* 新建应用项 */
-.ops-tree-row--action {
-  min-height: 26px;
-}
-
-.ops-tree-list button.ops-tree-action-btn {
-  align-items: center;
-  background: transparent;
-  border: none;
-  border-radius: var(--iquji-radius-control);
-  box-sizing: border-box;
-  color: var(--iquji-color-muted);
-  display: flex;
-  flex: 1 1 auto;
   font-size: var(--iquji-font-size-caption);
-  font-weight: 500;
-  gap: var(--iquji-space-1);
-  height: 26px;
-  justify-content: flex-start;
-  min-width: 0;
-  padding: 0 var(--iquji-space-2);
-  text-align: left;
-  transition: color 120ms ease;
+  font-variant-numeric: tabular-nums;
+  margin-inline: var(--iquji-space-1);
 }
-
-.ops-tree-list button.ops-tree-action-btn:hover {
-  background: transparent;
-  color: var(--iquji-color-primary, #3b82f6);
-}
-
-.ops-tree-row--action:hover {
-  background: var(--iquji-color-surface-hover);
-}
-
-/* ==========================================================================
-   环境变量紧凑表格布局
-   ========================================================================== */

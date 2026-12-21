@@ -177,7 +177,9 @@ export function GenericSecretDrawer({
             />
           </IqujiField>
           <IqujiMultiSelect
+            emptyLabel={t("common.noOptions")}
             label={t("secrets.tags")}
+            placeholder={t("secrets.chooseTags")}
             value={tagIds}
             onChange={setTagIds}
             disabled={locked}

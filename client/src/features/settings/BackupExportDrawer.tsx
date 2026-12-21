@@ -4,8 +4,8 @@ import {
   IqujiDiagnosticBanner,
   IqujiField,
   IqujiInput,
-  IqujiSettingsSwitchRow,
 } from "@iquji-community/web-component";
+import { IqujiSettingsSwitchRow } from "@iquji-community/web-component/patterns";
 import { type ChangeEvent, useState } from "react";
 import { errorMessage } from "@/shared/api/client";
 import { useI18n } from "@/shared/i18n";

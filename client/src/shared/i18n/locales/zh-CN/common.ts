@@ -29,10 +29,13 @@ export const zhCNCommon = {
   "nav.skipToContent": "跳到主要内容",
 
   // 窗口与 Shell
+  "shell.focusPrimary": "聚焦主区域",
+  "shell.restore": "恢复工作区布局",
   "shell.back": "后退",
   "shell.forward": "前进",
   "shell.expandSidebar": "展开侧边栏",
   "shell.collapseSidebar": "收起侧边栏",
+  "shell.resizeSidebar": "调整侧边栏宽度",
   "shell.controlPlaneHealthy": "控制面正常",
   "shell.controlPlaneChecking": "正在连接控制面",
   "shell.controlPlaneUnavailable": "控制面不可用",
@@ -48,6 +51,8 @@ export const zhCNCommon = {
   "common.cancel": "取消",
   "common.confirm": "确认",
   "common.refresh": "刷新",
+  "common.noOptions": "没有匹配项",
+  "common.selectOptions": "请选择",
   "common.search": "搜索",
   "common.rename": "重命名",
   "common.close": "关闭",

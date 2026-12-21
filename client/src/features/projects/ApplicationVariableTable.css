@@ -137,7 +137,7 @@
 }
 
 .ops-variable-remove:hover {
-  color: var(--iquji-color-danger, #ef4444);
+  color: var(--iquji-color-critical-text);
 }
 
 @container (min-width: 621px) {

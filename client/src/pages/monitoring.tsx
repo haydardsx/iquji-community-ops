@@ -1,4 +1,9 @@
-import { IqujiButton, IqujiInput } from "@iquji-community/web-component";
+import {
+  IqujiBadge,
+  IqujiButton,
+  IqujiInput,
+  IqujiSegmentedControl,
+} from "@iquji-community/web-component";
 import { IqujiIcon } from "@iquji-community/web-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
@@ -53,7 +58,7 @@ export function MonitoringPage() {
 
   const handleSelectTab = (selectedTab: MonitoringTabKey) => {
     setTab(selectedTab);
-    void navigate({ to: workspacePages.home.path, search: { tab: selectedTab } });
+    void navigate({ to: workspacePages.home.path });
   };
 
   const refetchInterval = autoRefresh ? MONITORING_REFRESH_MS : false;
@@ -104,6 +109,8 @@ export function MonitoringPage() {
     [projectList, serverList, swarm.data, agentList, t],
   );
 
+  const searchLabel =
+    tab === "swarm" ? t("swarm.searchPlaceholder") : t("monitoring.searchPlaceholder");
   const handleManualRefresh = () =>
     Promise.all(
       ["monitoring-projects", "monitoring-servers", "monitoring-swarm", "monitoring-agents"].map(
@@ -114,7 +121,7 @@ export function MonitoringPage() {
     if (value !== "true" && value !== "false") throw Error("AUTOMATION_FIELD_INVALID");
     return value === "true";
   };
-  useAutomationScope("home", "", tab, undefined, {
+  useAutomationScope("monitoring", "", tab, undefined, {
     search: { value: searchKeyword, run: setSearchKeyword },
     onlyAbnormal: { value: String(onlyAbnormal), run: (v) => setOnlyAbnormal(toggle(v)) },
     autoRefresh: { value: String(autoRefresh), run: (v) => setAutoRefresh(toggle(v)) },
@@ -128,14 +135,16 @@ export function MonitoringPage() {
           <IqujiButton
             variant="ghost"
             type="button"
-            className="ops-refresh-pill-btn"
-            data-ops-guide-control="home.autoRefresh"
+            compact
+            aria-pressed={autoRefresh}
+            data-ops-guide-control="monitoring.autoRefresh"
             onClick={() => setAutoRefresh(!autoRefresh)}
             title={autoRefresh ? `${MONITORING_REFRESH_MS / 1000}s` : t("monitoring.paused")}
           >
-            <span
-              className={`ops-status-dot ${autoRefresh ? "ops-status-dot--pulse" : ""}`}
-              data-tone={autoRefresh ? "success" : "neutral"}
+            <IqujiBadge
+              variant="dot"
+              aria-hidden="true"
+              tone={autoRefresh ? "success" : "neutral"}
             />
             <span className="ops-refresh-pill-label">
               {autoRefresh
@@ -150,7 +159,7 @@ export function MonitoringPage() {
             disabled={isRefreshing}
             iconStart={<IqujiIcon decorative name="refresh" size={13} />}
             loading={isRefreshing}
-            data-ops-guide-control="home.refresh"
+            data-ops-guide-control="monitoring.refresh"
             onClick={handleManualRefresh}
             variant="secondary"
           >
@@ -189,36 +198,24 @@ export function MonitoringPage() {
 
           <div className="ops-workbench-toolbar__right">
             {tab !== "swarm" ? (
-              <div className="ops-filter-segmented">
-                <IqujiButton
-                  variant="ghost"
-                  type="button"
-                  className={`ops-filter-segmented__btn ${!onlyAbnormal ? "ops-filter-segmented__btn--active" : ""}`}
-                  onClick={() => setOnlyAbnormal(false)}
-                >
-                  {t("monitoring.all")}
-                </IqujiButton>
-                <IqujiButton
-                  variant="ghost"
-                  type="button"
-                  className={`ops-filter-segmented__btn ${onlyAbnormal ? "ops-filter-segmented__btn--active" : ""}`}
-                  data-ops-guide-control="home.onlyAbnormal"
-                  onClick={() => setOnlyAbnormal(true)}
-                >
-                  {t("monitoring.onlyAbnormal")}
-                </IqujiButton>
+              <div data-ops-guide-control="monitoring.onlyAbnormal">
+                <IqujiSegmentedControl
+                  label={t("monitoring.colStatus")}
+                  value={onlyAbnormal ? "abnormal" : "all"}
+                  options={[
+                    { value: "all", label: t("monitoring.all") },
+                    { value: "abnormal", label: t("monitoring.onlyAbnormal") },
+                  ]}
+                  onChange={(value) => setOnlyAbnormal(value === "abnormal")}
+                />
               </div>
             ) : null}
-
             <div className="ops-search-input-wrap">
-              <span className="ops-search-input-wrap__icon">
-                <IqujiIcon decorative name="search" size={14} />
-              </span>
               <IqujiInput
-                placeholder={
-                  tab === "swarm" ? t("swarm.searchPlaceholder") : t("monitoring.searchPlaceholder")
-                }
-                data-ops-guide-control="home.search"
+                type="search"
+                aria-label={searchLabel}
+                placeholder={searchLabel}
+                data-ops-guide-control="monitoring.search"
                 value={searchKeyword}
                 onChange={(e) => setSearchKeyword(e.target.value)}
               />

@@ -1,13 +1,15 @@
 import {
-  type ColumnDef,
   IqujiBadge,
   IqujiButton,
-  IqujiDataTable,
   IqujiDiagnosticBanner,
   IqujiEmptyState,
   IqujiLoadingState,
   IqujiTabs,
 } from "@iquji-community/web-component";
+import {
+  IqujiDataTable,
+  type IqujiDataTableColumn,
+} from "@iquji-community/web-component/data-table";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
 import { errorMessage, operationErrorMessage } from "@/shared/api/client";
@@ -55,7 +57,7 @@ export function TunnelHistoryTab({
   const activeLogOperationId =
     effectiveLogKind === "stop" ? selected?.stopOperationRunId : selected?.startOperationRunId;
 
-  const columns = useMemo<ColumnDef<FrpTunnelRun>[]>(
+  const columns = useMemo<IqujiDataTableColumn<FrpTunnelRun>[]>(
     () => [
       {
         accessorKey: "status",

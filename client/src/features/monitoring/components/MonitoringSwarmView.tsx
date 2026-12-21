@@ -396,7 +396,7 @@ export function MonitoringSwarmView({
                     <tr key={net.id || net.name}>
                       <td>
                         <div className="ops-swarm-net-name-cell">
-                          <span className="ops-status-dot" data-tone="success" />
+                          <IqujiBadge variant="dot" aria-hidden="true" tone="success" />
                           <span className="ops-swarm-net-name">{net.name || "—"}</span>
                         </div>
                       </td>

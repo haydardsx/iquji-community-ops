@@ -61,6 +61,35 @@ func (r *Runtime) PluginPackages(ctx context.Context) (domain.Object, error) {
 	return domain.Object{"items": items, "total": len(items)}, nil
 }
 
+// PluginHomeCards 返回首页可展示的插件声明和实例摘要。该接口只读取状态，不创建任务。
+func (r *Runtime) PluginHomeCards(ctx context.Context) (domain.Object, error) {
+	state, err := r.Store.LoadState(ctx)
+	if err != nil {
+		return nil, err
+	}
+	items := []domain.Object{}
+	for _, pkg := range allPluginPackages(state) {
+		manifest, decodeErr := pluginManifest(pkg)
+		if decodeErr != nil {
+			continue
+		}
+		instances := []domain.Object{}
+		for _, instance := range state.PluginInstances {
+			if stringValue(instance["pluginId"]) == manifest.ID && (pkg["builtin"] == true || instance["packageId"] == pkg["id"]) {
+				instances = append(instances, instance)
+			}
+		}
+		if pkg["builtin"] != true && len(instances) == 0 {
+			continue
+		}
+		for _, declaration := range manifest.HomeCards {
+			data := pluginHomeCardData(ctx, r, state, manifest, declaration, instances, pkg["builtin"] == true)
+			items = append(items, pluginHomeCardObject(manifest, declaration, data))
+		}
+	}
+	return domain.Object{"items": items, "total": len(items)}, nil
+}
+
 func (r *Runtime) PluginInstances(ctx context.Context, serverID string) (domain.Object, error) {
 	state, err := r.Store.LoadState(ctx)
 	if err != nil {

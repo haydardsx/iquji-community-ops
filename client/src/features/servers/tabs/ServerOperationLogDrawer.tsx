@@ -1,8 +1,5 @@
-import {
-  IqujiButton,
-  type IqujiLogErrorInfo,
-  IqujiLogViewer,
-} from "@iquji-community/web-component";
+import { IqujiButton } from "@iquji-community/web-component";
+import { type IqujiLogErrorInfo, IqujiLogViewer } from "@iquji-community/web-component/log-viewer";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { errorMessage, operationErrorMessage } from "@/shared/api/client";
@@ -31,7 +28,7 @@ export function ServerOperationLogDrawer({
   headerToolbar?: ReactNode;
   headerMeta?: ReactNode;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const title = titleProp ?? t("servers.viewLogs");
   const logs = useInfiniteQuery({
     queryKey: ["server-operation-logs", serverId],
@@ -45,7 +42,7 @@ export function ServerOperationLogDrawer({
   const entries = orderedLogEntries(logs.data?.pages);
   const structuredLogs = entries.map((item) => ({
     ...item,
-    message: operationErrorMessage(item.message),
+    message: operationErrorMessage(item.message, undefined, t),
   }));
   return (
     <InspectorDrawer
@@ -61,6 +58,7 @@ export function ServerOperationLogDrawer({
     >
       <div className="ops-log-drawer__fill">
         <IqujiLogViewer
+          locale={locale}
           fill
           label={title}
           logs={structuredLogs}
@@ -69,7 +67,7 @@ export function ServerOperationLogDrawer({
             logs.isError
               ? {
                   title: t("servers.logReadFailed"),
-                  message: errorMessage(logs.error),
+                  message: errorMessage(logs.error, t),
                 }
               : error
           }

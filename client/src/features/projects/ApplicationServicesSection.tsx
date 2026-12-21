@@ -67,10 +67,11 @@ export function ApplicationServicesSection({
             name="eligibleServerIds"
             render={({ field }) => (
               <IqujiMultiSelect
+                emptyLabel={t("common.noOptions")}
                 className="ops-col-span-2"
                 label={t("projects.allowedDeployServers")}
                 disabled={disabled}
-                clearLabel={t("projects.serverNone")}
+                clearOptionLabel={t("projects.serverNone")}
                 options={options.map((o) => ({
                   ...o,
                   disabled: o.disabled && !field.value.includes(o.value),

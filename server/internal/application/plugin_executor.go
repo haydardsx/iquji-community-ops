@@ -34,6 +34,12 @@ type PluginExecutionInput struct {
 type PluginExecutor interface {
 	Execute(context.Context, PluginExecutionInput) (domain.Object, error)
 }
+
+// ReadOnlyPluginActionExecutor 执行首页摘要 action，不创建任务或调整插件授权。
+type ReadOnlyPluginActionExecutor interface {
+	ExecuteReadOnlyPluginAction(context.Context, PluginExecutionInput) (domain.Object, error)
+}
+
 type SystemPluginExecutor struct{ Config platform.Config }
 
 func NewSystemPluginExecutor(config ...platform.Config) *SystemPluginExecutor {
@@ -193,6 +199,40 @@ func (e *SystemPluginExecutor) Execute(ctx context.Context, in PluginExecutionIn
 		health = domain.Object{"status": "stopped"}
 	}
 	return domain.Object{"status": status, "version": in.Manifest.Version, "health": health, "checkedAt": domain.Now()}, nil
+}
+
+// ExecuteReadOnlyPluginAction 通过现有插件 RPC 读取摘要，路径中不安装、配置或重启远端服务。
+func (e *SystemPluginExecutor) ExecuteReadOnlyPluginAction(ctx context.Context, in PluginExecutionInput) (domain.Object, error) {
+	if in.Action != "invoke_plugin_action" || in.Manifest.Validate(false) != nil {
+		return nil, errors.New("PLUGIN_HOME_ACTION_INVALID")
+	}
+	var declared *plugins.Action
+	for index := range in.Manifest.Actions {
+		if in.Manifest.Actions[index].ID == in.PluginAction {
+			declared = &in.Manifest.Actions[index]
+			break
+		}
+	}
+	if declared == nil || !declared.ReadOnly || !strings.Contains(strings.ToLower(declared.Permission), "read") {
+		return nil, errors.New("PLUGIN_HOME_ACTION_INVALID")
+	}
+	if err := validatePluginAction(in.Manifest, in.Instance, PluginOperationInput{PluginAction: in.PluginAction, Arguments: in.Arguments}); err != nil {
+		return nil, err
+	}
+	if in.OperationID == "" {
+		in.OperationID = domain.NewID("home")
+	}
+	ctx, cancel := context.WithTimeout(ctx, 12*time.Second)
+	defer cancel()
+	client, err := sshClient(ctx, in.Server, in.SSHKey)
+	if err != nil {
+		return nil, errors.New("PLUGIN_SSH_UNAVAILABLE")
+	}
+	defer client.Close()
+	if err = assertPluginOwnership(ctx, client, in); err != nil {
+		return nil, err
+	}
+	return pluginRPC(ctx, client, in, "plugin.invoke", domain.Object{"action": in.PluginAction, "arguments": in.Arguments})
 }
 
 func prepareRemotePlugin(ctx context.Context, client *ssh.Client, in PluginExecutionInput) error {

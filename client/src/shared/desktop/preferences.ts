@@ -5,6 +5,7 @@ export const desktopPreferenceKeys = [
   "iquops.theme",
   "iquops.language",
   "iquops.sidebarCollapsed",
+  "iquops.homeLayout",
 ] as const;
 type PreferenceKey = (typeof desktopPreferenceKeys)[number];
 

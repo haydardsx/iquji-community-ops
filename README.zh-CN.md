@@ -99,7 +99,7 @@ iquops-mcp call tutorial_hint '{"target":"project-create","step":"name","message
 
 ## 使用的 iQuji Community 项目
 
-React 客户端使用 [iQuji Community Web](https://github.com/haydardsx/iquji-community-web) 提供的九个 MIT 许可 npm 包，锁文件将它们固定为 `0.4.0`。
+React 客户端使用 [iQuji Community Web](https://github.com/haydardsx/iquji-community-web) 提供的九个 MIT 许可 npm 包，锁文件将它们固定为 `1.0.0`。
 
 | 包 | 在 iQuji Ops 中的用途 |
 | --- | --- |
@@ -108,9 +108,9 @@ React 客户端使用 [iQuji Community Web](https://github.com/haydardsx/iquji-c
 | [`web-i18n`](https://www.npmjs.com/package/@iquji-community/web-i18n) | 简体中文和英文界面 |
 | [`web-icons`](https://www.npmjs.com/package/@iquji-community/web-icons) | 导航与操作图标 |
 | [`web-motion`](https://www.npmjs.com/package/@iquji-community/web-motion) | 界面过渡动效 |
-| [`web-network`](https://www.npmjs.com/package/@iquji-community/web-network) | HTTP 请求与终端连接 |
+| [`web-network`](https://www.npmjs.com/package/@iquji-community/web-network) | HTTP 请求 |
 | [`web-query`](https://www.npmjs.com/package/@iquji-community/web-query) | 服务端状态查询与缓存 |
-| [`web-terminal`](https://www.npmjs.com/package/@iquji-community/web-terminal) | 服务器与容器交互终端及样式 |
+| [`web-terminal`](https://www.npmjs.com/package/@iquji-community/web-terminal) | 服务器与容器的交互终端、连接及样式 |
 | [`web-theme`](https://www.npmjs.com/package/@iquji-community/web-theme) | 浅色、深色和跟随系统的主题 |
 
 ## 个人使用的本地构建

@@ -33,10 +33,13 @@ export const enUSCommon: { [K in keyof typeof zhCNCommon]: string } = {
   "nav.skipToContent": "Skip to main content",
 
   // Window & Shell
+  "shell.focusPrimary": "Focus main pane",
+  "shell.restore": "Restore layout",
   "shell.back": "Back",
   "shell.forward": "Forward",
   "shell.expandSidebar": "Expand sidebar",
   "shell.collapseSidebar": "Collapse sidebar",
+  "shell.resizeSidebar": "Resize sidebar",
   "shell.controlPlaneHealthy": "Control plane healthy",
   "shell.controlPlaneChecking": "Connecting to control plane",
   "shell.controlPlaneUnavailable": "Control plane unavailable",
@@ -52,6 +55,8 @@ export const enUSCommon: { [K in keyof typeof zhCNCommon]: string } = {
   "common.cancel": "Cancel",
   "common.confirm": "Confirm",
   "common.refresh": "Refresh",
+  "common.noOptions": "No matching options",
+  "common.selectOptions": "Select options",
   "common.search": "Search",
   "common.rename": "Rename",
   "common.close": "Close",

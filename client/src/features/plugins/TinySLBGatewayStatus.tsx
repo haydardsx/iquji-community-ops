@@ -1,13 +1,15 @@
 import {
-  type ColumnDef,
   IqujiBadge,
   IqujiButton,
-  IqujiDataTable,
   IqujiEmptyState,
   IqujiField,
   IqujiSelect,
   IqujiTag,
 } from "@iquji-community/web-component";
+import {
+  IqujiDataTable,
+  type IqujiDataTableColumn,
+} from "@iquji-community/web-component/data-table";
 import { IqujiIcon } from "@iquji-community/web-icons";
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useState } from "react";
@@ -51,7 +53,7 @@ export function TinySLBGatewayStatus({
     enabled: Boolean(current),
     refetchInterval: 10000,
   });
-  const columns: ColumnDef<Target>[] = [
+  const columns: IqujiDataTableColumn<Target>[] = [
     {
       id: "probe",
       header: t("pluginRuntime.probe"),

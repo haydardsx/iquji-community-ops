@@ -1,4 +1,4 @@
-import { IconButton } from "@iquji-community/web-component";
+import { IqujiIconButton } from "@iquji-community/web-component";
 import { IqujiIcon } from "@iquji-community/web-icons";
 import { useState } from "react";
 import { useI18n } from "@/shared/i18n";
@@ -43,7 +43,7 @@ export function SecretCopySnippet({
     >
       <code className="ops-secret-snippet__code">{displayText || "—"}</code>
       {value ? (
-        <IconButton
+        <IqujiIconButton
           aria-label={copyLabel}
           className={`ops-secret-snippet__copy-btn ${copied ? "is-copied" : ""}`}
           compact

@@ -58,7 +58,7 @@
   transform: rotate(90deg);
 }
 .ops-certificate-account-technical summary:focus-visible {
-  outline: 2px solid var(--iquji-color-primary);
+  outline: 2px solid var(--iquji-color-accent);
   outline-offset: 3px;
   border-radius: 4px;
 }
@@ -68,7 +68,7 @@
   gap: 12px 32px;
   margin: 12px 0 0;
   padding: 16px 20px;
-  border: 1px solid var(--iquji-color-border-subtle, var(--iquji-color-border));
+  border: 1px solid var(--iquji-color-border);
   border-radius: 8px;
 }
 .ops-certificate-account-technical dl > div {
@@ -84,7 +84,7 @@
   padding: 0;
   overflow: hidden;
   list-style: none;
-  border: 1px solid var(--iquji-color-border-subtle, var(--iquji-color-border));
+  border: 1px solid var(--iquji-color-border);
   border-radius: 8px;
 }
 .ops-certificate-account-instances > li {
@@ -96,7 +96,7 @@
   padding: 12px 20px;
 }
 .ops-certificate-account-instances > li + li {
-  border-top: 1px solid var(--iquji-color-border-subtle, var(--iquji-color-border));
+  border-top: 1px solid var(--iquji-color-border);
 }
 .ops-certificate-account-instances :where(li > svg) {
   color: var(--iquji-color-muted);

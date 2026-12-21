@@ -8,6 +8,7 @@ import { enUSDeployments } from "./deployments";
 import { enUSEnvironmentOverview } from "./environment-overview";
 import { enUSGatewayDriver } from "./gateway-driver";
 import { enUSMonitoring } from "./monitoring";
+import { enUSHome } from "./home";
 import { enUSMonitoringRebind } from "./monitoring-rebind";
 import { enUSOperations } from "./operations";
 import { enUSPluginInfrastructure } from "./plugin-infrastructure";
@@ -55,6 +56,7 @@ export const enUS: OpsMessageCatalog = {
   ...enUSTunnels,
   ...enUSTutorial,
   ...enUSMonitoring,
+  ...enUSHome,
   ...enUSOperations,
   ...enUSSettings,
 };

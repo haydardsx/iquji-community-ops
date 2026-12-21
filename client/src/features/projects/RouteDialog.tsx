@@ -1,12 +1,12 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   IqujiButton,
-  IqujiConfirmDialog,
   IqujiField,
   IqujiInput,
   IqujiMultiSelect,
   IqujiSelect,
 } from "@iquji-community/web-component";
+import { IqujiConfirmDialog } from "@iquji-community/web-component/patterns";
 import { useMutation } from "@tanstack/react-query";
 import { useBlocker } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
@@ -197,6 +197,7 @@ export function RouteDialog({
             render={({ field, fieldState }) => (
               <div>
                 <IqujiMultiSelect
+                  emptyLabel={t("common.noOptions")}
                   disabled={mutation.isPending}
                   label={t("projects.domainLabel")}
                   options={domains.map((item) => ({ label: item.name, value: item.id }))}
@@ -218,8 +219,10 @@ export function RouteDialog({
             render={({ field, fieldState }) => (
               <div>
                 <IqujiMultiSelect
+                  emptyLabel={t("common.noOptions")}
                   disabled={mutation.isPending}
                   label={t("projects.targetApp")}
+                  placeholder={t("common.selectOptions")}
                   options={services.map((item) => ({
                     label: item.serviceName || item.slotKey,
                     value: item.slotKey,

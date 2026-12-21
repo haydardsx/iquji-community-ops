@@ -141,6 +141,11 @@
   white-space: nowrap;
 }
 
+.ops-probe-methods {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
 .ops-probe-search {
   max-width: 320px;
   width: 100%;

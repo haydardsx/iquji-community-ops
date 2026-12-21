@@ -1,9 +1,9 @@
+import { IqujiButton } from "@iquji-community/web-component";
 import {
-  IqujiButton,
   IqujiSettingsActionRow,
   IqujiSettingsContent,
   IqujiSettingsSection,
-} from "@iquji-community/web-component";
+} from "@iquji-community/web-component/patterns";
 import { useState } from "react";
 import { useI18n } from "@/shared/i18n";
 import type { DataMaintenanceAction } from "./api";

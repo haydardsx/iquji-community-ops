@@ -1,9 +1,5 @@
-import {
-  IqujiAlert,
-  IqujiButton,
-  IqujiConfirmDialog,
-  IqujiLoadingState,
-} from "@iquji-community/web-component";
+import { IqujiAlert, IqujiButton, IqujiLoadingState } from "@iquji-community/web-component";
+import { IqujiConfirmDialog } from "@iquji-community/web-component/patterns";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { PluginInstance } from "@/contracts/plugins";
 import { errorMessage } from "@/shared/api/client";

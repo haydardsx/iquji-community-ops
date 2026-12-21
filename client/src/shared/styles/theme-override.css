@@ -1,53 +1,19 @@
-/* Ops 主题配色。 */
-
-:root {
-  /* 主强调色与操作色。 */
-  --iquji-color-accent: #2563eb;
-  --iquji-color-accent-strong: #1d4ed8;
-  --iquji-color-accent-contrast: #ffffff;
-  --iquji-color-accent-soft: #eff6ff;
-
+/* 保留 Ops 蓝色品牌，状态色、危险操作和焦点样式沿用共享主题。 */
+:root[data-theme] {
   --iquji-color-action-primary: #2563eb;
   --iquji-color-action-primary-hover: #1d4ed8;
-  --iquji-color-primary: #2563eb;
+  --iquji-color-accent-soft: var(--iquji-color-info-fill);
+  --iquji-color-focus: var(--iquji-color-accent);
+  --iquji-color-control-focus-border: var(--iquji-color-focus);
+  --iquji-color-selection: color-mix(in srgb, var(--iquji-color-accent) 20%, transparent);
+}
 
-  /* 危险与告警操作色。 */
-  --iquji-color-action-danger: #dc2626;
-  --iquji-color-action-danger-hover: #b91c1c;
-
-  --iquji-focus-ring: 3px solid rgba(37, 99, 235, 0.25);
+:root[data-theme="light"] {
+  --iquji-color-accent: var(--iquji-color-action-primary);
+  --iquji-color-accent-strong: var(--iquji-color-action-primary-hover);
 }
 
 :root[data-theme="dark"] {
-  --iquji-color-accent: #3b82f6;
-  --iquji-color-accent-strong: #60a5fa;
-  --iquji-color-accent-contrast: #0f172a;
-  --iquji-color-accent-soft: #1e293b;
-
-  --iquji-color-action-primary: #3b82f6;
-  --iquji-color-action-primary-hover: #60a5fa;
-  --iquji-color-primary: #3b82f6;
-
-  --iquji-color-action-danger: #ef4444;
-  --iquji-color-action-danger-hover: #dc2626;
-
-  --iquji-focus-ring: 3px solid rgba(59, 130, 246, 0.35);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme]) {
-    --iquji-color-accent: #3b82f6;
-    --iquji-color-accent-strong: #60a5fa;
-    --iquji-color-accent-contrast: #0f172a;
-    --iquji-color-accent-soft: #1e293b;
-
-    --iquji-color-action-primary: #3b82f6;
-    --iquji-color-action-primary-hover: #60a5fa;
-    --iquji-color-primary: #3b82f6;
-
-    --iquji-color-action-danger: #ef4444;
-    --iquji-color-action-danger-hover: #dc2626;
-
-    --iquji-focus-ring: 3px solid rgba(59, 130, 246, 0.35);
-  }
+  --iquji-color-accent: var(--iquji-color-info-text);
+  --iquji-color-accent-strong: var(--iquji-color-info-text);
 }

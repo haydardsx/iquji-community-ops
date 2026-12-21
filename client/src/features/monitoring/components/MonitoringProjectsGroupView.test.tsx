@@ -10,7 +10,7 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 
 describe("MonitoringProjectsGroupView 应用运行状态展示", () => {
-  it("当应用状态为 success 时展示绿色 success 状态及呼吸灯", () => {
+  it("应用运行时显示共享成功状态圆点与文字", () => {
     const markup = renderToStaticMarkup(
       <QueryClientProvider client={new QueryClient()}>
         <IqujiOverlayProvider>
@@ -36,8 +36,7 @@ describe("MonitoringProjectsGroupView 应用运行状态展示", () => {
       </QueryClientProvider>,
     );
 
-    expect(markup).toContain('class="ops-status-dot ops-status-dot--pulse" data-tone="success"');
-    expect(markup).toContain('data-tone="success"');
+    expect(markup).toContain('data-tone="success" data-variant="dot"');
     expect(markup).toContain("运行中");
     expect(markup).not.toContain('data-tone="neutral"');
   });

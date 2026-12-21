@@ -1,4 +1,4 @@
-import { createTranslator } from "@iquji-community/web-i18n";
+import { createIqujiTranslator } from "@iquji-community/web-i18n";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { opsCatalogs } from "@/shared/i18n";
@@ -6,7 +6,7 @@ import { ApiError, errorMessage, operationErrorMessage } from "./client";
 
 describe("结构化操作阻断原因", () => {
   it("用当前语言说明旧部署的版本与网关路由冲突", () => {
-    const english = createTranslator(opsCatalogs["en-US"]);
+    const english = createIqujiTranslator(opsCatalogs["en-US"]);
     for (const [code, zh, en] of [
       ["DEPLOYMENT_REVISION_CONFLICT", "远端部署版本", "remote deployment has changed"],
       ["DEPLOYMENT_ROUTE_CONFLICT", "路由版本", "current route on the gateway"],
@@ -227,7 +227,7 @@ it("数据契约错误展示当前语言说明，不泄露校验 JSON", () => {
   const result = z.object({ config: z.record(z.unknown()) }).safeParse({ config: null });
   if (result.success) throw new Error("应拒绝 null");
   expect(errorMessage(result.error)).toBe("返回的数据格式有误，请刷新后重试。");
-  expect(errorMessage(result.error, createTranslator(opsCatalogs["en-US"]))).toContain(
+  expect(errorMessage(result.error, createIqujiTranslator(opsCatalogs["en-US"]))).toContain(
     "unexpected format",
   );
 });

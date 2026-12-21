@@ -102,22 +102,10 @@
   border-color: var(--iquji-color-muted);
 }
 
-/* 激活态：左侧指示条与浅色微高亮背景 */
+/* 已选资源使用共享强调色。 */
 .ops-selection-card[data-active="true"] {
-  background: var(--iquji-color-surface-hover);
-  border-color: var(--iquji-color-primary, #3b82f6);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
-}
-
-.ops-selection-card[data-active="true"]::before {
-  background: var(--iquji-color-primary, #3b82f6);
-  border-radius: 2px;
-  bottom: 8px;
-  content: "";
-  left: 0;
-  position: absolute;
-  top: 8px;
-  width: 3px;
+  background: var(--iquji-color-accent-soft);
+  border-color: var(--iquji-color-accent);
 }
 
 .ops-selection-card__top-row {

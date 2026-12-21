@@ -32,4 +32,21 @@ it("重新打开的窗口先恢复数据库偏好，再导入当前窗口独有�
     method: "PUT",
     body: { key: "iquops.theme", value: "light" },
   });
+  await saveDesktopPreference(
+    "iquops.homeLayout",
+    JSON.stringify({
+      version: 1,
+      cards: [{ id: "asset.projects", visible: true, size: "medium" }],
+    }),
+  );
+  expect(fetchJson).toHaveBeenLastCalledWith("desktop/preferences", {
+    method: "PUT",
+    body: {
+      key: "iquops.homeLayout",
+      value: JSON.stringify({
+        version: 1,
+        cards: [{ id: "asset.projects", visible: true, size: "medium" }],
+      }),
+    },
+  });
 });

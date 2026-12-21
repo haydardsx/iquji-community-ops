@@ -1,13 +1,15 @@
 import {
-  type ColumnDef,
-  IconButton,
   IqujiBadge,
   IqujiButton,
-  IqujiConfirmDialog,
-  IqujiDataTable,
   IqujiDropdownMenu,
   IqujiEmptyState,
+  IqujiIconButton,
 } from "@iquji-community/web-component";
+import {
+  IqujiDataTable,
+  type IqujiDataTableColumn,
+} from "@iquji-community/web-component/data-table";
+import { IqujiConfirmDialog } from "@iquji-community/web-component/patterns";
 import { IqujiIcon } from "@iquji-community/web-icons";
 import type { ReactNode } from "react";
 import { useContext, useMemo, useState } from "react";
@@ -103,7 +105,7 @@ export function ProjectRoutesTab({
       /* 统一确认链路保留原 ID。 */
     }
   };
-  const columns: ColumnDef<RouteRow>[] = [
+  const columns: IqujiDataTableColumn<RouteRow>[] = [
     {
       id: "address",
       header: t("projects.domainLabel"),
@@ -171,7 +173,7 @@ export function ProjectRoutesTab({
           <IqujiDropdownMenu
             ariaLabel={t("projects.routesActions")}
             trigger={
-              <IconButton
+              <IqujiIconButton
                 disabled={unresolved}
                 label={t("projects.routesActions")}
                 icon={<IqujiIcon decorative name="more" />}
@@ -206,7 +208,7 @@ export function ProjectRoutesTab({
   return (
     <div className="ops-workspace-stack">
       <PluginActionSlot>
-        <IconButton
+        <IqujiIconButton
           compact
           variant="ghost"
           icon={<IqujiIcon decorative name="plus" />}

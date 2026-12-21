@@ -1,4 +1,8 @@
-import { type ColumnDef, IqujiDataTable, IqujiInput } from "@iquji-community/web-component";
+import { IqujiInput } from "@iquji-community/web-component";
+import {
+  IqujiDataTable,
+  type IqujiDataTableColumn,
+} from "@iquji-community/web-component/data-table";
 import type { Application, ProjectWorkspace } from "@/contracts/types";
 import { useI18n } from "@/shared/i18n";
 import { AssetOverviewTableSlot } from "./AssetOverviewSection";
@@ -19,7 +23,7 @@ export function ProjectGeneralTab({
   const filtered = applications.filter((item) =>
     item.name.toLowerCase().includes(search.trim().toLowerCase()),
   );
-  const columns: ColumnDef<Application>[] = [
+  const columns: IqujiDataTableColumn<Application>[] = [
     {
       accessorKey: "name",
       header: t("apps.title"),

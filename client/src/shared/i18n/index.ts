@@ -1,15 +1,15 @@
 import {
   IQUJI_LOCALES,
   IqujiLocaleProvider,
-  type Locale,
-  type MessageCatalog,
-  type MessageValues,
+  type IqujiMessageCatalog,
+  type IqujiMessageValues,
+  type IqujiLocale as Locale,
   useIqujiLocale,
 } from "@iquji-community/web-i18n";
 import { enUS } from "./locales/en-US";
 import { type OpsMessageKey, zhCN } from "./locales/zh-CN";
 
-export const opsCatalogs: Readonly<Record<Locale, MessageCatalog<OpsMessageKey>>> = {
+export const opsCatalogs: Readonly<Record<Locale, IqujiMessageCatalog<OpsMessageKey>>> = {
   "zh-CN": zhCN,
   "en-US": enUS,
 };
@@ -17,7 +17,7 @@ export const opsCatalogs: Readonly<Record<Locale, MessageCatalog<OpsMessageKey>>
 export type { OpsMessageKey };
 
 export type TranslateFn = {
-  (key: OpsMessageKey, values?: MessageValues): string;
+  (key: OpsMessageKey, values?: IqujiMessageValues): string;
   (key: string, values?: any): string;
 };
 

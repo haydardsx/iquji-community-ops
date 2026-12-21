@@ -60,7 +60,7 @@
   font-size: var(--iquji-font-size-body-md);
   font-weight: 600;
   gap: var(--iquji-space-1);
-  line-height: var(--iquji-line-height-body);
+  line-height: var(--iquji-line-height-body-md);
   margin: 0;
   min-width: 0;
 }
@@ -170,7 +170,7 @@
 
 /* 面板内嵌命令编辑区样式 */
 .ops-command-embedded {
-  border-top: 1px solid var(--iquji-color-border-subtle, var(--iquji-color-border));
+  border-top: 1px solid var(--iquji-color-border);
   display: flex;
   flex-direction: column;
   gap: var(--iquji-space-3);
@@ -212,7 +212,7 @@
 }
 
 .ops-field-error {
-  color: var(--iquji-color-danger, #ef4444);
+  color: var(--iquji-color-critical-text);
   font-size: var(--iquji-font-size-caption, 12px);
   margin: 0;
 }
@@ -228,7 +228,7 @@
 .ops-routes-panel__gateway-bar {
   align-items: center;
   background: var(--iquji-color-surface-muted, rgba(0, 0, 0, 0.02));
-  border: 1px solid var(--iquji-color-border-subtle, #e5e7eb);
+  border: 1px solid var(--iquji-color-border);
   border-radius: var(--iquji-radius-control, 8px);
   display: flex;
   flex-wrap: wrap;
@@ -268,7 +268,7 @@
 }
 
 .ops-routes-icon--ready {
-  color: var(--iquji-color-positive, #059669);
+  color: var(--iquji-color-positive-text);
 }
 
 .ops-routes-icon--info {
@@ -284,7 +284,7 @@
 }
 
 .ops-routes-panel__table-wrapper .iquji-data-table {
-  border: 1px solid var(--iquji-color-border-subtle, #e5e7eb);
+  border: 1px solid var(--iquji-color-border);
   border-radius: var(--iquji-radius-control, 8px);
 }
 
@@ -356,7 +356,7 @@
   align-items: center;
   color: var(--iquji-color-text);
   display: inline-flex;
-  font-size: var(--iquji-font-size-section, 15px);
+  font-size: var(--iquji-font-size-body-lg);
   font-weight: 600;
   gap: var(--iquji-space-2, 8px);
   margin: 0;

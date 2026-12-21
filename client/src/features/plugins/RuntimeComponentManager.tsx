@@ -1,9 +1,5 @@
-import {
-  IqujiBadge,
-  IqujiButton,
-  IqujiConfirmDialog,
-  useIqujiNotification,
-} from "@iquji-community/web-component";
+import { IqujiBadge, IqujiButton, useIqujiNotification } from "@iquji-community/web-component";
+import { IqujiConfirmDialog } from "@iquji-community/web-component/patterns";
 import { IqujiIcon } from "@iquji-community/web-icons";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";

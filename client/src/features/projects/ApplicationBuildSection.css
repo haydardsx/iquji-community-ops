@@ -23,7 +23,7 @@
 }
 
 .ops-build-panel__title {
-  font-size: var(--iquji-font-size-body, 15px);
+  font-size: var(--iquji-font-size-body-md);
   font-weight: 600;
   color: var(--iquji-color-text);
   line-height: 1.4;
@@ -31,7 +31,7 @@
 }
 
 .ops-build-panel__desc {
-  font-size: 13px;
+  font-size: var(--iquji-font-size-body-sm);
   color: var(--iquji-color-muted);
   line-height: 1.5;
   margin: 0;
@@ -79,7 +79,7 @@
 
 .ops-build-status-banner {
   align-items: center;
-  border: 1px solid var(--iquji-color-border-subtle, #e5e7eb);
+  border: 1px solid var(--iquji-color-border);
   border-radius: var(--iquji-radius-control, 8px);
   display: flex;
   flex-wrap: wrap;
@@ -109,7 +109,7 @@
 
 .ops-build-status-banner[data-tone="muted"] {
   background: var(--iquji-color-surface-muted, rgba(0, 0, 0, 0.02));
-  border-color: var(--iquji-color-border-subtle, #e5e7eb);
+  border-color: var(--iquji-color-border);
   color: var(--iquji-color-muted, #64748b);
 }
 
@@ -132,13 +132,13 @@
 }
 
 .ops-build-status-banner__icon-badge[data-tone="ready"] {
-  background: rgba(16, 185, 129, 0.12);
-  color: var(--iquji-color-positive, #059669);
+  background: var(--iquji-color-positive-fill);
+  color: var(--iquji-color-positive-text);
 }
 
 .ops-build-status-banner__icon-badge[data-tone="warning"] {
-  background: rgba(245, 158, 11, 0.12);
-  color: #d97706;
+  background: var(--iquji-color-warning-fill);
+  color: var(--iquji-color-warning-text);
 }
 
 .ops-build-status-banner__icon-badge[data-tone="muted"] {
@@ -147,7 +147,7 @@
 }
 
 .ops-build-status-banner__icon-badge[data-tone="active"] {
-  background: rgba(37, 99, 235, 0.12);
+  background: var(--iquji-color-info-fill);
   color: var(--iquji-color-accent, #2563eb);
 }
 
@@ -173,7 +173,7 @@
 .ops-build-status-banner__chip {
   align-items: center;
   background: var(--iquji-color-surface, #ffffff);
-  border: 1px solid var(--iquji-color-border-subtle, #e5e7eb);
+  border: 1px solid var(--iquji-color-border);
   border-radius: 999px;
   color: var(--iquji-color-muted, #64748b);
   display: inline-flex;
@@ -192,7 +192,7 @@
 
 .ops-build-status-banner__title {
   color: var(--iquji-color-text, #111827);
-  font-size: 14px;
+  font-size: var(--iquji-font-size-body-md);
   font-weight: 600;
   line-height: 1.4;
   margin: 0;
@@ -200,7 +200,7 @@
 
 .ops-build-status-banner__text {
   color: var(--iquji-color-muted, #64748b);
-  font-size: 13px;
+  font-size: var(--iquji-font-size-body-sm);
   line-height: 1.4;
   margin: 0;
 }
@@ -262,7 +262,7 @@
 /* 独立卡片化构建记录 */
 .ops-build-card {
   background: var(--iquji-color-surface, #ffffff);
-  border: 1px solid var(--iquji-color-border-subtle);
+  border: 1px solid var(--iquji-color-border);
   border-radius: var(--iquji-radius-md, 8px);
   display: flex;
   flex-direction: column;
@@ -307,17 +307,17 @@
 }
 
 .ops-build-card__icon-wrap[data-status="succeeded"] {
-  background: var(--iquji-color-positive-subtle, rgba(16, 185, 129, 0.1));
-  color: var(--iquji-color-positive, #10b981);
+  background: var(--iquji-color-positive-fill);
+  color: var(--iquji-color-positive-text);
 }
 
 .ops-build-card__icon-wrap[data-status="failed"] {
-  background: var(--iquji-color-critical-subtle, rgba(239, 68, 68, 0.1));
-  color: var(--iquji-color-critical, #ef4444);
+  background: var(--iquji-color-critical-fill);
+  color: var(--iquji-color-critical-text);
 }
 
 .ops-build-card__icon-wrap[data-status="cancelled"] {
-  background: var(--iquji-color-surface-subtle, rgba(0, 0, 0, 0.05));
+  background: var(--iquji-color-surface-muted);
   color: var(--iquji-color-muted, #94a3b8);
 }
 
@@ -364,7 +364,7 @@
 
 .ops-build-card__title {
   color: var(--iquji-color-text);
-  font-size: var(--iquji-font-size-body, 14px);
+  font-size: var(--iquji-font-size-body-md);
   font-weight: 600;
   line-height: 1.4;
   margin: 0;
@@ -418,18 +418,18 @@
 }
 
 .ops-build-card__callout[data-status="succeeded"] {
-  background: var(--iquji-color-positive-subtle, rgba(16, 185, 129, 0.05));
+  background: var(--iquji-color-positive-fill);
   border: 1px solid var(--iquji-color-positive-border, rgba(16, 185, 129, 0.15));
 }
 
 .ops-build-card__callout[data-status="failed"] {
-  background: var(--iquji-color-critical-subtle, rgba(239, 68, 68, 0.04));
+  background: var(--iquji-color-critical-fill);
   border: 1px solid var(--iquji-color-critical-border, rgba(239, 68, 68, 0.14));
 }
 
 .ops-build-card__callout[data-status="cancelled"] {
-  background: var(--iquji-color-surface-subtle, rgba(0, 0, 0, 0.03));
-  border: 1px solid var(--iquji-color-border-subtle);
+  background: var(--iquji-color-surface-muted);
+  border: 1px solid var(--iquji-color-border);
 }
 
 .ops-build-card__callout[data-status="executing"],
@@ -438,7 +438,7 @@
 .ops-build-card__callout[data-status="verifying"],
 .ops-build-card__callout[data-status="pending"] {
   background: var(--iquji-color-accent-soft, rgba(37, 99, 235, 0.05));
-  border: 1px solid rgba(37, 99, 235, 0.15);
+  border: 1px solid var(--iquji-color-info-border);
 }
 
 .ops-build-card__result {
@@ -455,12 +455,12 @@
 }
 
 .ops-build-card__code {
-  background: rgba(239, 68, 68, 0.1);
-  border: 1px solid rgba(239, 68, 68, 0.2);
+  background: var(--iquji-color-critical-fill);
+  border: 1px solid var(--iquji-color-critical-border);
   border-radius: var(--iquji-radius-sm, 4px);
-  color: var(--iquji-color-critical, #dc2626);
+  color: var(--iquji-color-critical-text);
   font-family: var(--iquji-font-mono, monospace);
-  font-size: 11px;
+  font-size: var(--iquji-font-size-micro);
   font-weight: 500;
   letter-spacing: 0.02em;
   padding: 1px 6px;
@@ -468,8 +468,8 @@
 
 /* 元数据网格（Commit / Image / Task ID） */
 .ops-build-card__meta-grid {
-  background: var(--iquji-color-surface-subtle, rgba(0, 0, 0, 0.02));
-  border: 1px solid var(--iquji-color-border-subtle);
+  background: var(--iquji-color-surface-muted);
+  border: 1px solid var(--iquji-color-border);
   border-radius: var(--iquji-radius-sm, 6px);
   display: grid;
   gap: var(--iquji-space-2, 8px);
@@ -502,7 +502,7 @@
 /* 卡片操作底栏 */
 .ops-build-card__actions {
   align-items: center;
-  border-top: 1px solid var(--iquji-color-border-subtle);
+  border-top: 1px solid var(--iquji-color-border);
   display: flex;
   flex-wrap: wrap;
   gap: var(--iquji-space-2, 8px);
@@ -542,7 +542,7 @@
 
 .ops-build-empty__title {
   color: var(--iquji-color-text);
-  font-size: var(--iquji-font-size-body, 14px);
+  font-size: var(--iquji-font-size-body-md);
   font-weight: 600;
   margin: 0;
 }
@@ -557,7 +557,7 @@
 
 .ops-build-log {
   background: var(--iquji-color-surface-muted, #1e293b);
-  border: 1px solid var(--iquji-color-border-subtle);
+  border: 1px solid var(--iquji-color-border);
   border-radius: var(--iquji-radius-control, 6px);
   color: var(--iquji-color-text, #f8fafc);
   font-family: var(--iquji-font-mono, monospace);

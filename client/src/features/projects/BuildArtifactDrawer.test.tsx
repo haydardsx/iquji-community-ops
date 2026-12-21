@@ -30,7 +30,7 @@ describe("构建结果已读", () => {
       run,
       content: kind === "console" ? "build completed" : { status: "succeeded" },
     });
-    renderToStaticMarkup(
+    const markup = renderToStaticMarkup(
       <QueryClientProvider client={client}>
         <IqujiOverlayProvider>
           <BuildArtifactDrawer
@@ -39,7 +39,9 @@ describe("构建结果已读", () => {
           />
         </IqujiOverlayProvider>
       </QueryClientProvider>,
+      "en-US",
     );
+    if (kind === "console") expect(markup).toContain('aria-label="Search logs"');
     expect(useOperationLogRead).toHaveBeenCalledWith(
       run,
       kind === "console",

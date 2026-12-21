@@ -25,7 +25,7 @@
   flex-direction: column;
 }
 .ops-plugin-instance-group + .ops-plugin-instance-group {
-  border-top: 1px solid var(--iquji-color-border-subtle, var(--iquji-color-border));
+  border-top: 1px solid var(--iquji-color-border);
 }
 .ops-plugin-instance-row__title {
   align-items: center;
@@ -52,7 +52,7 @@
 
 .ops-runtime-rows .ops-service-row {
   padding: var(--iquji-space-3, 12px) var(--iquji-space-4, 16px);
-  border-bottom: 1px solid var(--iquji-color-border-subtle, var(--iquji-color-border));
+  border-bottom: 1px solid var(--iquji-color-border);
 }
 .ops-runtime-rows .ops-service-row:last-child {
   border-bottom: 0;
@@ -62,7 +62,7 @@
   flex-direction: column;
   gap: var(--iquji-space-2, 8px);
   padding: var(--iquji-space-3, 12px) var(--iquji-space-4, 16px);
-  border-bottom: 1px solid var(--iquji-color-border-subtle, var(--iquji-color-border));
+  border-bottom: 1px solid var(--iquji-color-border);
 }
 
 .ops-plugin-instance-config {
@@ -113,7 +113,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  border-bottom: 1px solid var(--iquji-color-border-subtle, var(--iquji-color-border));
+  border-bottom: 1px solid var(--iquji-color-border);
   padding: 12px 0;
   min-width: 0;
 }
