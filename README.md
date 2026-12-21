@@ -99,6 +99,8 @@ iquops-mcp call tutorial_hint '{"target":"project-create","step":"name","message
 
 ## Built with iQuji Community Web
 
+[UI and release checks](CONTRIBUTING.md#client-ui)
+
 The React client uses nine MIT-licensed npm packages from [iQuji Community Web](https://github.com/haydardsx/iquji-community-web). The lockfile pins all nine to `0.4.0`.
 
 | Package | Where it is used |
