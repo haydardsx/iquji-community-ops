@@ -60,7 +60,7 @@ Use maintenance releases for exclusive published ports, single-writer storage or
 | Certificates | ACME accounts, HTTP-01 issuance, renewal and certificate delivery |
 | Server monitoring | Independent monitoring agents for CPU, memory, disk and network metrics |
 
-Use the plugin switcher at the top of the left sidebar. Its list follows that plugin's objects: applications and service slots, routes, tunnels, domains/accounts or servers. **Servers & instances** manages where each plugin runs. **Manage packages** at the bottom imports external plugin packages. See the [plugin SDK and installable example](resources/plugins/README.md).
+Use the plugin switcher at the top of the left sidebar. Its list follows that plugin's objects: applications and service slots, routes, tunnels, domains/accounts or servers. **Servers & instances** manages where each plugin runs. **Manage packages** at the bottom imports external plugin packages. See the [plugin SDK and installable example](docs/plugins/README.md).
 
 ![Gateway plugin with project and route navigation, gateway binding and HTTPS route status](resources/screenshots/gateway.png)
 

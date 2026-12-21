@@ -16,6 +16,10 @@ Use [Community Web](https://github.com/haydardsx/iquji-community-web) public exp
 
 Before packaging, check the latest stable Community Web release on npm. Pin matching direct and transitive `@iquji-community/web-*` dependencies, update overrides and `client/bun.lock`, and migrate component APIs, styles and themes. Use the [build instructions](README.md#build-for-personal-use) and run `bun run --cwd client check:boundaries`. Verify desktop and web behavior in both languages and color modes at 375, 768 and 1440 px. Test keyboard focus, unsaved changes, confirmation and log state. Record resolved versions and results. Block packaging until migration and verification pass.
 
+## Local checks
+
+Run `python3 -B .github/scripts/preflight.py` after staging your changes. It checks staged files, links, and resource locations and shows which tests apply. For build commands see the [build instructions](README.md). Keep plugin guides in [docs/plugins](docs/plugins/README.md), configuration in `config/` and fixtures with their tests. Only screenshots referenced by both language editions belong in `resources/screenshots/`. The server ships its Jenkins assets from `server/resources/runtime/`.
+
 ## 参与贡献
 
 欢迎在 GitHub Issues 报告问题。请写明软件版本、操作系统、预期结果，以及用虚构数据复现问题的步骤。安全问题请使用私密报告渠道。[安全报告](SECURITY.md)
@@ -31,6 +35,10 @@ CC BY-NC-ND 4.0 允许为非商业目的制作演绎内容，但不允许分享�
 - 从对应操作进入日志，实际展示正文后才确认已读。引导与直接操作分别授权。
 
 发包前核对 npm 上 Community Web 的最新正式稳定版。对齐并锁定 `@iquji-community/web-*` 直接和传递依赖，更新覆盖项和 `client/bun.lock`，完成 API、样式与主题迁移。按[构建说明](README.zh-CN.md)验证，另运行 `bun run --cwd client check:boundaries`。在桌面与 Web 的 375、768、1440px 宽度实测中英文、明暗、键盘焦点、草稿、确认和日志状态。记录解析版本和结果，未完成适配或验收不得发包。
+
+## 本地检查
+
+暂存改动后运行 `python3 -B .github/scripts/preflight.py`，核对暂存文件、文档链接和资源位置，并查看需要执行的测试。构建命令见[中文说明](README.zh-CN.md)。插件指南放在 [docs/plugins](docs/plugins/README.zh-CN.md)，配置放入 `config/`，夹具与对应测试一起维护。根目录 `resources/screenshots/` 只收录中英文说明均引用的截图。服务端随包提供的 Jenkins 资源放在 `server/resources/runtime/`。
 
 ## 提交与发布前的隐私检查
 
