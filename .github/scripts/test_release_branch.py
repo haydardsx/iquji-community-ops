@@ -48,6 +48,32 @@ class ReleasePolicyTests(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         policy.validate_pull(change, REPO)
 
+    def test_retire_known_metadata_only(self):
+        for name, blob in policy.RETIRED_METADATA.items():
+            entry = b":100644 000000 " + blob + b" 0000000 D\0" + name.encode() + b"\0"
+            for change, allowed in (
+                    (entry, True),
+                    (entry.replace(blob, b"0" * 40), False),
+                    (entry.replace(b"100644 ", b"120000 "), False),
+                    (entry.replace(b"000000 ", b"100644 ", 1), False),
+                    (entry.replace(name.encode(), b"client/package.json"), False),
+                    (entry + entry.replace(name.encode(), b"server/go.sum"), False)):
+                with self.subTest(file=name), patch.object(policy.subprocess, "check_output", return_value=change):
+                    self.assertEqual(policy.maintenance(BASE, HEAD), allowed)
+
+    def test_plugin_guides_move_together_unchanged(self):
+        rows = []
+        for name in sorted(policy.PLUGIN_GUIDES):
+            rows.append(b":100644 000000 abc def D\0" + name.encode() + b"\0")
+            rows.append(b":000000 100644 def abc A\0" + name.replace("resources/", "docs/").encode() + b"\0")
+        move = b"".join(rows)
+        for change, allowed in ((move, True), (b"".join(rows[:2]), False), (b"".join(rows[:3]), False),
+                                (move.replace(b"def abc A", b"def xyz A", 1), False),
+                                (move.replace(b"000000 100644", b"000000 120000", 1), False),
+                                (move.replace(b"000000 100644", b"100644 100644", 1), False)):
+            with self.subTest(change=change), patch.object(policy.subprocess, "check_output", return_value=change):
+                self.assertEqual(policy.maintenance(BASE, HEAD), allowed)
+
     def test_archived_branch_rejects_integrations(self):
         integration = pull("fix/panel", "release/1.2.3")
         with patch.object(policy, "api", return_value=[]):
