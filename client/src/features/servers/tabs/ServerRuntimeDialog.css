@@ -29,8 +29,8 @@
 .ops-server-active-banner-stack {
   display: flex;
   flex-direction: column;
-  gap: var(--iquji-space-2, 8px);
-  margin-bottom: var(--iquji-space-3, 12px);
+  gap: var(--iquji-space-2);
+  margin-bottom: var(--iquji-space-3);
 }
 
 .ops-server-active-banner {

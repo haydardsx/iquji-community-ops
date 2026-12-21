@@ -2,12 +2,14 @@ import {
   IqujiButton,
   IqujiInput,
   IqujiSelect,
-  IqujiSettingsContent,
-  IqujiSettingsLayout,
-  IqujiSettingsNav,
-  type IqujiSettingsNavGroup,
   useIqujiNotification,
 } from "@iquji-community/web-component";
+import { IqujiSettingsLayout } from "@iquji-community/web-component/layouts";
+import {
+  IqujiSettingsContent,
+  IqujiSettingsNav,
+  type IqujiSettingsNavGroup,
+} from "@iquji-community/web-component/patterns";
 import { IqujiIcon, type IqujiIconName } from "@iquji-community/web-icons";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useState } from "react";

@@ -101,7 +101,7 @@ iquops-mcp call tutorial_hint '{"target":"project-create","step":"name","message
 
 [界面与发包验收](CONTRIBUTING.md#客户端界面)
 
-React 客户端使用 [iQuji Community Web](https://github.com/haydardsx/iquji-community-web) 提供的九个 MIT 许可 npm 包，锁文件将它们固定为 `0.4.0`。
+React 客户端使用 [iQuji Community Web](https://github.com/haydardsx/iquji-community-web) 提供的九个 MIT 许可 npm 包。确切版本见[客户端锁文件](client/bun.lock)。
 
 | 包 | 在 iQuji Ops 中的用途 |
 | --- | --- |

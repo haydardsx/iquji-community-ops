@@ -31,6 +31,7 @@ export function SelectionCard({
     <div className="ops-selection-card-container" data-trailing={Boolean(trailing) || undefined}>
       <IqujiButton
         className="ops-selection-card"
+        aria-current={active || undefined}
         data-active={active || undefined}
         disabled={disabled}
         onClick={onClick}

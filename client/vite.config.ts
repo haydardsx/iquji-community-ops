@@ -1,12 +1,27 @@
 import { fileURLToPath, URL } from "node:url";
 
+import { createIqujiThemePrepaintScript } from "@iquji-community/web-theme";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 import { webNotices } from "./scripts/web-notices";
+import { opsTheme } from "./src/app/theme";
 
 export default defineConfig({
   publicDir: false,
-  plugins: [react(), webNotices()],
+  plugins: [
+    react(),
+    webNotices(),
+    {
+      name: "ops-theme-prepaint",
+      transformIndexHtml: () => [
+        {
+          tag: "script",
+          children: createIqujiThemePrepaintScript(opsTheme),
+          injectTo: "head-prepend",
+        },
+      ],
+    },
+  ],
   resolve: {
     dedupe: [
       "react",

@@ -40,7 +40,7 @@
 .ops-plugin-switch-trigger {
   color: var(--iquji-color-text);
   font-weight: 600;
-  font-size: var(--iquji-font-size-body-md, 14px);
+  font-size: var(--iquji-font-size-body-md);
   letter-spacing: -0.01em;
   height: 32px;
   border: 0;

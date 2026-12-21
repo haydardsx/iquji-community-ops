@@ -1,11 +1,9 @@
+import { IqujiButton, IqujiInput } from "@iquji-community/web-component";
 import {
-  type ColumnDef,
-  IqujiButton,
-  IqujiConfirmDialog,
   IqujiDataTable,
-  IqujiInput,
-  IqujiSettingsContent,
-} from "@iquji-community/web-component";
+  type IqujiDataTableColumn,
+} from "@iquji-community/web-component/data-table";
+import { IqujiConfirmDialog, IqujiSettingsContent } from "@iquji-community/web-component/patterns";
 import { IqujiIcon } from "@iquji-community/web-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -64,7 +62,7 @@ export function DomainCertificatesSection() {
   });
   useOperationError(remove.error, t("domains.deleteFailed"));
   const rows = visibleDomainRows(items, collapsed, search);
-  const columns: ColumnDef<(typeof rows)[number]>[] = [
+  const columns: IqujiDataTableColumn<(typeof rows)[number]>[] = [
     {
       id: "name",
       header: t("domains.colDomain"),

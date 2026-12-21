@@ -1,11 +1,13 @@
 import {
-  type ColumnDef,
   IqujiBadge,
   IqujiButton,
-  IqujiDataTable,
   IqujiEmptyState,
   IqujiLoadingState,
 } from "@iquji-community/web-component";
+import {
+  IqujiDataTable,
+  type IqujiDataTableColumn,
+} from "@iquji-community/web-component/data-table";
 import { IqujiIcon } from "@iquji-community/web-icons";
 import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useMemo, useState } from "react";
@@ -66,7 +68,7 @@ export function MonitoringServersTable({
     });
   }, [items, onlyAbnormal, searchKeyword]);
 
-  const columns = useMemo<ColumnDef<MonitoringServer>[]>(
+  const columns = useMemo<IqujiDataTableColumn<MonitoringServer>[]>(
     () => [
       {
         accessorKey: "serverName",
@@ -104,7 +106,10 @@ export function MonitoringServersTable({
                       background: "transparent",
                       cursor: "pointer",
                       padding: 0,
-                      color: copiedHost === publicHost ? "#10b981" : "var(--iquji-color-muted)",
+                      color:
+                        copiedHost === publicHost
+                          ? "var(--iquji-color-positive-text)"
+                          : "var(--iquji-color-muted)",
                       display: "inline-flex",
                       alignItems: "center",
                     }}
@@ -209,7 +214,7 @@ export function MonitoringServersTable({
               {version ? (
                 <span
                   style={{
-                    fontFamily: "var(--iquji-font-mono, monospace)",
+                    fontFamily: "var(--iquji-font-mono)",
                     fontSize: 11,
                     color: "var(--iquji-color-muted)",
                   }}

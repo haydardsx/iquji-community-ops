@@ -1,10 +1,5 @@
-import {
-  IqujiButton,
-  IqujiConfirmDialog,
-  IqujiField,
-  IqujiSelect,
-  IqujiTag,
-} from "@iquji-community/web-component";
+import { IqujiButton, IqujiField, IqujiSelect, IqujiTag } from "@iquji-community/web-component";
+import { IqujiConfirmDialog } from "@iquji-community/web-component/patterns";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import type { Certificate, Domain, OperationRun, Server } from "@/contracts/types";

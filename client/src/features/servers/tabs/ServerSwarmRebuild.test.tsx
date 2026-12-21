@@ -1,4 +1,4 @@
-import type { IqujiConfirmDialogProps } from "@iquji-community/web-component";
+import type { IqujiConfirmDialogProps } from "@iquji-community/web-component/patterns";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Server } from "@/contracts/types";
 import type { ConfirmedOperationInput } from "@/shared/operations/confirmed-operation";
@@ -21,8 +21,8 @@ const mocks = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("@iquji-community/web-component", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@iquji-community/web-component")>()),
+vi.mock("@iquji-community/web-component/patterns", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@iquji-community/web-component/patterns")>()),
   IqujiConfirmDialog: (props: IqujiConfirmDialogProps) => {
     mocks.dialog = props;
     return <div>{props.children}</div>;

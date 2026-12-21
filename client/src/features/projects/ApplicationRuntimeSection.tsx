@@ -1,14 +1,16 @@
 import {
-  type ColumnDef,
   IqujiAsyncStateFrame,
   IqujiBadge,
   IqujiButton,
-  IqujiConfirmDialog,
-  IqujiDataTable,
   IqujiDiagnosticBanner,
   IqujiDropdownMenu,
   IqujiTag,
 } from "@iquji-community/web-component";
+import {
+  IqujiDataTable,
+  type IqujiDataTableColumn,
+} from "@iquji-community/web-component/data-table";
+import { IqujiConfirmDialog } from "@iquji-community/web-component/patterns";
 import { IqujiIcon } from "@iquji-community/web-icons";
 import { useMemo, useState } from "react";
 import type { ApplicationRuntime, Server, SwarmServiceConfig } from "@/contracts/types";
@@ -142,7 +144,7 @@ export function ApplicationRuntimeSection({
     }
   };
 
-  const columns: ColumnDef<RuntimeRow>[] = [
+  const columns: IqujiDataTableColumn<RuntimeRow>[] = [
     {
       id: "service",
       header: t("projects.serviceRuntimeCol"),

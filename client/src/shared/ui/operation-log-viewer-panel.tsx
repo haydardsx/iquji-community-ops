@@ -1,9 +1,6 @@
-import {
-  IqujiBadge,
-  IqujiButton,
-  IqujiConfirmDialog,
-  IqujiLogViewer,
-} from "@iquji-community/web-component";
+import { IqujiBadge, IqujiButton } from "@iquji-community/web-component";
+import { IqujiLogViewer } from "@iquji-community/web-component/log-viewer";
+import { IqujiConfirmDialog } from "@iquji-community/web-component/patterns";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import type { OperationRun } from "@/contracts/types";

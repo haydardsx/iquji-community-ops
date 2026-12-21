@@ -6,9 +6,9 @@ import { OperationLogViewerPanel } from "./operation-log-viewer-panel";
 
 vi.mock("@/shared/operations/use-operation-log-read", () => ({ useOperationLogRead: vi.fn() }));
 vi.mock("@/shared/ui/use-operation-feedback", () => ({ useOperationError: vi.fn() }));
+vi.mock("@iquji-community/web-component/log-viewer", () => ({ IqujiLogViewer: () => null }));
+vi.mock("@iquji-community/web-component/patterns", () => ({ IqujiConfirmDialog: () => null }));
 vi.mock("@iquji-community/web-component", () => ({
-  IqujiLogViewer: () => null,
-  IqujiConfirmDialog: () => null,
   IqujiButton: () => null,
   IqujiBadge: () => null,
 }));

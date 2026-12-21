@@ -12,6 +12,11 @@ vi.mock("@iquji-community/web-component", async (importOriginal) => {
         {children}
       </div>
     ),
+  };
+});
+
+vi.mock("@iquji-community/web-component/patterns", () => {
+  return {
     IqujiFormDialog: ({
       open,
       title,

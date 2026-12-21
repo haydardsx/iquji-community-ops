@@ -1,7 +1,7 @@
 import {
-  IconButton,
   IqujiButton,
   IqujiEmptyState,
+  IqujiIconButton,
   IqujiInput,
   IqujiLoadingState,
 } from "@iquji-community/web-component";
@@ -137,7 +137,7 @@ export function PluginProjectResources({
                 className="ops-plugin-project-row"
                 data-active={(selectedProject && !applicationId) || undefined}
               >
-                <IconButton
+                <IqujiIconButton
                   compact
                   variant="ghost"
                   className="ops-plugin-project-toggle"
@@ -202,7 +202,7 @@ export function PluginProjectResources({
                           undefined
                         }
                       >
-                        <IconButton
+                        <IqujiIconButton
                           compact
                           variant="ghost"
                           className="ops-plugin-project-toggle"

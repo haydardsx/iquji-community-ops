@@ -29,6 +29,8 @@ export const zhCNCommon = {
   "nav.skipToContent": "跳到主要内容",
 
   // 窗口与 Shell
+  "shell.focusPrimary": "专注详情",
+  "shell.restoreLayout": "恢复布局",
   "shell.back": "后退",
   "shell.forward": "前进",
   "shell.expandSidebar": "展开侧边栏",

@@ -1,4 +1,9 @@
-import { IconButton, IqujiField, IqujiInput, IqujiSelect } from "@iquji-community/web-component";
+import {
+  IqujiField,
+  IqujiIconButton,
+  IqujiInput,
+  IqujiSelect,
+} from "@iquji-community/web-component";
 import { IqujiIcon } from "@iquji-community/web-icons";
 import type { ReactNode } from "react";
 import { useI18n } from "@/shared/i18n";
@@ -69,7 +74,7 @@ export function TunnelMappingFields({
             value={mapping.targetType}
           />
           {onRemove ? (
-            <IconButton
+            <IqujiIconButton
               compact
               variant="ghost"
               label={t("tunnels.removeMapping")}

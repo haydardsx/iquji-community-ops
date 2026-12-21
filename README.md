@@ -101,7 +101,7 @@ iquops-mcp call tutorial_hint '{"target":"project-create","step":"name","message
 
 [UI and release checks](CONTRIBUTING.md#client-ui)
 
-The React client uses nine MIT-licensed npm packages from [iQuji Community Web](https://github.com/haydardsx/iquji-community-web). The lockfile pins all nine to `0.4.0`.
+The React client uses nine MIT-licensed npm packages from [iQuji Community Web](https://github.com/haydardsx/iquji-community-web). Check the exact versions in the [client lockfile](client/bun.lock).
 
 | Package | Where it is used |
 | --- | --- |

@@ -1,9 +1,5 @@
-import {
-  IqujiButton,
-  IqujiConfirmDialog,
-  IqujiDialog,
-  IqujiSwitch,
-} from "@iquji-community/web-component";
+import { IqujiButton, IqujiDialog, IqujiSwitch } from "@iquji-community/web-component";
+import { IqujiConfirmDialog } from "@iquji-community/web-component/patterns";
 import type { PluginInstance, PluginOperation, PluginPackage } from "@/contracts/plugins";
 import type { Server } from "@/contracts/types";
 import { pluginDisplayName } from "@/features/plugins/plugin-display-name";

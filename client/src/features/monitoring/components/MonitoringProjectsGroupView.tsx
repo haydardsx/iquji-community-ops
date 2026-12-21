@@ -282,7 +282,7 @@ export function MonitoringProjectsGroupView({
 
                       {/* 容器实例 */}
                       <td>
-                        <span style={{ fontFamily: "var(--iquji-font-mono, monospace)" }}>
+                        <span style={{ fontFamily: "var(--iquji-font-mono)" }}>
                           {t("monitoring.instanceCount", { count: app.runningContainers })}
                         </span>
                       </td>
@@ -295,7 +295,7 @@ export function MonitoringProjectsGroupView({
                               display: "inline-flex",
                               alignItems: "center",
                               gap: 4,
-                              color: "#10b981",
+                              color: "var(--iquji-color-positive-text)",
                               fontSize: 12,
                             }}
                           >

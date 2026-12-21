@@ -1,11 +1,11 @@
-import { createHttpTransport } from "@iquji-community/web-network";
+import { createIqujiHttpTransport } from "@iquji-community/web-network";
 import { z } from "zod";
 import { desktopSession } from "@/shared/desktop/window-session";
 import { zhCNOperations } from "@/shared/i18n/locales/zh-CN/operations";
 import { domainRedirectImpact } from "./domain-errors";
 import { jenkinsInstallErrors, operationErrors } from "./operation-errors";
 
-const transport = createHttpTransport({ timeoutMs: 180_000 });
+const transport = createIqujiHttpTransport({ timeoutMs: 180_000 });
 const basePath = "/api";
 
 export type ApiErrorBody = {

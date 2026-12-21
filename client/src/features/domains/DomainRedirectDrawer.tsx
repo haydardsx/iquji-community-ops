@@ -1,10 +1,5 @@
-import {
-  IqujiAlert,
-  IqujiButton,
-  IqujiConfirmDialog,
-  IqujiField,
-  IqujiSelect,
-} from "@iquji-community/web-component";
+import { IqujiAlert, IqujiButton, IqujiField, IqujiSelect } from "@iquji-community/web-component";
+import { IqujiConfirmDialog } from "@iquji-community/web-component/patterns";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import type { Domain, DomainRedirect, Server } from "@/contracts/types";

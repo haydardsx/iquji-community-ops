@@ -187,8 +187,8 @@ button.ops-application-page__back-link:hover {
 }
 
 .ops-application-logs__viewer-wrapper {
-  border: 1px solid var(--iquji-color-border-subtle, #e5e7eb);
-  border-radius: var(--iquji-radius-control, 8px);
+  border: 1px solid var(--iquji-color-border);
+  border-radius: var(--iquji-radius-control);
   display: flex;
   flex-direction: column;
   height: 560px;
@@ -214,8 +214,8 @@ button.ops-application-page__back-link:hover {
 
 .ops-application-logs__pagination-bar {
   align-items: center;
-  background: var(--iquji-color-surface, #ffffff);
-  border-top: 1px solid var(--iquji-color-border-subtle, #e5e7eb);
+  background: var(--iquji-color-surface);
+  border-top: 1px solid var(--iquji-color-border);
   display: flex;
   flex-shrink: 0;
   justify-content: flex-end;
@@ -223,8 +223,8 @@ button.ops-application-page__back-link:hover {
 }
 
 .ops-application-logs__summary {
-  color: var(--iquji-color-muted, #64748b);
-  font-size: var(--iquji-font-size-caption, 12px);
+  color: var(--iquji-color-muted);
+  font-size: var(--iquji-font-size-caption);
 }
 
 .ops-application-page__footer {
@@ -254,11 +254,11 @@ button.ops-application-page__back-link:hover {
   gap: var(--iquji-space-3);
 }
 .ops-route-rule + .ops-route-rule {
-  border-top: 1px solid var(--iquji-color-border-subtle);
+  border-top: 1px solid var(--iquji-color-border);
   padding-top: var(--iquji-space-4);
 }
 .ops-field-error {
-  color: var(--iquji-color-danger);
+  color: var(--iquji-color-critical-text);
   font-size: var(--iquji-font-size-caption);
   margin: var(--iquji-space-1) 0;
 }
@@ -328,20 +328,13 @@ button.ops-application-page__back-link:hover {
   background: var(--iquji-color-surface-hover);
 }
 
-/* 项目行选中态 */
-.ops-tree-row--project[data-selected="true"] {
-  background: var(--iquji-color-surface-hover);
+.ops-tree-row[data-selected="true"] {
+  background: var(--iquji-color-accent-soft);
 }
 
-.ops-tree-row--project[data-selected="true"]::before {
-  background: var(--iquji-color-primary, #3b82f6);
-  border-radius: 2px;
-  bottom: 6px;
-  content: "";
-  left: 0;
-  position: absolute;
-  top: 6px;
-  width: 3px;
+.ops-tree-row[data-selected="true"] :is(.ops-tree-label-btn, .ops-tree-app-btn, .ops-tree-icon) {
+  color: var(--iquji-color-accent-strong);
+  font-weight: var(--iquji-font-weight-semibold);
 }
 
 /* 折叠/展开小箭头 */
@@ -392,7 +385,6 @@ button.ops-application-page__back-link:hover {
   flex-shrink: 0;
 }
 
-.ops-tree-row--project[data-selected="true"] .ops-tree-label-btn,
 .ops-tree-row--project[data-has-child-selected="true"] .ops-tree-label-btn {
   font-weight: 600;
 }
@@ -406,7 +398,7 @@ button.ops-application-page__back-link:hover {
 
 /* 项目数量小胶囊 */
 .ops-tree-count-pill {
-  background: var(--iquji-color-surface-muted, rgba(0, 0, 0, 0.04));
+  background: var(--iquji-color-surface-muted);
   border-radius: 999px;
   color: var(--iquji-color-muted);
   flex-shrink: 0;
@@ -483,27 +475,6 @@ button.ops-application-page__back-link:hover {
   background: transparent;
 }
 
-.ops-tree-row--app[data-selected="true"] {
-  background: var(--iquji-color-surface-hover);
-  color: var(--iquji-color-primary, #3b82f6);
-}
-
-.ops-tree-row--app[data-selected="true"] .ops-tree-app-btn {
-  color: var(--iquji-color-primary, #3b82f6);
-  font-weight: 600;
-}
-
-.ops-tree-row--app[data-selected="true"]::before {
-  background: var(--iquji-color-primary, #3b82f6);
-  border-radius: 999px;
-  bottom: 7px;
-  content: "";
-  left: 2px;
-  position: absolute;
-  top: 7px;
-  width: 3px;
-}
-
 /* 新建应用项 */
 .ops-tree-row--action {
   min-height: 26px;
@@ -531,7 +502,7 @@ button.ops-application-page__back-link:hover {
 
 .ops-tree-list button.ops-tree-action-btn:hover {
   background: transparent;
-  color: var(--iquji-color-primary, #3b82f6);
+  color: var(--iquji-color-accent);
 }
 
 .ops-tree-row--action:hover {

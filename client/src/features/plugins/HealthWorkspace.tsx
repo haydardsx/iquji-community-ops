@@ -1,4 +1,4 @@
-import { IconButton, IqujiBadge, IqujiButton } from "@iquji-community/web-component";
+import { IqujiBadge, IqujiButton, IqujiIconButton } from "@iquji-community/web-component";
 import { IqujiIcon } from "@iquji-community/web-icons";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -88,7 +88,7 @@ export function HealthWorkspace({ serverId }: { serverId?: string }) {
             </IqujiBadge>
           ) : null}
         </div>
-        <IconButton
+        <IqujiIconButton
           compact
           variant="ghost"
           icon={<IqujiIcon decorative name="refresh" size={16} />}

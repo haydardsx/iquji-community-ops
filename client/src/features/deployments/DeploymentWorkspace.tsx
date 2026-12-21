@@ -1,4 +1,8 @@
-import { IconButton, IqujiEmptyState, IqujiLoadingState } from "@iquji-community/web-component";
+import {
+  IqujiEmptyState,
+  IqujiIconButton,
+  IqujiLoadingState,
+} from "@iquji-community/web-component";
 import { IqujiIcon } from "@iquji-community/web-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -106,7 +110,7 @@ export function DeploymentWorkspace({
   return (
     <div className="ops-stack">
       <PluginActionSlot>
-        <IconButton
+        <IqujiIconButton
           compact
           variant="ghost"
           icon={<IqujiIcon decorative name="plus" />}

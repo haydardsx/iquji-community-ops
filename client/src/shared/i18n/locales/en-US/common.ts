@@ -33,6 +33,8 @@ export const enUSCommon: { [K in keyof typeof zhCNCommon]: string } = {
   "nav.skipToContent": "Skip to main content",
 
   // Window & Shell
+  "shell.focusPrimary": "Focus details",
+  "shell.restoreLayout": "Restore layout",
   "shell.back": "Back",
   "shell.forward": "Forward",
   "shell.expandSidebar": "Expand sidebar",

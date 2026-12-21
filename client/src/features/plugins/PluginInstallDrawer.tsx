@@ -1,7 +1,7 @@
 import {
-  IconButton,
   IqujiButton,
   IqujiEmptyState,
+  IqujiIconButton,
   IqujiLoadingState,
 } from "@iquji-community/web-component";
 import { IqujiIcon } from "@iquji-community/web-icons";
@@ -278,7 +278,7 @@ export function PluginInstallDrawer({
                     >
                       {t("environmentOverview.title")}
                     </IqujiButton>
-                    <IconButton
+                    <IqujiIconButton
                       compact
                       variant="ghost"
                       disabled={busy || probing}

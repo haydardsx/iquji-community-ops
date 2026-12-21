@@ -25,25 +25,25 @@
   flex-direction: column;
 }
 .ops-plugin-instance-group + .ops-plugin-instance-group {
-  border-top: 1px solid var(--iquji-color-border-subtle, var(--iquji-color-border));
+  border-top: 1px solid var(--iquji-color-border);
 }
 .ops-plugin-instance-row__title {
   align-items: center;
   display: inline-flex;
   flex-wrap: wrap;
-  gap: var(--iquji-space-2, 8px);
+  gap: var(--iquji-space-2);
 }
 .ops-plugin-instance-actions {
   align-items: center;
   display: flex;
   flex-wrap: wrap;
-  gap: var(--iquji-space-2, 8px);
+  gap: var(--iquji-space-2);
   justify-content: flex-end;
 }
 .ops-plugin-instance-summary-tags {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--iquji-space-1, 4px) var(--iquji-space-2, 8px);
+  gap: var(--iquji-space-1) var(--iquji-space-2);
   margin-top: 2px;
 }
 .ops-plugin-instance-version {
@@ -51,8 +51,8 @@
 }
 
 .ops-runtime-rows .ops-service-row {
-  padding: var(--iquji-space-3, 12px) var(--iquji-space-4, 16px);
-  border-bottom: 1px solid var(--iquji-color-border-subtle, var(--iquji-color-border));
+  padding: var(--iquji-space-3) var(--iquji-space-4);
+  border-bottom: 1px solid var(--iquji-color-border);
 }
 .ops-runtime-rows .ops-service-row:last-child {
   border-bottom: 0;
@@ -60,9 +60,9 @@
 .ops-runtime-rows__notices {
   display: flex;
   flex-direction: column;
-  gap: var(--iquji-space-2, 8px);
-  padding: var(--iquji-space-3, 12px) var(--iquji-space-4, 16px);
-  border-bottom: 1px solid var(--iquji-color-border-subtle, var(--iquji-color-border));
+  gap: var(--iquji-space-2);
+  padding: var(--iquji-space-3) var(--iquji-space-4);
+  border-bottom: 1px solid var(--iquji-color-border);
 }
 
 .ops-plugin-instance-config {
@@ -113,7 +113,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  border-bottom: 1px solid var(--iquji-color-border-subtle, var(--iquji-color-border));
+  border-bottom: 1px solid var(--iquji-color-border);
   padding: 12px 0;
   min-width: 0;
 }

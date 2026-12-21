@@ -28,9 +28,9 @@
 
 .ops-probe-header__icon {
   align-items: center;
-  background: var(--iquji-color-warning-fill, var(--iquji-color-neutral-fill));
+  background: var(--iquji-color-warning-fill);
   border-radius: var(--iquji-radius-panel);
-  color: var(--iquji-color-warning-text, var(--iquji-color-muted));
+  color: var(--iquji-color-warning-text);
   display: inline-flex;
   flex-shrink: 0;
   height: 36px;
