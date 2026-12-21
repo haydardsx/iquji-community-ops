@@ -4,11 +4,13 @@ import {
   IqujiButton,
   IqujiDiagnosticBanner,
   IqujiField,
-  IqujiFormSteps,
   IqujiInput,
+} from "@iquji-community/web-component";
+import {
+  IqujiFormSteps,
   IqujiSettingsSelectRow,
   IqujiSettingsSwitchRow,
-} from "@iquji-community/web-component";
+} from "@iquji-community/web-component/patterns";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { errorMessage } from "@/shared/api/client";

@@ -1,10 +1,8 @@
+import { IqujiButton, IqujiDiagnosticBanner, IqujiTag } from "@iquji-community/web-component";
 import {
-  type ColumnDef,
-  IqujiButton,
   IqujiDataTable,
-  IqujiDiagnosticBanner,
-  IqujiTag,
-} from "@iquji-community/web-component";
+  type IqujiDataTableColumn,
+} from "@iquji-community/web-component/data-table";
 import { IqujiIcon } from "@iquji-community/web-icons";
 import { useMemo, useState } from "react";
 import type { ApplicationDeploymentConfig } from "@/contracts/types";
@@ -61,7 +59,7 @@ export function ApplicationContainerOverview({
   const legacyPort = values.containerPort;
   const strategy = values.releaseStrategy;
 
-  const portColumns: ColumnDef<NamedPortRow>[] = useMemo(
+  const portColumns: IqujiDataTableColumn<NamedPortRow>[] = useMemo(
     () => [
       {
         id: "name",
@@ -86,7 +84,7 @@ export function ApplicationContainerOverview({
     [t],
   );
 
-  const volumeColumns: ColumnDef<VolumeRow>[] = useMemo(
+  const volumeColumns: IqujiDataTableColumn<VolumeRow>[] = useMemo(
     () => [
       {
         id: "name",

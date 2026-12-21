@@ -3,8 +3,8 @@
 /* 抽屉顶部环境模板卡片 */
 .ops-form-hero {
   align-items: center;
-  background: var(--iquji-color-fill-secondary);
-  border: 1px solid var(--iquji-color-border-subtle);
+  background: var(--iquji-color-surface-muted);
+  border: 1px solid var(--iquji-color-border);
   border-radius: var(--iquji-radius-panel);
   display: flex;
   gap: var(--iquji-space-3);
@@ -13,10 +13,10 @@
 
 .ops-form-hero__icon {
   align-items: center;
-  background: var(--iquji-color-fill-active);
-  border: 1px solid var(--iquji-color-border-subtle);
+  background: var(--iquji-color-accent-soft);
+  border: 1px solid var(--iquji-color-border);
   border-radius: 6px;
-  color: var(--iquji-color-brand, #2563eb);
+  color: var(--iquji-color-accent);
   display: flex;
   flex-shrink: 0;
   height: 40px;
@@ -43,7 +43,7 @@
   color: var(--iquji-color-text);
   font-size: var(--iquji-font-size-body-md);
   font-weight: 600;
-  line-height: var(--iquji-line-height-body);
+  line-height: var(--iquji-line-height-body-md);
   margin: 0;
 }
 
@@ -71,7 +71,7 @@
 .ops-secret-field__toggle {
   background: none;
   border: none;
-  color: var(--iquji-color-brand, #2563eb);
+  color: var(--iquji-color-accent);
   cursor: pointer;
   font-size: var(--iquji-font-size-micro);
   line-height: 1;
@@ -100,8 +100,8 @@
 /* 详情抽屉顶部 Header 卡片 */
 .ops-detail-header-card {
   align-items: center;
-  background: var(--iquji-color-fill-secondary);
-  border: 1px solid var(--iquji-color-border-subtle);
+  background: var(--iquji-color-surface-muted);
+  border: 1px solid var(--iquji-color-border);
   border-radius: var(--iquji-radius-panel);
   display: flex;
   flex-wrap: wrap;
@@ -119,10 +119,10 @@
 
 .ops-detail-header-card__icon {
   align-items: center;
-  background: var(--iquji-color-fill-surface);
-  border: 1px solid var(--iquji-color-border-subtle);
+  background: var(--iquji-color-surface);
+  border: 1px solid var(--iquji-color-border);
   border-radius: var(--iquji-radius-control);
-  color: var(--iquji-color-text-secondary);
+  color: var(--iquji-color-muted);
   display: flex;
   height: 28px;
   justify-content: center;
@@ -131,10 +131,10 @@
 
 .ops-detail-header-card__tag {
   align-items: center;
-  background: var(--iquji-color-fill-surface);
-  border: 1px solid var(--iquji-color-border-subtle);
+  background: var(--iquji-color-surface);
+  border: 1px solid var(--iquji-color-border);
   border-radius: var(--iquji-radius-control);
-  color: var(--iquji-color-text-secondary);
+  color: var(--iquji-color-muted);
   display: inline-flex;
   font-size: var(--iquji-font-size-caption);
   gap: 4px;
@@ -184,8 +184,8 @@
 
 /* 服务访问面板与高亮信息卡片 */
 .ops-access-card {
-  background: var(--iquji-color-fill-secondary);
-  border: 1px solid var(--iquji-color-border-subtle);
+  background: var(--iquji-color-surface-muted);
+  border: 1px solid var(--iquji-color-border);
   border-radius: var(--iquji-radius-panel);
   display: flex;
   flex-direction: column;
@@ -253,23 +253,15 @@
 
 /* 等宽代码字体 */
 .ops-font-mono {
-  font-family: var(
-    --iquji-font-family-mono,
-    ui-monospace,
-    SFMono-Regular,
-    Menlo,
-    Monaco,
-    Consolas,
-    monospace
-  );
+  font-family: var(--iquji-font-mono);
 }
 
 /* 凭据脱敏与指纹一键复制条 */
 .ops-secret-snippet {
   align-items: center;
-  background: var(--iquji-color-fill-secondary, rgba(0, 0, 0, 0.04));
-  border: 1px solid var(--iquji-color-border-subtle);
-  border-radius: var(--iquji-radius-control, 6px);
+  background: var(--iquji-color-surface-muted);
+  border: 1px solid var(--iquji-color-border);
+  border-radius: var(--iquji-radius-control);
   box-sizing: border-box;
   display: inline-flex;
   gap: var(--iquji-space-2);
@@ -281,8 +273,8 @@
 
 .ops-secret-snippet__code {
   color: var(--iquji-color-text);
-  font-family: var(--iquji-font-family-mono, ui-monospace, monospace);
-  font-size: var(--iquji-font-size-caption, 12px);
+  font-family: var(--iquji-font-mono);
+  font-size: var(--iquji-font-size-caption);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -300,17 +292,17 @@
   gap: 4px;
   padding: 2px 4px;
   transition:
-    color 150ms ease,
-    background 150ms ease;
+    color var(--iquji-motion-control) var(--iquji-ease-standard),
+    background var(--iquji-motion-control) var(--iquji-ease-standard);
 }
 
 .ops-secret-snippet__copy-btn:hover {
-  background: var(--iquji-color-fill-hover, rgba(0, 0, 0, 0.06));
+  background: var(--iquji-color-surface-hover);
   color: var(--iquji-color-text);
 }
 
 .ops-secret-snippet__copy-btn.is-copied {
-  color: #10b981;
+  color: var(--iquji-color-positive-text);
 }
 
 .ops-secret-snippet__feedback {
@@ -372,8 +364,8 @@
 
 .ops-table-title-cell__icon {
   align-items: center;
-  background: var(--iquji-color-fill-secondary, rgba(0, 0, 0, 0.03));
-  border: 1px solid var(--iquji-color-border-subtle);
+  background: var(--iquji-color-surface-muted);
+  border: 1px solid var(--iquji-color-border);
   border-radius: 6px;
   color: var(--iquji-color-muted);
   display: flex;
@@ -392,9 +384,9 @@
 
 .ops-secret-tag {
   align-items: center;
-  background: var(--iquji-color-fill-secondary);
-  border: 1px solid var(--iquji-color-border-subtle);
-  border-radius: var(--iquji-radius-pill, 9999px);
+  background: var(--iquji-color-surface-muted);
+  border: 1px solid var(--iquji-color-border);
+  border-radius: var(--iquji-radius-pill);
   color: var(--iquji-color-text);
   display: inline-flex;
   font-size: var(--iquji-font-size-caption);
@@ -405,7 +397,7 @@
 /* 凭据危险与删除卡片 */
 .ops-danger-card {
   background: var(--iquji-color-surface);
-  border: 1px solid var(--iquji-color-border-danger, #fca5a5);
+  border: 1px solid var(--iquji-color-critical-border);
   border-radius: var(--iquji-radius-panel);
   display: flex;
   flex-direction: column;
@@ -415,7 +407,7 @@
 
 .ops-danger-card__header {
   align-items: center;
-  color: var(--iquji-color-danger, #ef4444);
+  color: var(--iquji-color-critical-text);
   display: flex;
   gap: var(--iquji-space-2);
 }
@@ -434,7 +426,7 @@
 }
 
 .ops-secret-blocker-list {
-  color: var(--iquji-color-danger, #ef4444);
+  color: var(--iquji-color-critical-text);
   font-size: var(--iquji-font-size-body-sm);
   margin: var(--iquji-space-2) 0 0;
   padding-left: 1.25rem;
@@ -471,8 +463,8 @@
 
 /* 轮换抽屉状态对比卡片 */
 .ops-rotation-state-card {
-  background: var(--iquji-color-fill-secondary, rgba(0, 0, 0, 0.03));
-  border: 1px solid var(--iquji-color-border-subtle);
+  background: var(--iquji-color-surface-muted);
+  border: 1px solid var(--iquji-color-border);
   border-radius: var(--iquji-radius-panel);
   display: flex;
   flex-direction: column;

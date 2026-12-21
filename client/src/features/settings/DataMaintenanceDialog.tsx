@@ -1,10 +1,10 @@
 import {
-  IconButton,
   IqujiAlert,
   IqujiButton,
   IqujiDiagnosticBanner,
   IqujiDialog,
   IqujiField,
+  IqujiIconButton,
   IqujiInput,
   IqujiLoadingState,
 } from "@iquji-community/web-component";
@@ -224,7 +224,7 @@ export function DataMaintenanceDialog({
                     <div>
                       <span className="ops-bm-phrase-box">
                         <code className="ops-bm-phrase-code">{preview.confirmationPhrase}</code>
-                        <IconButton
+                        <IqujiIconButton
                           compact
                           icon={
                             <IqujiIcon

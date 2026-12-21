@@ -132,7 +132,7 @@
 }
 
 .ops-service-row__icon {
-  color: var(--iquji-color-primary, var(--iquji-color-text));
+  color: var(--iquji-color-accent);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -204,12 +204,12 @@
   padding: 4px 10px;
   font-size: var(--iquji-font-size-caption);
   color: var(--iquji-color-text);
-  transition: all 0.15s ease;
+  transition: all var(--iquji-motion-control) var(--iquji-ease-standard);
 }
 
 .ops-plugin-quick-chip:hover {
-  border-color: var(--iquji-color-primary, #6366f1);
-  color: var(--iquji-color-primary, #6366f1);
+  border-color: var(--iquji-color-accent);
+  color: var(--iquji-color-accent);
 }
 
 .ops-check-list {
@@ -493,7 +493,7 @@
   align-items: center;
   background: var(--iquji-color-surface-muted);
   border-radius: var(--iquji-radius-control);
-  color: var(--iquji-color-primary, var(--iquji-color-text));
+  color: var(--iquji-color-accent);
   display: inline-flex;
   height: 32px;
   justify-content: center;

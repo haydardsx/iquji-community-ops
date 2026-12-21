@@ -1,4 +1,4 @@
-import { IqujiConfirmDialog } from "@iquji-community/web-component";
+import { IqujiConfirmDialog } from "@iquji-community/web-component/patterns";
 import { useEffect, useState } from "react";
 import { matchingPageCatalog, type PageCatalog as Pages } from "@/contracts/pages";
 import {

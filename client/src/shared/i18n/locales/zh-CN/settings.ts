@@ -84,7 +84,7 @@ export const zhCNSettings = {
   "templates.conflicts": "已有相同标识：{ids}",
   "templates.count": "文件中有 {count} 个模板。",
   "settings.appearance": "外观偏好",
-  "settings.appearanceDesc": "主题、密度与界面偏好。",
+  "settings.appearanceDesc": "设置主题和界面语言。",
   "settings.general": "通用设置",
   "settings.generalDesc": "控制面信息与本地服务状态",
   "settings.controlPlaneGroup": "控制面",

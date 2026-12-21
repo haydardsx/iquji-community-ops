@@ -1,6 +1,6 @@
 import { IqujiButton, IqujiDrawer } from "@iquji-community/web-component";
-import { createTerminalConnection } from "@iquji-community/web-network";
 import { IqujiTerminal } from "@iquji-community/web-terminal";
+import { createIqujiTerminalConnection } from "@iquji-community/web-terminal/transport";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ApplicationRuntime, Server } from "@/contracts/types";
 import { testServerConnection, trustServerConnection } from "@/features/servers/connection-api";
@@ -51,9 +51,14 @@ function TerminalConnection({ id, kind, taskId, retry }: Target & { retry: () =>
   const connect = useMemo(
     () =>
       ticket
-        ? createTerminalConnection("/api/servers/terminal-stream", { ticket }, (event) => {
-            const code = event.reason || (event.code === 1000 ? "" : "TERMINAL_CONNECTION_FAILED");
-            setStatus(code ? errorMessage(new Error(code), t) : t("terminal.ended"));
+        ? createIqujiTerminalConnection("/api/servers/terminal-stream", {
+            initialize: ({ cols, rows }) => JSON.stringify({ ticket, cols, rows }),
+            onError: () => setStatus(t("terminal.failed")),
+            onClose: (event) => {
+              const code =
+                event.reason || (event.code === 1000 ? "" : "TERMINAL_CONNECTION_FAILED");
+              setStatus(code ? errorMessage(new Error(code), t) : t("terminal.ended"));
+            },
           })
         : undefined,
     [ticket, t],

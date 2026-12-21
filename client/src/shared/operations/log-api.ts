@@ -1,4 +1,4 @@
-import type { IqujiLogLevel } from "@iquji-community/web-component";
+import type { IqujiLogLevel } from "@iquji-community/web-component/log-viewer";
 import type { OperationRun, Page } from "@/contracts/types";
 import { fetchJson } from "@/shared/api/client";
 

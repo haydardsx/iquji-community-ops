@@ -1,10 +1,10 @@
 import {
   IqujiButton,
-  IqujiConfirmDialog,
   IqujiEmptyState,
   IqujiLoadingState,
   IqujiSelect,
 } from "@iquji-community/web-component";
+import { IqujiConfirmDialog } from "@iquji-community/web-component/patterns";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useBlocker, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";

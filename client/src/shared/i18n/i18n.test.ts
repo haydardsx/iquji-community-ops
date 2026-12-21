@@ -1,4 +1,4 @@
-import { createTranslator, parseLocale } from "@iquji-community/web-i18n";
+import { createIqujiTranslator, parseIqujiLocale } from "@iquji-community/web-i18n";
 import { describe, expect, it } from "vitest";
 import { opsCatalogs } from "./index";
 
@@ -25,8 +25,8 @@ describe("OPS 国际化与双语词典", () => {
   });
 
   it("应正确插值动态参数", () => {
-    const zhTranslate = createTranslator(opsCatalogs["zh-CN"]);
-    const enTranslate = createTranslator(opsCatalogs["en-US"]);
+    const zhTranslate = createIqujiTranslator(opsCatalogs["zh-CN"]);
+    const enTranslate = createIqujiTranslator(opsCatalogs["en-US"]);
 
     const zhMsg = zhTranslate("projects.deleteDialogDesc", { name: "示例项目" });
     expect(zhMsg).toContain("“示例项目”");
@@ -36,10 +36,10 @@ describe("OPS 国际化与双语词典", () => {
   });
 
   it("应正确解析语言编码", () => {
-    expect(parseLocale("zh-CN")).toBe("zh-CN");
-    expect(parseLocale("zh")).toBe("zh-CN");
-    expect(parseLocale("en-US")).toBe("en-US");
-    expect(parseLocale("en")).toBe("en-US");
-    expect(parseLocale("unknown")).toBeUndefined();
+    expect(parseIqujiLocale("zh-CN")).toBe("zh-CN");
+    expect(parseIqujiLocale("zh")).toBe("zh-CN");
+    expect(parseIqujiLocale("en-US")).toBe("en-US");
+    expect(parseIqujiLocale("en")).toBe("en-US");
+    expect(parseIqujiLocale("unknown")).toBeUndefined();
   });
 });

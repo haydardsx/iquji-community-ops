@@ -1,9 +1,5 @@
-import {
-  IconButton,
-  IqujiButton,
-  IqujiDropdownMenu,
-  IqujiTour,
-} from "@iquji-community/web-component";
+import { IqujiButton, IqujiDropdownMenu, IqujiIconButton } from "@iquji-community/web-component";
+import { IqujiTour } from "@iquji-community/web-component/patterns";
 import { IqujiIcon } from "@iquji-community/web-icons";
 import { useRouter } from "@tanstack/react-router";
 import { useLayoutEffect, useState, useSyncExternalStore } from "react";
@@ -52,7 +48,7 @@ export function TutorialMenu({
       <IqujiDropdownMenu
         ariaLabel={t("tutorial.menu")}
         trigger={
-          <IconButton
+          <IqujiIconButton
             compact
             variant="ghost"
             label={t("tutorial.menu")}

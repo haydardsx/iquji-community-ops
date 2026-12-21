@@ -17,7 +17,7 @@ vi.mock("@iquji-community/web-component", async (original) => ({
     return <span>{props.children}</span>;
   },
   IqujiPopover: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  IconButton: (props: {
+  IqujiIconButton: (props: {
     label: string;
     "data-ops-guide-action"?: string;
     onClick: () => void;

@@ -2,11 +2,11 @@ import {
   IqujiAlert,
   IqujiBadge,
   IqujiButton,
-  IqujiConfirmDialog,
   IqujiInput,
   IqujiSelect,
   useIqujiNotification,
 } from "@iquji-community/web-component";
+import { IqujiConfirmDialog } from "@iquji-community/web-component/patterns";
 import { IqujiIcon } from "@iquji-community/web-icons";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";

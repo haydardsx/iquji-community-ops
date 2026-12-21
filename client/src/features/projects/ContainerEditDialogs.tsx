@@ -1,8 +1,8 @@
 import {
-  IconButton,
   IqujiButton,
   IqujiCheckbox,
   IqujiDiagnosticBanner,
+  IqujiIconButton,
   IqujiSegmentedControl,
 } from "@iquji-community/web-component";
 import { IqujiIcon } from "@iquji-community/web-icons";
@@ -303,7 +303,7 @@ export function ContainerPortsDialog({ open, config, saving, onOpenChange, onSav
                       label={t("projects.containerPort")}
                     />
                   </div>
-                  <IconButton
+                  <IqujiIconButton
                     label={t("common.remove")}
                     icon={<IqujiIcon decorative name="trash" size={14} />}
                     variant="ghost"
@@ -431,7 +431,7 @@ export function ContainerVolumesDialog({
                       required
                     />
                   </div>
-                  <IconButton
+                  <IqujiIconButton
                     className="ops-volume-row__remove"
                     label={t("common.remove")}
                     icon={<IqujiIcon decorative name="trash" size={14} />}

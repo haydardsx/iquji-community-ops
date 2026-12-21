@@ -59,14 +59,7 @@ export function MonitoringSwarmNodeRow({
   );
 
   return (
-    <tr
-      key={node.id || node.hostname}
-      className={
-        isManager
-          ? "ops-swarm-node-row ops-swarm-node-row--manager"
-          : "ops-swarm-node-row ops-swarm-node-row--worker"
-      }
-    >
+    <tr key={node.id || node.hostname}>
       <td>
         <div className="ops-node-server-cell">
           <div className="ops-node-server-title-row">

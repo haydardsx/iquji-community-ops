@@ -95,18 +95,18 @@
 
 .ops-tunnel-mapping__url-row {
   align-items: center;
-  color: var(--iquji-color-primary, #6366f1);
+  color: var(--iquji-color-accent);
   display: flex;
   gap: 5px;
 }
 
 .ops-tunnel-mapping__url {
-  color: var(--iquji-color-primary, #6366f1);
+  color: var(--iquji-color-accent);
   font-family: var(--iquji-font-mono);
   font-size: 12px;
   overflow-wrap: anywhere;
   text-decoration: none;
-  transition: opacity 0.15s ease;
+  transition: opacity var(--iquji-motion-control) var(--iquji-ease-standard);
 }
 
 .ops-tunnel-mapping__url:hover {
@@ -158,7 +158,7 @@
 }
 
 .ops-tunnel-mapping-list > .ops-tunnel-mapping-form + .ops-tunnel-mapping-form {
-  border-top: 1px solid var(--iquji-color-border-subtle);
+  border-top: 1px solid var(--iquji-color-border);
   padding-top: var(--iquji-space-4);
 }
 
@@ -301,7 +301,7 @@
   background: var(--iquji-color-surface-hover);
 }
 .ops-tunnel-steps li[aria-current="step"] {
-  color: var(--iquji-color-primary);
+  color: var(--iquji-color-accent);
   font-weight: 600;
 }
 .ops-tunnel-review {

@@ -63,12 +63,12 @@
 .ops-mcp-presets__option[aria-pressed="true"] {
   background: var(--iquji-color-surface);
   border-color: var(--iquji-color-border);
-  color: var(--iquji-color-primary);
+  color: var(--iquji-color-accent);
 }
 
 .ops-mcp-presets__option:focus-visible,
 .ops-mcp-permission-details > summary:focus-visible {
-  outline: 2px solid var(--iquji-color-primary);
+  outline: 2px solid var(--iquji-color-accent);
   outline-offset: 2px;
 }
 

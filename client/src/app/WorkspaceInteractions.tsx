@@ -1,4 +1,5 @@
-import { IqujiConfirmDialog, useIqujiNotification } from "@iquji-community/web-component";
+import { useIqujiNotification } from "@iquji-community/web-component";
+import { IqujiConfirmDialog } from "@iquji-community/web-component/patterns";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   listenToWorkspace,

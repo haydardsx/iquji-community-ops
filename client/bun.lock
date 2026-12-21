@@ -7,15 +7,15 @@
       "dependencies": {
         "@base-ui/react": "1.3.0",
         "@hookform/resolvers": "5.2.2",
-        "@iquji-community/web-component": "0.4.0",
-        "@iquji-community/web-editor": "0.4.0",
-        "@iquji-community/web-i18n": "0.4.0",
-        "@iquji-community/web-icons": "0.4.0",
-        "@iquji-community/web-motion": "0.4.0",
-        "@iquji-community/web-network": "0.4.0",
-        "@iquji-community/web-query": "0.4.0",
-        "@iquji-community/web-terminal": "0.4.0",
-        "@iquji-community/web-theme": "0.4.0",
+        "@iquji-community/web-component": "1.1.1",
+        "@iquji-community/web-editor": "1.1.1",
+        "@iquji-community/web-i18n": "1.1.1",
+        "@iquji-community/web-icons": "1.1.1",
+        "@iquji-community/web-motion": "1.1.1",
+        "@iquji-community/web-network": "1.1.1",
+        "@iquji-community/web-query": "1.1.1",
+        "@iquji-community/web-terminal": "1.1.1",
+        "@iquji-community/web-theme": "1.1.1",
         "@tanstack/react-query": "5.99.2",
         "@tanstack/react-router": "1.168.23",
         "@tanstack/react-table": "8.21.3",
@@ -42,6 +42,17 @@
         "vitest": "3.2.4",
       },
     },
+  },
+  "overrides": {
+    "@iquji-community/web-component": "1.1.1",
+    "@iquji-community/web-editor": "1.1.1",
+    "@iquji-community/web-i18n": "1.1.1",
+    "@iquji-community/web-icons": "1.1.1",
+    "@iquji-community/web-motion": "1.1.1",
+    "@iquji-community/web-network": "1.1.1",
+    "@iquji-community/web-query": "1.1.1",
+    "@iquji-community/web-terminal": "1.1.1",
+    "@iquji-community/web-theme": "1.1.1",
   },
   "packages": {
     "@babel/code-frame": ["@babel/code-frame@7.29.7", "", { "dependencies": { "@babel/helper-validator-identifier": "^7.29.7", "js-tokens": "^4.0.0", "picocolors": "^1.1.1" } }, "sha512-Aup7aUOfpbAUg2ROOJN6Iw5f9DMBlzu0mIkm/malLQFN/YQgO48wCj0Kxa3sEHJvPVFg7siR+qRInwXd2qhQKw=="],
@@ -200,23 +211,23 @@
 
     "@hookform/resolvers": ["@hookform/resolvers@5.2.2", "", { "dependencies": { "@standard-schema/utils": "^0.3.0" }, "peerDependencies": { "react-hook-form": "^7.55.0" } }, "sha512-A/IxlMLShx3KjV/HeTcTfaMxdwy690+L/ZADoeaTltLx+CVuzkeVIPuybK3jrRfw7YZnmdKsVVHAlEPIAEUNlA=="],
 
-    "@iquji-community/web-component": ["@iquji-community/web-component@0.4.0", "", { "dependencies": { "@iquji-community/web-icons": "0.4.0", "@iquji-community/web-theme": "0.4.0", "@tanstack/react-table": "8.21.3" }, "peerDependencies": { "@base-ui/react": "1.3.0", "react": "19.2.4" } }, "sha512-2FdkiZriXrzUwwfLG1GtUPD1VYDtNFhQGAHlWojUt3i6psXkpb03LZoziaAArsKw/gJJzf8MhfoelH/BlnIW+Q=="],
+    "@iquji-community/web-component": ["@iquji-community/web-component@1.1.1", "", { "dependencies": { "@iquji-community/web-icons": "1.1.1", "@iquji-community/web-theme": "1.1.1" }, "peerDependencies": { "@base-ui/react": "1.3.0", "@tanstack/react-table": "8.21.3", "react": "19.2.4" }, "optionalPeers": ["@tanstack/react-table"] }, "sha512-earSNHjGbP6Zvkwlq4jJFsL6xaPmAY8XK4iKN0o/Vg+s0w+oDDVY8hW1iwQZDuDJbxLzFVboXcCnsv3cllgXvQ=="],
 
-    "@iquji-community/web-editor": ["@iquji-community/web-editor@0.4.0", "", { "dependencies": { "@codemirror/commands": "6.11.1", "@codemirror/lang-json": "6.0.2", "@codemirror/lang-markdown": "6.5.2", "@codemirror/lang-yaml": "6.1.3", "@codemirror/language": "6.13.1", "@codemirror/legacy-modes": "6.5.5", "@codemirror/lint": "6.9.7", "@codemirror/search": "6.7.2", "@codemirror/state": "6.7.6", "@codemirror/view": "6.43.15", "@fig/lezer-bash": "1.2.5", "@iquji-community/web-component": "0.4.0", "@iquji-community/web-icons": "0.4.0", "@iquji-community/web-theme": "0.4.0", "@lezer/common": "1.5.4", "@lezer/highlight": "1.2.5", "@lezer/lr": "1.4.11", "@tiptap/extension-text-align": "2.27.2", "@tiptap/extension-underline": "2.27.2", "@tiptap/starter-kit": "2.27.2", "dompurify": "3.4.17", "marked": "18.1.1", "smol-toml": "1.9.1", "yaml": "2.9.1" }, "peerDependencies": { "@base-ui/react": "1.3.0", "@tiptap/core": "2.27.2", "@tiptap/pm": "2.27.2", "@tiptap/react": "2.27.2", "react": "19.2.4", "react-dom": "19.2.4" } }, "sha512-/RY7kde8LcTJxnaMTH1fJ4BExP31FpUCzkN5C/Z5cycWdvGHaSqxSqNo/A2DXX0j1AZ5tvSXmLJC93Kw7Y5WPg=="],
+    "@iquji-community/web-editor": ["@iquji-community/web-editor@1.1.1", "", { "dependencies": { "@codemirror/commands": "6.11.1", "@codemirror/lang-json": "6.0.2", "@codemirror/lang-markdown": "6.5.2", "@codemirror/lang-yaml": "6.1.3", "@codemirror/language": "6.13.1", "@codemirror/legacy-modes": "6.5.5", "@codemirror/lint": "6.9.7", "@codemirror/search": "6.7.2", "@codemirror/state": "6.7.6", "@codemirror/view": "6.43.15", "@fig/lezer-bash": "1.2.5", "@iquji-community/web-component": "1.1.1", "@iquji-community/web-icons": "1.1.1", "@iquji-community/web-theme": "1.1.1", "@lezer/common": "1.5.4", "@lezer/highlight": "1.2.5", "@lezer/lr": "1.4.11", "@tiptap/extension-text-align": "2.27.2", "@tiptap/extension-underline": "2.27.2", "@tiptap/starter-kit": "2.27.2", "dompurify": "3.4.17", "marked": "18.1.1", "smol-toml": "1.9.1", "yaml": "2.9.1" }, "peerDependencies": { "@base-ui/react": "1.3.0", "@tiptap/core": "2.27.2", "@tiptap/pm": "2.27.2", "@tiptap/react": "2.27.2", "react": "19.2.4", "react-dom": "19.2.4" } }, "sha512-0Vz5Y/fWJWtwIB23eaj2haMh74sJmZgMCNQxRx0COaXKCDL2mCilsoj80P4/s7bI7Id7vbJ1u9ZFND7cKDWwkA=="],
 
-    "@iquji-community/web-i18n": ["@iquji-community/web-i18n@0.4.0", "", { "peerDependencies": { "react": "19.2.4" } }, "sha512-7zCjXQBVdxofWvP8NCLX4dsaW0IKNYhh3iCqiQm9Xaxc10HFbJX+b9rZH6kJxhhbotoTUeEFROUpYYINOtsEKw=="],
+    "@iquji-community/web-i18n": ["@iquji-community/web-i18n@1.1.1", "", { "peerDependencies": { "react": "19.2.4" } }, "sha512-iFeHISXzr84LaFls1TF5FdIldE2Z6I8XjMjoOvrxm9PRtkTjtanuIeDnfF3DU+QW7vNjEAMfj+x+k8j8Rq4QAQ=="],
 
-    "@iquji-community/web-icons": ["@iquji-community/web-icons@0.4.0", "", { "peerDependencies": { "lucide-react": "0.468.0", "react": "19.2.4" } }, "sha512-socXIKncWGvc1W+NONcxWqjgKlSYANCt3rkI4rRaVIiuVGDYJH5CAlck6A+uy8QxeIW+lOKJBz+2BwPePmRNxw=="],
+    "@iquji-community/web-icons": ["@iquji-community/web-icons@1.1.1", "", { "peerDependencies": { "lucide-react": "0.468.0", "react": "19.2.4" } }, "sha512-5lVcINcF2h33Jiu+pKbXD7j7WC2ivipTbCckYN680PmGJw/SaMsV73keQA3kP0ysTzu1yzjX9HUs2+tGvcHdIA=="],
 
-    "@iquji-community/web-motion": ["@iquji-community/web-motion@0.4.0", "", { "peerDependencies": { "framer-motion": "12.34.0", "react": "19.2.4" } }, "sha512-N5teJwvw2uF4AXUbFxuFZ6OM9aCQLgx5+VgTxLBDgpPH5ID+5n83N4hGnqlLMMUdKqwfw3isWhkkGM4xKPr8Wg=="],
+    "@iquji-community/web-motion": ["@iquji-community/web-motion@1.1.1", "", { "peerDependencies": { "csstype": "3.2.3", "framer-motion": "12.34.0", "react": "19.2.4" } }, "sha512-XTMAuK8yUk9eofjTPh5Mzja3syLoIfzOOVlxFDbMD/4AYkFVcgD8ryUXAoABfaAA28c+JF5Z7HdhQDvxSmxgqg=="],
 
-    "@iquji-community/web-network": ["@iquji-community/web-network@0.4.0", "", {}, "sha512-NfZhZUn0rDG/QvcywNVOfexNQFMFZY7oFXTOZkQ0p/DaewpIpQ+KxRkCqYyQskAzVGjGlbzjy2ysHKYPgAMxzA=="],
+    "@iquji-community/web-network": ["@iquji-community/web-network@1.1.1", "", {}, "sha512-Qef194OTY1NFKqZfmEvFysH1u1HKBjoKfSBkFAzBFML8Fu2z0Y21ieVrjdIADI6yh/fDchHMe2+FiM86ie1PRQ=="],
 
-    "@iquji-community/web-query": ["@iquji-community/web-query@0.4.0", "", { "peerDependencies": { "@tanstack/react-query": "5.99.2", "react": "19.2.4" } }, "sha512-QxoA0zJ3YYYraHnBRdMYsQK5c+Mjkm5WqwYh2860pbTzCyK2gAUxJ9WyNFYBkWT9WpZ2jdPMt9s+pfKjkDf6Eg=="],
+    "@iquji-community/web-query": ["@iquji-community/web-query@1.1.1", "", { "peerDependencies": { "@tanstack/react-query": "5.99.2", "react": "19.2.4" } }, "sha512-ZUlQ3SfLpQHA9G7zF3Y0fAgWEwvLjBFRyHEZFVEHgTGr62gmV36G9ZQlkdV1l4+oshOK9x4a8Koikcf/f22XsA=="],
 
-    "@iquji-community/web-terminal": ["@iquji-community/web-terminal@0.4.0", "", { "dependencies": { "@xterm/addon-fit": "0.11.0", "@xterm/xterm": "6.0.0" }, "peerDependencies": { "react": "19.2.4" } }, "sha512-JLZYShzWHN4pRCUpv4T3awlsegvyGaxuqrqrPfuTksJ10e/L6Ej86a2DVxu8ltHt/dzLIYhVL90RfHvmvFueuw=="],
+    "@iquji-community/web-terminal": ["@iquji-community/web-terminal@1.1.1", "", { "dependencies": { "@xterm/addon-fit": "0.11.0", "@xterm/xterm": "6.0.0" }, "peerDependencies": { "react": "19.2.4" } }, "sha512-Dp/gp+NVZnveTD845DdUuq9XjxXTb0HAzgzpWYExCpqhWGDLj+1CUZqGSlrJmtAWwlJkzVIY7STMfWsoEAgzDg=="],
 
-    "@iquji-community/web-theme": ["@iquji-community/web-theme@0.4.0", "", { "peerDependencies": { "react": "19.2.4" } }, "sha512-a4eGEG7ruSwCUMKmXA5IjuPr8QtCR0qFR6J7sKX5vtuNW956sBBeUR0/5GoA4PN5KXxMF3mT6rvh/6u3267xZA=="],
+    "@iquji-community/web-theme": ["@iquji-community/web-theme@1.1.1", "", { "peerDependencies": { "react": "19.2.4" } }, "sha512-b5yhTqrbZZCn3udDtR3b86PYuQSPSY6Ot6uY71ElbEtj6lukRkAXc1Qbvqb8CU+W2ZXL/iOD1j9jf3p5fwwE6g=="],
 
     "@jridgewell/gen-mapping": ["@jridgewell/gen-mapping@0.3.13", "", { "dependencies": { "@jridgewell/sourcemap-codec": "^1.5.0", "@jridgewell/trace-mapping": "^0.3.24" } }, "sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA=="],
 

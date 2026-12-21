@@ -26,7 +26,7 @@
 
 .ops-master-sidebar__title {
   color: var(--iquji-color-text);
-  font-size: var(--iquji-font-size-body-md, 14px);
+  font-size: var(--iquji-font-size-body-md);
   font-weight: 600;
   letter-spacing: -0.01em;
   margin: 0;
@@ -56,68 +56,46 @@
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
-  gap: var(--iquji-space-2);
+  gap: var(--iquji-space-0-5);
   min-height: 0;
   overflow-y: auto;
-  padding-right: 2px;
+  padding: var(--iquji-space-1);
 }
 
-/* 左侧主卡片。 */
 .ops-selection-card-container {
   position: relative;
   min-width: 0;
 }
 .ops-selection-card__trailing {
   position: absolute;
-  top: var(--iquji-space-3);
-  right: var(--iquji-space-3);
+  top: var(--iquji-density-space-2);
+  right: var(--iquji-density-space-2);
   display: flex;
   align-items: center;
 }
 .ops-selection-card {
   align-items: stretch;
-  background: var(--iquji-color-surface);
-  border: 1px solid var(--iquji-color-border);
-  border-radius: var(--iquji-radius-panel);
-  box-sizing: border-box;
-  cursor: pointer;
+  border-radius: var(--iquji-radius-control);
   display: flex;
   flex-direction: column;
-  gap: var(--iquji-space-2);
+  gap: var(--iquji-density-space-1);
   height: auto;
   justify-content: flex-start;
-  min-height: 52px;
-  padding: var(--iquji-space-3);
-  position: relative;
+  min-height: var(--iquji-density-control-height);
+  padding: var(--iquji-density-space-2-5) var(--iquji-density-space-3);
   text-align: left;
-  transition:
-    background 150ms ease,
-    border-color 150ms ease,
-    box-shadow 150ms ease;
+  transition: background-color var(--iquji-motion-control) var(--iquji-ease-standard);
   width: 100%;
 }
 
-.ops-selection-card:hover {
-  background: var(--iquji-color-surface-hover);
-  border-color: var(--iquji-color-muted);
+.ops-selection-card[aria-current="true"],
+.ops-selection-card[aria-current="true"]:not(:disabled):hover {
+  background: var(--iquji-color-accent-soft);
 }
 
-/* 激活态：左侧指示条与浅色微高亮背景 */
-.ops-selection-card[data-active="true"] {
-  background: var(--iquji-color-surface-hover);
-  border-color: var(--iquji-color-primary, #3b82f6);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
-}
-
-.ops-selection-card[data-active="true"]::before {
-  background: var(--iquji-color-primary, #3b82f6);
-  border-radius: 2px;
-  bottom: 8px;
-  content: "";
-  left: 0;
-  position: absolute;
-  top: 8px;
-  width: 3px;
+.ops-selection-card[aria-current="true"]
+  :is(.ops-selection-card__icon, .ops-selection-card__title) {
+  color: var(--iquji-color-accent-strong);
 }
 
 .ops-selection-card__top-row {

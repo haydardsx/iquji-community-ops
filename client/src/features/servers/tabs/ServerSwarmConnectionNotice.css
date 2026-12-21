@@ -7,9 +7,9 @@
 
 .ops-swarm-notice__manager-card {
   align-items: flex-start;
-  background: var(--iquji-color-surface-subtle, rgba(0, 0, 0, 0.02));
-  border: 1px solid var(--iquji-color-border-subtle);
-  border-radius: var(--iquji-radius-sm, 6px);
+  background: var(--iquji-color-surface-muted);
+  border: 1px solid var(--iquji-color-border);
+  border-radius: var(--iquji-radius-sm);
   display: flex;
   font-size: var(--iquji-font-size-body-sm);
   gap: var(--iquji-space-2);
@@ -18,7 +18,7 @@
 }
 
 .ops-swarm-notice__manager-icon {
-  color: var(--iquji-color-primary, #3b82f6);
+  color: var(--iquji-color-accent);
   flex-shrink: 0;
   margin-top: 2px;
 }
@@ -29,9 +29,9 @@
 }
 
 .ops-swarm-notice__tips {
-  background: var(--iquji-color-surface-subtle, rgba(0, 0, 0, 0.02));
-  border: 1px dashed var(--iquji-color-border-subtle);
-  border-radius: var(--iquji-radius-sm, 6px);
+  background: var(--iquji-color-surface-muted);
+  border: 1px dashed var(--iquji-color-border);
+  border-radius: var(--iquji-radius-sm);
   display: flex;
   flex-direction: column;
   font-size: var(--iquji-font-size-caption);
