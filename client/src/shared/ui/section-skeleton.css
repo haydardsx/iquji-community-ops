@@ -1,5 +1,5 @@
 .ops-section-skeleton {
-  border: 1px solid var(--iquji-color-border-subtle);
+  border: 1px solid var(--iquji-color-border);
   border-radius: var(--iquji-radius-control);
   display: grid;
   gap: var(--iquji-space-5);

@@ -1,8 +1,8 @@
+import { IqujiDialog } from "@iquji-community/web-component";
 import {
-  IqujiDialog,
   IqujiFormDialog,
   type IqujiFormDialogProps,
-} from "@iquji-community/web-component";
+} from "@iquji-community/web-component/patterns";
 import { type ReactNode, useEffect, useState } from "react";
 import { useI18n } from "@/shared/i18n";
 import { ActionGuideCard } from "@/shared/tutorial/ActionGuideOverlay";

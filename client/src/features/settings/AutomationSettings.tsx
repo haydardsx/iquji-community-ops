@@ -1,16 +1,17 @@
 import {
-  type ColumnDef,
-  IconButton,
   IqujiBadge,
   IqujiButton,
-  IqujiConfirmDialog,
-  IqujiDataTable,
   IqujiDiagnosticBanner,
   IqujiEmptyState,
+  IqujiIconButton,
   IqujiLoadingState,
-  IqujiSettingsContent,
   useIqujiNotification,
 } from "@iquji-community/web-component";
+import {
+  IqujiDataTable,
+  type IqujiDataTableColumn,
+} from "@iquji-community/web-component/data-table";
+import { IqujiConfirmDialog, IqujiSettingsContent } from "@iquji-community/web-component/patterns";
 import { IqujiIcon } from "@iquji-community/web-icons";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { errorMessage } from "@/shared/api/client";
@@ -148,7 +149,7 @@ export function AutomationSettings() {
   const commands = data?.commands ?? [];
   const clients = data?.clients ?? [];
 
-  const columns = useMemo<ColumnDef<Client>[]>(
+  const columns = useMemo<IqujiDataTableColumn<Client>[]>(
     () => [
       {
         accessorKey: "name",
@@ -192,14 +193,14 @@ export function AutomationSettings() {
         header: t("automation.colActions"),
         cell: ({ row }) => (
           <div className="ops-mcp-table-actions" data-no-row-click>
-            <IconButton
+            <IqujiIconButton
               compact
               icon={<IqujiIcon decorative name="pencil" size={14} />}
               label={t("common.edit")}
               onClick={() => openEdit(row.original)}
               variant="ghost"
             />
-            <IconButton
+            <IqujiIconButton
               compact
               icon={<IqujiIcon decorative name="trash" size={14} />}
               label={t("automation.revoke")}

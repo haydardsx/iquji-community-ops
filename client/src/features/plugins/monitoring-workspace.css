@@ -2,7 +2,7 @@
   display: grid;
   grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
   border: 1px solid var(--iquji-color-border);
-  border-radius: var(--iquji-radius-lg, 12px);
+  border-radius: var(--iquji-radius-lg);
   background: var(--iquji-color-surface);
 }
 .ops-monitoring-section {
@@ -58,11 +58,11 @@
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: var(--iquji-color-primary);
+  background: var(--iquji-color-accent);
   opacity: 0.7;
 }
 .ops-monitoring-meter > span[data-warning] {
-  background: var(--iquji-color-warning);
+  background: var(--iquji-color-warning-text);
   opacity: 1;
 }
 .ops-monitoring-network {

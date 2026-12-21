@@ -1,8 +1,5 @@
-import {
-  IqujiButton,
-  type IqujiLogErrorInfo,
-  IqujiLogViewer,
-} from "@iquji-community/web-component";
+import { IqujiButton } from "@iquji-community/web-component";
+import { type IqujiLogErrorInfo, IqujiLogViewer } from "@iquji-community/web-component/log-viewer";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { errorMessage, operationErrorMessage } from "@/shared/api/client";

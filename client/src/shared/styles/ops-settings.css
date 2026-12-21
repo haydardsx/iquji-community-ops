@@ -1,138 +1,6 @@
-/* 软件设置分组与主题卡片。 */
-
-.ops-theme-section .iquji-settings-section__rows {
-  padding: var(--iquji-space-4);
-}
-
-.ops-theme-cards-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: var(--iquji-space-4);
-}
-
-.ops-theme-card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--iquji-space-2);
-  cursor: pointer;
-  background: transparent;
-  border: none;
-  padding: 0;
-  text-align: center;
-}
-
-.ops-theme-card:hover:not(:disabled) {
-  background: transparent;
-}
-
-.ops-theme-card-preview {
-  width: 100%;
-  aspect-ratio: 16 / 10;
-  border-radius: var(--iquji-radius-panel);
-  border: 2px solid var(--iquji-color-border);
-  box-sizing: border-box;
-  overflow: hidden;
-  position: relative;
-  display: flex;
-  transition:
-    border-color 150ms ease,
-    box-shadow 150ms ease;
-}
-
-.ops-theme-card:hover .ops-theme-card-preview {
-  border-color: var(--iquji-color-muted);
-}
-
-.ops-theme-card.is-active .ops-theme-card-preview {
-  border-color: var(--iquji-color-primary, #3b82f6);
-  box-shadow: 0 0 0 1px var(--iquji-color-primary, #3b82f6);
-}
-
-.ops-theme-card-label {
-  font-size: var(--iquji-font-size-caption);
-  line-height: var(--iquji-line-height-caption);
-  font-weight: 500;
-  color: var(--iquji-color-muted);
-}
-
-.ops-theme-card.is-active .ops-theme-card-label {
-  color: var(--iquji-color-primary, #3b82f6);
-  font-weight: 600;
-}
-
-.theme-mock-system {
-  display: flex;
-  width: 100%;
-  height: 100%;
-}
-
-.theme-mock-left {
-  flex: 1;
-  color-scheme: dark;
-  background: #18181b;
-  padding: 10px 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.theme-mock-right {
-  flex: 1;
-  color-scheme: light;
-  background: #ffffff;
-  padding: 10px 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.theme-mock-light {
-  width: 100%;
-  height: 100%;
-  color-scheme: light;
-  background: #ffffff;
-  padding: 10px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.theme-mock-dark {
-  width: 100%;
-  height: 100%;
-  color-scheme: dark;
-  background: #18181b;
-  padding: 10px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.mock-window-bar {
-  display: flex;
-  gap: 4px;
-  align-items: center;
-  margin-bottom: 2px;
-}
-
-.mock-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 999px;
-  background: #71717a;
-}
-
-.mock-content-line {
-  height: 6px;
-  border-radius: var(--iquji-radius-control);
-  background: #71717a;
-  opacity: 0.35;
-  width: 75%;
-}
-
-.mock-content-line.short {
-  width: 45%;
+.ops-theme-controls {
+  padding: var(--iquji-density-space-control-inline);
+  overflow-x: auto;
 }
 
 /* 分组设置卡片的容器与行排版。 */
@@ -174,11 +42,11 @@
   justify-content: space-between;
   min-height: 48px;
   padding: var(--iquji-space-3) var(--iquji-space-4);
-  transition: background 150ms ease;
+  transition: background var(--iquji-motion-control) var(--iquji-ease-standard);
 }
 
 .ops-setting-row:not(:last-child) {
-  border-bottom: 1px solid var(--iquji-color-border-subtle, var(--iquji-color-border));
+  border-bottom: 1px solid var(--iquji-color-border);
 }
 
 .ops-setting-row__meta {
@@ -241,8 +109,8 @@
   justify-content: center;
   padding: 0;
   transition:
-    color 150ms ease,
-    background 150ms ease;
+    color var(--iquji-motion-control) var(--iquji-ease-standard),
+    background var(--iquji-motion-control) var(--iquji-ease-standard);
   width: 22px;
 }
 

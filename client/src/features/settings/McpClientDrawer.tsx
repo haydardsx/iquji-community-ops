@@ -1,11 +1,11 @@
 import {
   IqujiBadge,
   IqujiButton,
-  IqujiConfirmDialog,
   IqujiDiagnosticBanner,
   IqujiField,
   IqujiInput,
 } from "@iquji-community/web-component";
+import { IqujiConfirmDialog } from "@iquji-community/web-component/patterns";
 import { useEffect, useState } from "react";
 import { limits } from "@/contracts/automation";
 import { useWorkspaceUnloadGuard } from "@/shared/desktop/workspace-interactions";

@@ -1,4 +1,53 @@
+.ops-inline-title-bar {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+}
+
+/* macOS 的原生窗控覆盖左上角。停靠侧栏时，导航轨和工具栏共同留出空间。 */
+.ops-mac-rail {
+  padding-block-start: calc(48px + var(--iquji-density-space-2));
+}
+
+.iquji-split-view__toolbar:has(.ops-inline-title-bar[data-tauri-drag-region]) {
+  padding-inline-start: 40px;
+  min-height: 48px;
+}
+
+.iquji-window-title-bar[data-tauri-drag-region]:not(.ops-inline-title-bar) {
+  min-height: 48px;
+}
+
+.ops-workspace-title {
+  display: inline-flex;
+  align-items: center;
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: var(--iquji-space-2);
+  font-size: var(--iquji-font-size-body-sm);
+  font-weight: var(--iquji-font-weight-semibold);
+  letter-spacing: var(--iquji-tracking-body);
+}
+
+.ops-workspace-title svg {
+  color: var(--iquji-color-muted);
+  flex-shrink: 0;
+}
+
+.ops-workspace-title > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 .ops-control-plane-status {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  border-inline-start: var(--iquji-border-width) solid var(--iquji-color-border-strong);
+  padding-inline: var(--iquji-space-3) var(--iquji-space-2);
+  margin-inline-start: var(--iquji-space-1);
   display: inline-flex;
   align-items: center;
   gap: var(--iquji-space-1);
@@ -16,7 +65,7 @@
 }
 
 .ops-shell-main {
-  --ops-content-inset: var(--iquji-space-5);
+  --ops-content-inset: var(--iquji-density-space-5);
   overflow-x: hidden;
   overflow-y: auto;
 }
@@ -53,7 +102,8 @@
     display: none;
   }
 
-  .ops-control-plane-status {
+  .ops-control-plane-status,
+  .ops-workspace-title svg {
     display: none;
   }
 }
@@ -83,6 +133,9 @@
 }
 .ops-workbench-scroll > .iquji-settings-content {
   max-width: none;
+}
+.ops-workbench-scroll .iquji-settings-content__actions {
+  max-width: 100%;
 }
 .ops-rail-footer {
   height: auto;

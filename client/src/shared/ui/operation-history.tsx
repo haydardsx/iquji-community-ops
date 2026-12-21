@@ -1,8 +1,8 @@
 import {
-  IconButton,
   IqujiBadge,
   IqujiButton,
   IqujiEmptyState,
+  IqujiIconButton,
   IqujiLoadingState,
   IqujiPagination,
   IqujiSelect,
@@ -71,7 +71,7 @@ export function OperationHistoryButton({
   return (
     <>
       {iconOnly ? (
-        <IconButton
+        <IqujiIconButton
           compact
           variant="ghost"
           label={title}

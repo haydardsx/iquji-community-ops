@@ -1,4 +1,4 @@
-import { IqujiTour } from "@iquji-community/web-component";
+import { IqujiTour } from "@iquji-community/web-component/patterns";
 import { useEffect, useSyncExternalStore } from "react";
 import { liveControls } from "@/shared/desktop/automation-controls";
 import { useI18n } from "@/shared/i18n";

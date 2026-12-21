@@ -1,10 +1,10 @@
 import {
-  IconButton,
-  IqujiConfirmDialog,
   IqujiEmptyState,
+  IqujiIconButton,
   IqujiInput,
   IqujiLoadingState,
 } from "@iquji-community/web-component";
+import { IqujiConfirmDialog } from "@iquji-community/web-component/patterns";
 import { IqujiIcon } from "@iquji-community/web-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouter, useSearch } from "@tanstack/react-router";
@@ -172,7 +172,7 @@ export function ProjectsPage() {
           title={t("projects.title")}
           count={filtered.length}
           action={
-            <IconButton
+            <IqujiIconButton
               compact
               data-ops-guide-open="project.create"
               data-ops-tutorial="project-create.open"

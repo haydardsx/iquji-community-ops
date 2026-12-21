@@ -1,7 +1,7 @@
 .ops-shared-environment {
   display: flex;
   flex-direction: column;
-  gap: var(--iquji-space-4, 16px);
+  gap: var(--iquji-space-4);
   width: 100%;
   min-width: 0;
   font-size: 14px;
@@ -15,13 +15,13 @@
 
 .ops-shared-environment__summary {
   display: grid;
-  gap: var(--iquji-space-3, 12px);
+  gap: var(--iquji-space-3);
 }
 
 .ops-shared-environment__summary-row {
   align-items: center;
   display: flex;
-  gap: var(--iquji-space-3, 12px);
+  gap: var(--iquji-space-3);
   min-width: 0;
 }
 
@@ -52,8 +52,8 @@
   height: auto;
   min-height: 48px;
   padding: 12px 16px;
-  border: 1px solid var(--iquji-color-border-subtle, var(--iquji-color-border));
-  border-radius: var(--iquji-radius-control, 8px);
+  border: 1px solid var(--iquji-color-border);
+  border-radius: var(--iquji-radius-control);
   font-size: 14px;
   font-weight: 400;
   text-align: left;
@@ -80,8 +80,8 @@
 
 .ops-environment-list,
 .ops-environment-detail__sections {
-  border: 1px solid var(--iquji-color-border-subtle, var(--iquji-color-border));
-  border-radius: var(--iquji-radius-panel, 12px);
+  border: 1px solid var(--iquji-color-border);
+  border-radius: var(--iquji-radius-panel);
   overflow: hidden;
 }
 
@@ -100,7 +100,7 @@
 }
 
 .ops-environment-resource + .ops-environment-resource {
-  border-top: 1px solid var(--iquji-color-border-subtle, var(--iquji-color-border));
+  border-top: 1px solid var(--iquji-color-border);
 }
 
 .ops-environment-resource__copy {
@@ -143,7 +143,7 @@
 }
 
 .ops-environment-disclosure + .ops-environment-disclosure {
-  border-top: 1px solid var(--iquji-color-border-subtle, var(--iquji-color-border));
+  border-top: 1px solid var(--iquji-color-border);
 }
 
 .ops-environment-disclosure > summary {

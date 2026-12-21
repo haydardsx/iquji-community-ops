@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- Record version changes with the published desktop installers.
+- 桌面与 Web 客户端升级至 Community Web 1.1.1。工作台使用紧凑布局，保留各页栏宽，支持专注详情与窄窗抽屉。明暗偏好在首帧生效。
+- Update the desktop and web clients to Community Web 1.1.1. The compact workbench remembers pane widths per page, offers a focused detail view and uses a drawer in narrow windows. Color mode applies before the first paint.
 
 ## [0.3.1] - 2026-12-06
 

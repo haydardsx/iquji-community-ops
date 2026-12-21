@@ -1,4 +1,4 @@
-import { IconButton, IqujiButton, IqujiTabs } from "@iquji-community/web-component";
+import { IqujiButton, IqujiIconButton, IqujiTabs } from "@iquji-community/web-component";
 import { IqujiIcon } from "@iquji-community/web-icons";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
@@ -224,7 +224,7 @@ export function PluginsPage() {
               />
               <div className="ops-plugin-navigation__actions">
                 <div ref={setActions} />
-                <IconButton
+                <IqujiIconButton
                   compact
                   variant="ghost"
                   icon={

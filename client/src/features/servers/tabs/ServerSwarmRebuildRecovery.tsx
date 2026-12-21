@@ -1,4 +1,5 @@
-import { IqujiAlert, IqujiButton, IqujiConfirmDialog } from "@iquji-community/web-component";
+import { IqujiAlert, IqujiButton } from "@iquji-community/web-component";
+import { IqujiConfirmDialog } from "@iquji-community/web-component/patterns";
 import { useQueryClient } from "@tanstack/react-query";
 import type { OperationRun } from "@/contracts/types";
 import { useI18n } from "@/shared/i18n";

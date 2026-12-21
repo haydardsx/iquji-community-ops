@@ -3,11 +3,11 @@ import {
   IqujiAsyncStateFrame,
   IqujiButton,
   IqujiEmptyState,
-  IqujiLogViewer,
   IqujiPagination,
   IqujiSelect,
   IqujiTabs,
 } from "@iquji-community/web-component";
+import { IqujiLogViewer } from "@iquji-community/web-component/log-viewer";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useState } from "react";
 import type { ApplicationRuntime, SwarmServiceConfig } from "@/contracts/types";

@@ -1,14 +1,16 @@
 import {
-  IconButton,
   IqujiBadge,
   IqujiButton,
   IqujiDiagnosticBanner,
+  IqujiIconButton,
   IqujiLoadingState,
+} from "@iquji-community/web-component";
+import {
   IqujiSettingsActionRow,
   IqujiSettingsContent,
   IqujiSettingsRow,
   IqujiSettingsSection,
-} from "@iquji-community/web-component";
+} from "@iquji-community/web-component/patterns";
 import { IqujiIcon } from "@iquji-community/web-icons";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -45,7 +47,7 @@ function CopyableSettingValue({
       <code className="ops-settings-value-code" title={value}>
         {value}
       </code>
-      <IconButton
+      <IqujiIconButton
         aria-label={copied ? t("common.copied") : t("common.copyTarget", { target: label })}
         compact
         icon={<IqujiIcon decorative name={copied ? "check" : "copy"} size={13} />}

@@ -1,4 +1,5 @@
-import { IqujiButton, IqujiConfirmDialog, IqujiTextarea } from "@iquji-community/web-component";
+import { IqujiButton, IqujiTextarea } from "@iquji-community/web-component";
+import { IqujiConfirmDialog } from "@iquji-community/web-component/patterns";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { PluginFrontend } from "@/contracts/plugins";
 import { useI18n } from "@/shared/i18n";

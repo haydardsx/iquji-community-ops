@@ -1,7 +1,7 @@
 import {
-  IconButton,
   IqujiButton,
   IqujiDropdownMenu,
+  IqujiIconButton,
   IqujiLoadingState,
 } from "@iquji-community/web-component";
 import { IqujiIcon } from "@iquji-community/web-icons";
@@ -127,7 +127,7 @@ function ProjectBranch({
         data-selected={(isSelected && !selectedApplicationId) || undefined}
         data-has-child-selected={hasChildSelected || undefined}
       >
-        <IconButton
+        <IqujiIconButton
           compact
           className="ops-tree-arrow-btn"
           label={isExpanded ? t("shell.collapseSidebar") : t("shell.expandSidebar")}
@@ -157,7 +157,7 @@ function ProjectBranch({
             <IqujiDropdownMenu
               ariaLabel={t("common.actions")}
               trigger={
-                <IconButton
+                <IqujiIconButton
                   compact
                   data-ops-guide-menu={isSelected ? "project.edit" : undefined}
                   className="ops-tree-more-btn"

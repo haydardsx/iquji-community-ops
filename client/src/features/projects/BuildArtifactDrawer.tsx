@@ -1,4 +1,5 @@
-import { IqujiLoadingState, IqujiLogViewer } from "@iquji-community/web-component";
+import { IqujiLoadingState } from "@iquji-community/web-component";
+import { IqujiLogViewer } from "@iquji-community/web-component/log-viewer";
 import { useQuery } from "@tanstack/react-query";
 import { lazy, Suspense, useRef } from "react";
 import type { OperationRun } from "@/contracts/types";

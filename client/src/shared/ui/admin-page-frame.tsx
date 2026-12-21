@@ -1,4 +1,4 @@
-import { IqujiPageHeader } from "@iquji-community/web-component";
+import { IqujiPageHeader } from "@iquji-community/web-component/patterns";
 import type { ReactNode } from "react";
 
 export function AdminPageFrame({

@@ -2,7 +2,7 @@
 .ops-asset-overview {
   display: flex;
   flex-direction: column;
-  gap: var(--iquji-space-6, 24px);
+  gap: var(--iquji-space-6);
   min-width: 0;
   padding: 4px 0;
 }
@@ -10,9 +10,9 @@
 .ops-asset-overview__header {
   align-items: flex-start;
   display: flex;
-  gap: var(--iquji-space-5, 20px);
+  gap: var(--iquji-space-5);
   justify-content: space-between;
-  padding-bottom: var(--iquji-space-1, 4px);
+  padding-bottom: var(--iquji-space-1);
 }
 
 .ops-asset-overview__heading {
@@ -23,14 +23,14 @@
 .ops-asset-overview__eyebrow {
   color: var(--iquji-color-muted);
   display: block;
-  font-size: var(--iquji-font-size-caption, 12px);
+  font-size: var(--iquji-font-size-caption);
   line-height: 1.5;
   margin-bottom: 6px;
 }
 
 .ops-asset-overview__heading h1 {
   color: var(--iquji-color-text);
-  font-size: var(--iquji-font-size-title-lg, 22px);
+  font-size: var(--iquji-font-size-title-lg);
   font-weight: 600;
   letter-spacing: -0.02em;
   line-height: 1.35;
@@ -40,7 +40,7 @@
 
 .ops-asset-overview__heading p {
   color: var(--iquji-color-muted);
-  font-size: var(--iquji-font-size-body-sm, 14px);
+  font-size: var(--iquji-font-size-body-sm);
   line-height: 1.6;
   margin: 8px 0 0;
   overflow-wrap: anywhere;
@@ -51,7 +51,7 @@
   align-items: center;
   display: flex;
   flex: none;
-  gap: var(--iquji-space-2, 8px);
+  gap: var(--iquji-space-2);
   padding-top: 4px;
 }
 
@@ -59,7 +59,7 @@
   align-items: center;
   display: inline-flex;
   flex-wrap: wrap;
-  gap: var(--iquji-space-2, 8px);
+  gap: var(--iquji-space-2);
 }
 
 .ops-asset-card {
@@ -81,13 +81,13 @@
 
 .ops-asset-facts dt {
   color: var(--iquji-color-muted);
-  font-size: var(--iquji-font-size-caption, 12px);
+  font-size: var(--iquji-font-size-caption);
   line-height: 1.5;
   margin-bottom: 4px;
 }
 
 .ops-asset-facts dd {
-  font-size: var(--iquji-font-size-body-sm, 14px);
+  font-size: var(--iquji-font-size-body-sm);
   line-height: 1.6;
   margin: 0;
   overflow-wrap: anywhere;
@@ -102,7 +102,7 @@
 }
 
 .ops-asset-empty-card {
-  padding: var(--iquji-space-2, 8px);
+  padding: var(--iquji-space-2);
 }
 
 .ops-asset-empty-card .iquji-empty-state {
@@ -134,14 +134,14 @@
   align-items: center;
   display: flex;
   flex-wrap: wrap;
-  gap: var(--iquji-space-3, 12px);
+  gap: var(--iquji-space-3);
   justify-content: space-between;
 }
 
 @media (max-width: 760px) {
   .ops-asset-overview__header {
     flex-wrap: wrap;
-    gap: var(--iquji-space-3, 12px);
+    gap: var(--iquji-space-3);
   }
 
   .ops-asset-overview__actions {
@@ -149,7 +149,7 @@
   }
 
   .ops-asset-facts {
-    gap: var(--iquji-space-4, 16px);
+    gap: var(--iquji-space-4);
     grid-template-columns: 1fr;
   }
 

@@ -1,4 +1,9 @@
-import { IconButton, IqujiBadge, IqujiButton, IqujiDialog } from "@iquji-community/web-component";
+import {
+  IqujiBadge,
+  IqujiButton,
+  IqujiDialog,
+  IqujiIconButton,
+} from "@iquji-community/web-component";
 import { IqujiIcon } from "@iquji-community/web-icons";
 import { useQuery } from "@tanstack/react-query";
 import { useSearch } from "@tanstack/react-router";
@@ -86,7 +91,7 @@ export function GatewayDriverPanel({
             ) : null}
           </div>
           {onInstall ? (
-            <IconButton
+            <IqujiIconButton
               compact
               variant="ghost"
               disabled={!managerReady || !instances.isSuccess}
@@ -110,7 +115,7 @@ export function GatewayDriverPanel({
           ) : (
             <span className="ops-muted">{t("pluginPurposeDetail.notRead")}</span>
           )}
-          <IconButton
+          <IqujiIconButton
             compact
             variant="ghost"
             disabled={!configured}

@@ -5,7 +5,7 @@ import {
 } from "@/features/plugins/certificate-handover-api";
 
 const { transport } = vi.hoisted(() => ({ transport: vi.fn() }));
-vi.mock("@iquji-community/web-network", () => ({ createHttpTransport: () => transport }));
+vi.mock("@iquji-community/web-network", () => ({ createIqujiHttpTransport: () => transport }));
 
 import { fetchJson } from "./client";
 

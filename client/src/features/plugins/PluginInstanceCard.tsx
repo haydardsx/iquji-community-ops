@@ -1,8 +1,8 @@
 import {
-  IconButton,
   IqujiBadge,
   IqujiButton,
   IqujiDialog,
+  IqujiIconButton,
   IqujiPopover,
 } from "@iquji-community/web-component";
 import { IqujiIcon } from "@iquji-community/web-icons";
@@ -111,7 +111,7 @@ export function PluginInstanceCard({
               )}
             </IqujiButton>
           ) : null}
-          <IconButton
+          <IqujiIconButton
             compact
             variant="ghost"
             label={t("pluginPurposeDetail.configure")}
@@ -144,7 +144,7 @@ export function PluginInstanceCard({
             align="end"
             popupClassName="ops-plugin-maintenance-menu"
             trigger={
-              <IconButton
+              <IqujiIconButton
                 compact
                 variant="ghost"
                 label={t("common.actions")}

@@ -1,15 +1,17 @@
 import {
-  type ColumnDef,
-  IconButton,
   IqujiAlert,
   IqujiBadge,
   IqujiButton,
-  IqujiConfirmDialog,
-  IqujiDataTable,
+  IqujiIconButton,
   IqujiInput,
   IqujiLoadingState,
   useIqujiNotification,
 } from "@iquji-community/web-component";
+import {
+  IqujiDataTable,
+  type IqujiDataTableColumn,
+} from "@iquji-community/web-component/data-table";
+import { IqujiConfirmDialog } from "@iquji-community/web-component/patterns";
 import { IqujiIcon } from "@iquji-community/web-icons";
 import { type UseQueryResult, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
@@ -108,7 +110,7 @@ export function TunnelProbeTab({
     notify.open({ title: t("tunnels.openFailed"), description: url, tone: "danger" });
   };
 
-  const columns = useMemo<ColumnDef<FrpProbeHit>[]>(
+  const columns = useMemo<IqujiDataTableColumn<FrpProbeHit>[]>(
     () => [
       {
         accessorKey: "method",
@@ -208,7 +210,7 @@ export function TunnelProbeTab({
               />
               <span className="ops-probe-listener__label">{t("tunnels.probeLocalListen")}</span>
               <code className="ops-probe-listener__endpoint">{localEndpoint}</code>
-              <IconButton
+              <IqujiIconButton
                 compact
                 icon={<IqujiIcon decorative name={copiedEndpoint ? "check" : "copy"} size={12} />}
                 label={t("tunnels.probeCopyEndpoint")}

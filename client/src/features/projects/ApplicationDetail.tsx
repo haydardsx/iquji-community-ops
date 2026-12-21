@@ -1,12 +1,12 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
-  IconButton,
   IqujiBadge,
   IqujiButton,
-  IqujiConfirmDialog,
   IqujiDropdownMenu,
+  IqujiIconButton,
   IqujiTabs,
 } from "@iquji-community/web-component";
+import { IqujiConfirmDialog } from "@iquji-community/web-component/patterns";
 import { IqujiIcon } from "@iquji-community/web-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useBlocker } from "@tanstack/react-router";
@@ -228,7 +228,7 @@ export function ApplicationDetail({
             <IqujiDropdownMenu
               ariaLabel={t("apps.manage")}
               trigger={
-                <IconButton
+                <IqujiIconButton
                   data-ops-guide-menu="application.edit"
                   label={t("apps.manage")}
                   icon={<IqujiIcon decorative name="more" />}

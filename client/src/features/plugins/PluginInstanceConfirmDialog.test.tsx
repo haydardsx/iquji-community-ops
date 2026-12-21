@@ -36,11 +36,6 @@ vi.mock("@iquji-community/web-component", async (original) => ({
       </>
     );
   },
-  IqujiConfirmDialog: (props: Dialog) => {
-    state.kind = "danger";
-    state.dialog = props;
-    return <>{props.children}</>;
-  },
   IqujiButton: (props: Action) => {
     state.buttons.push(props);
     return <span>{props.children}</span>;
@@ -48,6 +43,13 @@ vi.mock("@iquji-community/web-component", async (original) => ({
   IqujiSwitch: (props: Permission) => {
     state.permissions.push(props);
     return <span>{props.label}</span>;
+  },
+}));
+vi.mock("@iquji-community/web-component/patterns", () => ({
+  IqujiConfirmDialog: (props: Dialog) => {
+    state.kind = "danger";
+    state.dialog = props;
+    return <>{props.children}</>;
   },
 }));
 beforeEach(() => {

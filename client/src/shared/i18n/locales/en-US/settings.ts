@@ -90,7 +90,7 @@ export const enUSSettings: { [K in keyof typeof zhCNSettings]: string } = {
   "templates.conflicts": "Existing template IDs: {ids}",
   "templates.count": "The file contains {count} templates.",
   "settings.appearance": "Appearance",
-  "settings.appearanceDesc": "Theme, density, and UI layout preferences.",
+  "settings.appearanceDesc": "Choose a theme and display language.",
   "settings.general": "General",
   "settings.generalDesc": "Control plane details and local service status.",
   "settings.controlPlaneGroup": "Control Plane",

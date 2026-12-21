@@ -1,12 +1,14 @@
 import {
-  type ColumnDef,
-  IconButton,
   IqujiBadge,
   IqujiButton,
-  IqujiDataTable,
+  IqujiIconButton,
   IqujiLoadingState,
   IqujiPopover,
 } from "@iquji-community/web-component";
+import {
+  IqujiDataTable,
+  type IqujiDataTableColumn,
+} from "@iquji-community/web-component/data-table";
 import { IqujiIcon } from "@iquji-community/web-icons";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -46,7 +48,7 @@ export function GatewayConsumerRoutes({ serverId }: { serverId: string }) {
     refetchInterval: 10000,
   });
   const routes = gatewayConsumerRoutes(query.data);
-  const columns = useMemo<ColumnDef<GatewayRoute>[]>(
+  const columns = useMemo<IqujiDataTableColumn<GatewayRoute>[]>(
     () => [
       {
         id: "consumer",
@@ -140,7 +142,7 @@ function GatewayConsumerActionCell({
   const navigate = useNavigate();
   const location = gatewayConsumerLocation(route.consumer);
   return location ? (
-    <IconButton
+    <IqujiIconButton
       compact
       variant="ghost"
       label={t("gatewayConsumers.openOwner")}
@@ -151,7 +153,7 @@ function GatewayConsumerActionCell({
     <IqujiPopover
       align="end"
       trigger={
-        <IconButton
+        <IqujiIconButton
           compact
           variant="ghost"
           label={t("pluginPurposeDetail.technical")}

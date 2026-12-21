@@ -47,15 +47,7 @@
 
 .ops-variable-key-input,
 .ops-variable-value-input {
-  font-family: var(
-    --iquji-font-mono,
-    ui-monospace,
-    SFMono-Regular,
-    Menlo,
-    Monaco,
-    Consolas,
-    monospace
-  );
+  font-family: var(--iquji-font-mono);
   font-size: 13px;
 }
 
@@ -70,7 +62,7 @@
 }
 
 .ops-variable-row-wrapper:hover {
-  background: var(--iquji-color-surface-hover, rgba(0, 0, 0, 0.018));
+  background: var(--iquji-color-surface-hover);
 }
 
 .ops-variable-settings .ops-variable-row > .iquji-field > .iquji-field__label,
@@ -106,7 +98,7 @@
   align-items: center;
   display: flex;
   flex-wrap: nowrap;
-  gap: var(--iquji-space-2, 8px);
+  gap: var(--iquji-space-2);
 }
 
 .ops-variable-table__guide-btn {
@@ -133,11 +125,11 @@
 
 .ops-variable-remove {
   color: var(--iquji-color-muted);
-  transition: color 0.15s ease;
+  transition: color var(--iquji-motion-control) var(--iquji-ease-standard);
 }
 
 .ops-variable-remove:hover {
-  color: var(--iquji-color-danger, #ef4444);
+  color: var(--iquji-color-critical-text);
 }
 
 @container (min-width: 621px) {

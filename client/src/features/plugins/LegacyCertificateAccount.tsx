@@ -1,10 +1,8 @@
+import { IqujiBadge, IqujiButton, IqujiLoadingState } from "@iquji-community/web-component";
 import {
-  type ColumnDef,
-  IqujiBadge,
-  IqujiButton,
   IqujiDataTable,
-  IqujiLoadingState,
-} from "@iquji-community/web-component";
+  type IqujiDataTableColumn,
+} from "@iquji-community/web-component/data-table";
 import { IqujiIcon } from "@iquji-community/web-icons";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -95,7 +93,7 @@ export function LegacyCertificateAccount({ instanceId }: { instanceId?: string }
       t(complete ? "certificateWorkspace.configured" : "certificateWorkspace.incomplete"),
     ]);
   }
-  const columns: ColumnDef<Certificate>[] = [
+  const columns: IqujiDataTableColumn<Certificate>[] = [
     {
       id: "name",
       header: t("domains.colCertName"),

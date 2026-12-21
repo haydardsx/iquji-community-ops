@@ -1,8 +1,8 @@
 import {
-  IconButton,
   IqujiBadge,
   IqujiButton,
   IqujiEmptyState,
+  IqujiIconButton,
   IqujiInput,
   IqujiSelect,
   IqujiTooltip,
@@ -194,7 +194,7 @@ export function AutomationPermissions({
                             </IqujiBadge>
                           ) : null}
                           <IqujiTooltip content={t(`automation.effect.${cmd.name}`)}>
-                            <IconButton
+                            <IqujiIconButton
                               compact
                               icon={<IqujiIcon decorative name="circle-info" size={14} />}
                               label={t(`automation.effect.${cmd.name}`)}

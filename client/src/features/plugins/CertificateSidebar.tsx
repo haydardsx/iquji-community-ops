@@ -1,4 +1,4 @@
-import { IconButton, IqujiButton, IqujiInput } from "@iquji-community/web-component";
+import { IqujiButton, IqujiIconButton, IqujiInput } from "@iquji-community/web-component";
 import { IqujiIcon } from "@iquji-community/web-icons";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -151,7 +151,7 @@ export function CertificateSidebar({
         <header>
           <h3>{t("certificateSidebar.accounts")}</h3>
           <span>{accounts.length + (savedAccounts.data?.items.length ?? 0)}</span>
-          <IconButton
+          <IqujiIconButton
             compact
             variant="ghost"
             className="ops-certificate-sidebar__create"

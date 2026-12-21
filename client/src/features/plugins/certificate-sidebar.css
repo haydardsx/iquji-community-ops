@@ -85,11 +85,8 @@
   white-space: nowrap;
 }
 .ops-certificate-sidebar [aria-pressed="true"] {
-  background: var(
-    --iquji-color-surface-active,
-    color-mix(in srgb, var(--iquji-color-primary) 9%, transparent)
-  );
-  color: var(--iquji-color-primary);
+  background: var(--iquji-color-accent-soft);
+  color: var(--iquji-color-accent-strong);
 }
 .ops-certificate-sidebar__hint {
   margin: 4px 8px;
