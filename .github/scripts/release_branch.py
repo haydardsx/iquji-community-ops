@@ -26,19 +26,43 @@ def development(branch):
     return len(branch) <= 64 and re.fullmatch(PURPOSE, branch) is not None
 
 
+# 只允许退役已核对的仓库说明和空子仓清单。内容改变后必须重新走版本分支。
+RETIRED_METADATA = {
+    ".repository.json": b"1a65a6e93636777f1633d1e9ef7f7a07a5a4d4dd",
+    "owner.json": b"eec91a79f015d6a1bbc99131db216313b52d13d8",
+    "resources/repositories.json": b"e2766dbc537a46823c33d6da81e737d84537db3c",
+}
+PLUGIN_GUIDES = {"resources/plugins/README.md", "resources/plugins/README.zh-CN.md"}
+
+
 def maintenance(base, head):
     # 关闭重命名检测，两端路径都会进入分类。文档必须是普通文件。
     changes = subprocess.check_output([
-        "git", "diff", "--no-renames", "--raw", "-z", base + "..." + head, "--",
+        "git", "diff", "--no-renames", "--raw", "--no-abbrev", "-z", base + "..." + head, "--",
     ]).split(b"\0")
     if len(changes) < 3 or changes.pop() != b"":
         return False
     fields = iter(changes)
-    for header, filename in zip(fields, fields, strict=True):
-        before, after, *_ = header.lstrip(b":").split()
+    entries = {name.decode("utf-8"): header.lstrip(b":").split()
+               for header, name in zip(fields, fields, strict=True)}
+    moved = PLUGIN_GUIDES.intersection(entries)
+    if moved and moved != PLUGIN_GUIDES:
+        return False
+    for path, (before, after, old, _, status) in entries.items():
         if not {before, after} <= {b"100644", b"100755", b"000000"}:
             return False
-        path = filename.decode("utf-8")
+        if path in RETIRED_METADATA or path in PLUGIN_GUIDES:
+            if (before, after, status) != (b"100644", b"000000", b"D"):
+                return False
+            if path in PLUGIN_GUIDES:
+                # 双语插件文档只能原样迁入 docs，禁止修改内容、模式或覆盖已有目标。
+                target = entries.get(path.replace("resources/", "docs/", 1))
+                if not target or (target[0], target[1], target[3], target[4]) != (
+                        b"000000", b"100644", old, b"A"):
+                    return False
+            elif old != RETIRED_METADATA[path]:
+                return False
+            continue
         test = (
             path.startswith(("test/", "tests/")) or
             re.search(r"(?:^|/)(?:test_[^/]+\.py|[^/]+(?:\.test\.[^/]+|_test\.go))$", path)
