@@ -1,0 +1,21 @@
+export const enUSDomainServers = {
+  "domainServer.title": "Linked domains",
+  "domainServer.associatedServers": "Linked servers",
+  "domainServer.selectServers": "Select servers",
+  "domainServer.manage": "Manage domains",
+  "domainServer.checking": "Checking…",
+  "domainServer.noDomains": "No domains are linked to this server. Choose the server in Domains.",
+  "domainServer.noDomainsCompact": "No linked domains",
+  "domainServer.noServersLinked": "No linked servers",
+  "domainServer.dnsHint": "Set the DNS record at your provider to {address}.",
+  "domainServer.hostMissing": "Check the server’s public address first.",
+  "domainServer.unexpected": "Also found {address}. Check whether to keep these records.",
+  "domainServer.associationHelp":
+    "Links record the expected DNS destination without changing DNS or creating proxy rules.",
+  "domainServer.noServers": "No servers available.",
+  "domainServer.match": "DNS matches",
+  "domainServer.mismatch": "DNS mismatch",
+  "domainServer.unresolvable": "DNS unavailable",
+  "domainServer.checkFailed": "Check failed. Try again.",
+  "domainServer.check": "Check DNS",
+} as const;

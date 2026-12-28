@@ -1,79 +1,45 @@
-import { IqujiIcon } from "@iquji-community/web-icons";
-import type { ReactNode } from "react";
+import type { CertificateAccount } from "@/contracts/certificate-accounts";
 import { useI18n } from "@/shared/i18n";
 import { certificateAccountEmail, certificateAccountProvider } from "./certificate-account-display";
-import "./certificate-account-details.css";
 
-/** 账户日常信息保持紧凑，协议与授权信息统一放入可展开的技术详情。 */
-export function CertificateAccountDetails({
-  account,
-  title,
-  technicalFields = [],
-}: {
-  account: { config: Record<string, unknown> };
-  title: string;
-  technicalFields?: [string, ReactNode][];
-}) {
+/** 两行分别展示账户身份和 ACME 配置。EAB 只显示启用状态。 */
+export function CertificateAccountDetails({ account }: { account: CertificateAccount }) {
   const { t } = useI18n();
-  const provider = certificateAccountProvider(account, t);
-  const email = String(account.config.email ?? "").trim();
-  const summary = [
-    ...(provider === title ? [] : [[t("certificateWorkspace.issuer"), provider]]),
-    ...(email ? [[t("plugins.certificateEmail"), email]] : []),
-  ];
-  const technical = [
-    ...(!email ? [[t("plugins.certificateEmail"), certificateAccountEmail(account, t)]] : []),
-    [
-      t("certificateSidebar.authorityDirectory"),
-      String(account.config.directoryUrl || t("certificateSidebar.defaultDirectory")),
-    ],
-    [
-      t("certificateSidebar.terms"),
-      t(
-        account.config.termsAccepted === true
-          ? "certificateSidebar.accepted"
-          : "certificateSidebar.notAccepted",
-      ),
-    ],
-    [
-      "EAB",
-      t(
-        account.config.eabEnabled === true
-          ? "certificateWorkspace.configured"
-          : "certificateSidebar.eabDisabled",
-      ),
-    ],
-    ...technicalFields,
-  ];
+  const terms = account.config.termsAccepted === true;
+  const eab = account.config.eabEnabled === true;
   return (
-    <div className="ops-certificate-account-details">
-      {summary.length ? (
-        <dl
-          className="ops-certificate-account-summary"
-          aria-label={t("certificateSidebar.accountDetails")}
-        >
-          {summary.map(([label, value]) => (
-            <div key={label}>
-              <dt>{label}</dt>
-              <dd>{value}</dd>
-            </div>
-          ))}
-        </dl>
-      ) : null}
-      <details className="ops-certificate-account-technical">
-        <summary>
-          <IqujiIcon decorative name="chevron-right" size={14} />
-          {t("certificateAccount.technicalDetails")}
-        </summary>
-        <dl>
-          {technical.map(([label, value]) => (
-            <div key={String(label)}>
-              <dt>{label}</dt>
-              <dd>{value}</dd>
-            </div>
-          ))}
-        </dl>
-      </details>
-    </div>
+    <section
+      className="ops-certificate-account-details"
+      aria-label={t("certificateSidebar.accountDetails")}
+    >
+      <dl className="ops-certificate-account-summary">
+        <div>
+          <dt>{t("certificateWorkspace.issuer")}</dt>
+          <dd>{certificateAccountProvider(account, t) || "—"}</dd>
+        </div>
+        <div>
+          <dt>{t("plugins.certificateEmail")}</dt>
+          <dd>{certificateAccountEmail(account, t)}</dd>
+        </div>
+      </dl>
+      <dl className="ops-certificate-account-technical">
+        <div>
+          <dt>{t("certificateSidebar.authorityDirectory")}</dt>
+          <dd>{String(account.config.directoryUrl || t("certificateSidebar.defaultDirectory"))}</dd>
+        </div>
+        <div>
+          <dt>{t("certificateSidebar.terms")}</dt>
+          <dd className="ops-certificate-account-state" data-tone={terms ? "success" : "warning"}>
+            {t(terms ? "certificateSidebar.accepted" : "certificateSidebar.notAccepted")}
+          </dd>
+        </div>
+        <div>
+          <dt>EAB</dt>
+          <dd className="ops-certificate-account-state" data-tone={eab ? "success" : "neutral"}>
+            {t(eab ? "certificateWorkspace.configured" : "certificateSidebar.eabDisabled")}
+          </dd>
+        </div>
+      </dl>
+    </section>
   );
 }

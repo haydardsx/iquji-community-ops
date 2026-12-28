@@ -1,13 +1,16 @@
 import {
   IqujiBadge,
+  IqujiButton,
   IqujiEmptyState,
   IqujiLoadingState,
   IqujiSelect,
 } from "@iquji-community/web-component";
 import { useQuery } from "@tanstack/react-query";
-import { fetchServers } from "@/features/servers/api";
+import { useNavigate } from "@tanstack/react-router";
+import { fetchServerAssets } from "@/features/servers/api";
 import { errorMessage } from "@/shared/api/client";
 import { useI18n } from "@/shared/i18n";
+import { RecordSnippet } from "@/shared/ui/record-snippet";
 import { RequestErrorNotice } from "@/shared/ui/request-error-notice";
 import { fetchPluginFrontend, fetchPluginInstances, pluginQueryKey } from "./api";
 import { PluginExtension } from "./PluginExtension";
@@ -23,17 +26,22 @@ export function ExternalPluginWorkspace({
   onSelect: (id: string) => void;
 }) {
   const { t } = useI18n();
-  const servers = useQuery({ queryKey: ["servers"], queryFn: fetchServers });
+  const navigate = useNavigate();
+  const servers = useQuery({ queryKey: ["servers", "assets"], queryFn: fetchServerAssets });
   const instances = useQuery({
     queryKey: [...pluginQueryKey, "instances"],
     queryFn: () => fetchPluginInstances(),
   });
   const matching = (instances.data?.items ?? []).filter(
-    (item) => item.pluginId === pluginId && (!serverId || item.serverId === serverId),
+    (item) =>
+      item.status === "running" &&
+      !item.requiresReauthorization &&
+      item.pluginId === pluginId &&
+      (!serverId || item.serverId === serverId),
   );
   const selected = instanceId ? matching.find((item) => item.id === instanceId) : matching[0];
   const frontend = useQuery({
-    queryKey: [...pluginQueryKey, "frontend", selected?.id],
+    queryKey: [...pluginQueryKey, "frontend", selected?.id, selected?.version, selected?.updatedAt],
     queryFn: () => fetchPluginFrontend(selected?.id ?? ""),
     enabled: Boolean(selected),
   });
@@ -45,20 +53,45 @@ export function ExternalPluginWorkspace({
         message={errorMessage(instances.error, t)}
       />
     );
+  const actions = serverId ? (
+    <IqujiButton
+      compact
+      variant="secondary"
+      onClick={() =>
+        void navigate({ to: "/plugins", search: { serverId, pluginId, drawer: "install" } })
+      }
+    >
+      {t(
+        instances.data?.items.some(
+          (item) => item.pluginId === pluginId && item.serverId === serverId,
+        )
+          ? "pluginRuntime.manageInstance"
+          : "pluginPurpose.install",
+      )}
+    </IqujiButton>
+  ) : null;
   if (!matching.length && !instanceId)
     return (
-      <IqujiEmptyState
-        title={t("pluginWorkspace.noInstance")}
-        body={t("pluginWorkspace.noInstanceBody")}
-      />
+      <div className="ops-stack">
+        <IqujiEmptyState
+          title={t("pluginWorkspace.noInstance")}
+          body={t("pluginWorkspace.noInstanceBody")}
+        />
+        {actions}
+      </div>
     );
   return (
     <section className="ops-plugin-extension-page">
       <header className="ops-plugin-page-header">
         <div>
-          <h1>{frontend.data?.manifest.name || pluginId}</h1>
+          <h1>
+            {frontend.data?.manifest.name || (
+              <RecordSnippet inline value={pluginId} label={t("pluginCatalog.identity")} />
+            )}
+          </h1>
           {selected ? <IqujiBadge>{selected.version}</IqujiBadge> : null}
         </div>
+        {actions}
         <IqujiSelect
           aria-label={t("pluginWorkspace.chooseInstance")}
           value={selected?.id ?? null}

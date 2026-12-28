@@ -17,7 +17,20 @@ export const enUSCertificateWorkspace = {
   "certificateAccount.emailOptionalHint":
     "Let's Encrypt allows this to be empty. When adopting an existing account, keep its original contact email, or leave this empty if none was set.",
   "certificateAccount.noContactEmail": "No contact email (optional)",
-  "certificateWorkspace.count": "{count} certificates",
+  "certificateWorkspace.installInstance": "Install signing instance",
+  "certificateWorkspace.chooseServer": "Select a server",
+  "certificateWorkspace.chooseServerHint":
+    "Select a server in the sidebar to view its associated domains, DNS records, and certificates.",
+  "certificateWorkspace.otherBindings":
+    "Other domains still use this certificate. Unbind them in Domains before deleting it or releasing the signer.",
+  "certificateWorkspace.unissued": "No certificate",
+  "certificateWorkspace.otherDomains":
+    "This certificate also covers domains on other servers. Saving keeps all domains.",
+  "certificateWorkspace.gridTitle": "Certificates and domains",
+  "certificateWorkspace.gridCount": "{count} certificates · {domains} domains",
+  "certificateWorkspace.unbound": "No certificate bound",
+  "certificateWorkspace.refreshAll": "Refresh certificates and recheck DNS for all domains",
+  "certificateWorkspace.count": "{count} total",
   "certificateWorkspace.domainEmptyBody":
     "Request a certificate for {name} to secure its HTTPS routes.",
   "certificateWorkspace.clearFilters": "Clear filters",
@@ -30,14 +43,12 @@ export const enUSCertificateWorkspace = {
   "certificateWorkspace.description":
     "Manage HTTPS certificates, signing owners, and automatic renewal.",
   "certificateWorkspace.domainsTitle": "Domains",
-  "certificateWorkspace.domainsDescription":
-    "Manage domain assets used by application routes, tunnels, and certificates.",
+  "certificateWorkspace.domainsDescription": "Manage domain names and their hierarchy.",
   "certificateWorkspace.domainsEmpty": "No domain assets yet",
-  "certificateWorkspace.domainsEmptyBody":
-    "Add a domain, then use plugins to configure routes, tunnel mappings, or certificates.",
+  "certificateWorkspace.domainsEmptyBody": "Add your first domain.",
   "certificateWorkspace.editorDescription":
-    "Choose domains, a signing instance, and validation gateways. Save, then request issuance using HTTP-01.",
-  "certificateWorkspace.noDomains": "Add domain assets from Domains in the sidebar first.",
+    "Select associated domains and a signing instance. Save, then request issuance with HTTP-01.",
+  "certificateWorkspace.noDomains": "Associate this server in Domains first.",
   "certificateWorkspace.searchDomains": "Search domains",
   "certificateWorkspace.searchCertificates": "Search name or domain",
   "certificateWorkspace.domainDetails": "Domain details",
@@ -45,12 +56,11 @@ export const enUSCertificateWorkspace = {
   "certificateWorkspace.created": "Created",
   "certificateWorkspace.empty": "No certificates yet",
   "certificateWorkspace.emptyBody":
-    "Add a domain asset, then request a certificate with a signing instance.",
+    "Choose an associated domain and a signing instance to request your first certificate.",
   "certificateWorkspace.noResults": "No matching certificates",
   "certificateWorkspace.noResultsBody": "Adjust the search or select all instances.",
   "certificateWorkspace.allInstances": "All signing instances",
-  "certificateWorkspace.legacy": "Existing signing method",
-  "certificateWorkspace.owner": "Signing owner",
+  "certificateWorkspace.owner": "Signing instance",
   "certificateWorkspace.issuer": "Certificate authority",
   "certificateWorkspace.validity": "Validity",
   "certificateWorkspace.renewal": "Automatic renewal",
@@ -62,7 +72,7 @@ export const enUSCertificateWorkspace = {
   "certificateWorkspace.lastVerified": "Last verified",
   "certificateWorkspace.fingerprint": "Certificate fingerprint",
   "certificateWorkspace.bindings": "Domain bindings",
-  "certificateWorkspace.gateways": "Validation and distribution gateways",
+  "certificateWorkspace.gateways": "HTTP-01 validation entrypoint",
   "certificateWorkspace.noBindings": "No domain bindings",
   "certificateWorkspace.bind": "Bind",
   "certificateWorkspace.unbind": "Unbind",
@@ -82,13 +92,12 @@ export const enUSCertificateWorkspace = {
   "certificateWorkspace.selectOwner": "Select a signing instance",
   "certificateWorkspace.ownerHint":
     "This instance handles issuance and automatic renewal. Configure its certificate authority and account in instance settings.",
-  "certificateWorkspace.noOwner":
-    "No certificate instance is available. Install and start the certificate plugin first.",
+  "certificateWorkspace.noOwner": "Install and start a signing instance on this server first.",
   "certificateWorkspace.secretHint":
     "Select EAB credentials from secret assets. Only references are stored here; secret values are never read or displayed.",
-  "certificateWorkspace.gatewayPlaceholder": "Select available gateways",
+  "certificateWorkspace.gatewayPlaceholder": "Select an HTTP-01 validation entrypoint",
   "certificateWorkspace.noGateway":
-    "No Gateway gateway is available. Install a gateway instance first.",
+    "You can save the certificate now. Install and start a gateway on the validation server before requesting HTTP-01 issuance.",
   "certificateWorkspace.unavailableOwner": "Signing instance unavailable",
   "certificateWorkspace.unavailableOwnerBody":
     "This instance no longer exists or does not belong to the certificate plugin. Select a valid instance in instance management.",
@@ -101,6 +110,12 @@ export const enUSCertificateWorkspace = {
   "pluginCatalog.instances": "{count} instances",
   "pluginCatalog.versions": "Available versions",
   "pluginCatalog.details": "Plugin details",
+  "pluginCatalog.packageInfo": "Package information",
+  "pluginCatalog.protocolLabel": "Protocol v{version}",
+  "pluginCatalog.selectedVersion": "Selected version {version}",
+  "pluginCatalog.unstopped": "Not stopped yet ({count})",
+  "pluginCatalog.impactVersion": "Usage for version {version}",
+  "pluginCatalog.itemCount": "{count} total",
   "pluginCatalog.identity": "Plugin ID",
   "pluginCatalog.dependencies": "Dependencies",
   "pluginCatalog.capabilities": "Capabilities",
@@ -111,8 +126,19 @@ export const enUSCertificateWorkspace = {
   "pluginCatalog.emptyBody": "Adjust the search or import a local plugin package.",
   "pluginCatalog.importDescription":
     "Select a local ZIP plugin package to validate and add to the version catalog.",
+  "pluginCatalog.impact": "Disable and removal impact",
+  "pluginCatalog.impact.instances": "Instances on this version",
+  "pluginCatalog.impact.runningInstances": "Not stopped",
+  "pluginCatalog.impact.dependents": "Dependent instances",
+  "pluginCatalog.impact.activeTasks": "Active tasks",
+  "pluginCatalog.impact.references": "Asset references",
+  "pluginCatalog.impact.environments": "Shared environments",
+  "pluginCatalog.impact.retained":
+    "Remote services, environments, history and home layouts are kept. Review permissions after re-enabling.",
+  "pluginCatalog.impact.blocked":
+    "Finish pending tasks, release dependencies and references, then uninstall all instances of this version before removal.",
   "pluginCatalog.removeDescription":
-    "Remove only the selected package version. Packages with running instances or dependents cannot be removed.",
+    "Remove only this package version. Remote services, environments, history and layouts are kept.",
   "pluginCatalog.inUse": "This version is used by {count} instances",
   "pluginCatalog.healthDescription": "Monitor server CPU, memory, disk and network metrics.",
   "pluginCatalog.gatewayDescription": "Application access, forwarding plans and backend health",
@@ -133,17 +159,12 @@ export const enUSCertificateWorkspace = {
   "certificateAccount.available": "Available",
   "certificateAccount.select": "Signing account",
   "certificateAccount.selectPlaceholder": "Select a saved signing account",
-  "certificateAccount.legacy": "Keep existing signing settings",
-  "certificateAccount.legacyShort": "Existing settings",
   "certificateAccount.unavailable": "Signing account unavailable",
   "certificateAccount.createFirst":
     "No signing accounts yet. Use the plus button beside Signing accounts in the certificate workspace, then install the certificate instance.",
-  "certificateAccount.installHint":
-    "Manage the authority and EAB settings on the account page. An account switch applies to this instance only after confirmation.",
   "certificateAccount.selectHint":
     "Select an account from the sidebar to view its settings, or use the plus button beside Signing accounts to create one.",
   "certificateAccount.technicalDetails": "Technical details",
-  "certificateAccount.eabCredentials": "EAB credentials",
   "certificateAccount.instances": "Instances using this account",
   "certificateAccount.noInstances": "No certificate instances yet",
   "certificateAccount.noInstancesHint":

@@ -4,204 +4,338 @@ import { describe, expect, it, vi } from "vitest";
 import type { ApplicationDeploymentConfig, ApplicationSourceConfig } from "@/contracts/types";
 import { renderToStaticMarkup } from "@/test/render";
 import { ApplicationSourceSection } from "./ApplicationConfigSections";
-import { ApplicationContainerOverview } from "./ApplicationContainerOverview";
-import { ApplicationRuntimeOverview } from "./ApplicationRuntimeOverview";
 import { ApplicationSourceOverview } from "./ApplicationSourceOverview";
-import { type ApplicationForm, formValues } from "./model";
+import { ApplicationSourcePanel } from "./ApplicationSourcePanel";
+import { type ApplicationForm, deploymentSectionPayload, formValues } from "./model";
 
-vi.mock("@tanstack/react-router", () => ({
-  useBlocker: () => ({ status: "idle", proceed: vi.fn(), reset: vi.fn() }),
-  useNavigate: () => vi.fn(),
-  useRouter: () => ({ navigate: vi.fn() }),
+vi.mock("@/features/deployments/DeploymentServerPicker", () => ({
+  DeploymentServerPicker: ({ phase }: { phase: string }) => <div data-phase={phase} />,
 }));
 
-function SourceSectionHarness({
-  sourcePath,
-  source,
+const gitSource = {
+  provider: "git",
+  repositoryUrl: "https://example.org/team/example-service.git",
+  refType: "branch",
+  ref: "main",
+  jenkinsfilePath: "Jenkinsfile",
+  sourcePath: "apps/api",
+} as const;
+
+const gitConfig: ApplicationDeploymentConfig = {
+  sourceKind: "git",
+  runtimeKind: "swarm",
+  sourceConfig: gitSource,
+  buildServerId: "server_example",
+  environmentVariables: [
+    { key: "BUILD_REGION", stage: "build", plainValue: "never-display-value" },
+    { key: "RUNTIME_VARIABLE", stage: "runtime" },
+  ],
+};
+
+function SourceHarness({
+  config,
+  step,
+  advanced,
 }: {
-  sourcePath?: string;
-  source?: ApplicationSourceConfig;
+  config: ApplicationDeploymentConfig;
+  step: number;
+  advanced: boolean;
 }) {
-  const form = useForm<ApplicationForm>({
-    defaultValues: formValues({
-      sourceConfig: source ?? {
-        provider: "git",
-        repositoryUrl: "https://github.com/example/demo-app.git",
-        refType: "branch",
-        ref: "main",
-        jenkinsfilePath: "Jenkinsfile",
-        sourcePath: sourcePath ?? ".",
-      },
-    }),
-  });
+  const form = useForm<ApplicationForm>({ defaultValues: formValues(config) });
   return (
     <IqujiOverlayProvider>
-      <ApplicationSourceSection disabled={false} form={form} secrets={[]} servers={[]} />
+      <ApplicationSourceSection
+        disabled={false}
+        form={form}
+        secrets={[]}
+        servers={[]}
+        deploymentId="deployment_example"
+        runtimeKind="docker"
+        advanced={advanced}
+        step={step}
+        onAdvancedChange={vi.fn()}
+        onReadyChange={vi.fn()}
+        onEdit={vi.fn()}
+      />
     </IqujiOverlayProvider>
   );
 }
 
-describe("应用来源与发布配置卡片", () => {
-  it("Docker 来源独立显示镜像卡片", () => {
+function edit(config: ApplicationDeploymentConfig, step: number, advanced = false) {
+  return renderToStaticMarkup(<SourceHarness config={config} step={step} advanced={advanced} />);
+}
+
+describe("部署来源原位编辑", () => {
+  it("来源编辑保留引导与提交入口，不显示抽屉或重复标题", () => {
     const html = renderToStaticMarkup(
-      <SourceSectionHarness source={{ provider: "image", image: "example/web:1" }} />,
+      <IqujiOverlayProvider>
+        <ApplicationSourcePanel
+          config={{ sourceKind: "image", runtimeKind: "docker" }}
+          deploymentId="deployment_example"
+          servers={[]}
+          secrets={[]}
+          editing
+          disabled={false}
+          saving={false}
+          onEditingChange={vi.fn()}
+          onSave={vi.fn()}
+        />
+      </IqujiOverlayProvider>,
     );
-    expect(html).toContain("Docker 镜像");
+    expect(html).toContain('data-ops-guide-form="application.source"');
+    expect(html).toContain('data-ops-guide-command="submit"');
+    expect(html).toContain('data-ops-guide-command="close"');
+    expect(html).not.toContain('role="dialog"');
+    expect(html).not.toContain(">来源配置<");
+  });
+
+  it("Git 仅展开当前步骤，构建参数不泄露变量值，高级配置按需显示", () => {
+    const first = edit(gitConfig, 1);
+    expect(first).toContain("仓库与版本");
+    expect(first).toContain('name="source.repositoryUrl"');
+    expect(first).not.toContain("构建服务器");
+    const second = edit(gitConfig, 2);
+    expect(second).toContain('data-phase="build"');
+    expect(second).not.toContain('name="source.repositoryUrl"');
+    const third = edit(gitConfig, 3);
+    expect(third).toContain("构建参数");
+    expect(third).toContain("BUILD_REGION");
+    expect(third).not.toContain("RUNTIME_VARIABLE");
+    expect(third).not.toContain("never-display-value");
+    expect(third).not.toContain("Jenkinsfile");
+    const advanced = edit(gitConfig, 3, true);
+    expect(advanced).toContain("Jenkinsfile");
+    expect(advanced).toContain('name="source.sourcePath"');
+    expect(advanced).toContain('name="source.registryMirrorUrl"');
+    expect(advanced).toContain('data-ops-guide-field="registry.mode"');
+  });
+
+  it("Docker 来源仅显示镜像地址与可选镜像源", () => {
+    const config = { sourceKind: "image", runtimeKind: "docker" } as const;
+    const html = edit(config, 1);
     expect(html).toContain('name="source.image"');
-    expect(html).not.toContain("Git 仓库地址");
+    expect(html).not.toContain('name="source.registryMirrorUrl"');
+    expect(html).not.toContain("Jenkins");
+    const advanced = edit(config, 1, true);
+    expect(advanced).toContain('name="source.registryMirrorUrl"');
+    expect(advanced).not.toContain('data-ops-guide-field="registry.mode"');
   });
 
-  it("既有 PyPI 配置按容器入口参数编辑", () => {
-    const html = renderToStaticMarkup(
-      <SourceSectionHarness
-        source={{
-          provider: "pypi",
-          baseImage: "example/python:3",
-          packageName: "sample",
-          version: "1.0",
-          command: ["serve"],
-        }}
-      />,
-    );
-    expect(html).toContain("PyPI");
-    expect(html).toContain("包管理器");
-    expect(html).toContain('name="source.baseImage"');
-    expect(html).toContain("镜像默认启动命令");
-    expect(html).toContain("ops-form-section");
-    expect(html).toContain("ops-command-embedded");
-    expect(html).toContain("ops-command-field__body");
-    expect(html).toContain("python:3.12-slim");
-    expect(html).not.toContain("ops-config-panel__body");
-    expect(html).not.toContain("ops-command-card");
-    expect(html).not.toContain("添加参数");
-    expect(html).not.toContain("格式化");
-    expect(html).not.toContain("Jenkinsfile");
-  });
-
-  it("将源码仓库与构建环境分为两张清晰卡片，并在收起高级设置时展示源码目录摘要", () => {
-    const markup = renderToStaticMarkup(<SourceSectionHarness sourcePath="apps/backend" />);
-    expect(markup).toContain("源码仓库");
-    expect(markup).toContain("构建环境");
-    expect(markup).toContain("Git 仓库地址");
-    expect(markup).toContain("构建机器 (Jenkins 节点)");
-    expect(markup).toContain("高级设置");
-    expect(markup).toContain("源码目录：apps/backend");
+  it("软件包按版本、基础镜像、启动命令分步编辑", () => {
+    const sourceConfig: ApplicationSourceConfig = {
+      provider: "pypi",
+      baseImage: "example/python:3",
+      packageName: "sample",
+      version: "1.0",
+      command: ["serve"],
+    };
+    const first = edit({ sourceConfig }, 1);
+    expect(first).toContain("PyPI");
+    expect(first).toContain("包管理器与版本");
+    expect(first).not.toContain('name="source.baseImage"');
+    const second = edit({ sourceConfig }, 2);
+    expect(second).toContain('name="source.baseImage"');
+    expect(second).toContain("python:3.12-slim");
+    const third = edit({ sourceConfig }, 3);
+    expect(third).toContain("ops-command-embedded");
+    expect(third).not.toContain("Jenkins");
   });
 });
 
-describe("应用只读概览分区", () => {
-  const sampleConfig: ApplicationDeploymentConfig = {
-    applicationId: "application_example",
-    deploymentManagerServerId: "server_1",
-    placement: { eligibleServerIds: ["server_1"] },
-    sourceConfig: {
-      provider: "git",
-      repositoryUrl: "https://github.com/example/demo-app.git",
-      refType: "branch",
-      ref: "main",
-      jenkinsfilePath: "Jenkinsfile",
-      sourcePath: "apps/api",
-    },
-    swarmRuntime: {
-      overlayNetwork: "app-net",
-      releaseStrategy: "continuous",
-      readiness: { path: "/healthz", statusCodes: [200, 204] },
-      coexistenceConfirmed: true,
-      ports: [{ name: "web", protocol: "http", targetPort: 8080 }],
-      volumes: [{ name: "data", target: "/var/lib/data" }],
-      logCommand: ["tail", "-n", "100", "/var/log/app.log"],
-      services: [{ slotKey: "api", serviceName: "demo-api", replicas: 2 }],
-    },
-  };
-
-  it("来源概览展示直观设置行，并保留编辑配置引导触发按钮", () => {
+describe("来源摘要", () => {
+  it("Git 栏保留主机、仓库名与分支，独立复制原值并保留编辑引导入口", () => {
     const html = renderToStaticMarkup(
-      <IqujiOverlayProvider>
-        <ApplicationSourceOverview
-          config={sampleConfig}
-          disabled={false}
-          onEdit={vi.fn()}
-          secrets={[]}
-          servers={[]}
-        />
-      </IqujiOverlayProvider>,
+      <ApplicationSourceOverview
+        config={gitConfig}
+        disabled={false}
+        onEdit={vi.fn()}
+        secrets={[]}
+        servers={[
+          {
+            id: "server_example",
+            name: "示例构建服务器",
+            publicHost: "192.0.2.10",
+            createdAt: "2026-01-01T00:00:00Z",
+            updatedAt: "2026-01-01T00:00:00Z",
+          },
+        ]}
+      />,
     );
-    expect(html).toContain("iquji-settings-section");
-    expect(html).toContain("https://github.com/example/demo-app.git");
-    expect(html).toContain("apps/api");
+    expect(html).toContain('class="ops-source-summary"');
+    expect(html).not.toContain("iquji-settings-section__rows");
+    expect(html).toContain(">https://example.org</span>");
+    expect(html).toContain(">/…/</span>");
+    expect(html).toContain(">example-service.git</span>");
+    expect(html).toContain(`role="tooltip">${gitSource.repositoryUrl}</span>`);
+    expect(html).toContain('aria-label="复制Git 仓库地址"');
+    expect(html).toContain("ops-source-summary__ref");
+    expect(html).toContain(">main</code>");
+    expect(html).toContain('aria-label="复制分支 (Branch)"');
+    expect(html).toContain("示例构建服务器");
+    expect(html).toContain("无认证（公开仓库）");
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).toContain(">4 项<");
+    expect(html).toContain("展开");
+    expect(html).toContain('class="ops-source-summary__body" hidden=""');
+    expect(html).toContain('aria-label="复制源码子目录"');
+    expect(html).toContain('aria-label="复制Jenkinsfile 路径"');
+    expect(html).toContain("关闭同步");
     expect(html).toContain('data-ops-guide-open="application.source"');
+    expect(html).toContain('aria-label="编辑仓库配置"');
+    expect(html).not.toContain(">编辑<");
+    expect(html).not.toContain("ops-field-help-trigger");
+    expect(html).not.toContain(">来源配置<");
   });
 
-  it("来源 provider 为空时默认回退到 Git 展示，不出现空包名 @ 符号", () => {
+  it("无中间目录的 SSH 地址保持原样，镜像源与同步仓库显示实际配置", () => {
+    const repositoryUrl = "ssh://git.example.org:2222/service.git";
+    const registryMirrorUrl = "https://mirror.example.org";
+    const imageRepository = "registry.example.org/team/service";
     const html = renderToStaticMarkup(
-      <IqujiOverlayProvider>
-        <ApplicationSourceOverview
-          config={{
-            ...sampleConfig,
-            sourceConfig: { provider: "" } as unknown as ApplicationSourceConfig,
-          }}
-          disabled={false}
-          onEdit={vi.fn()}
-          secrets={[]}
-          servers={[]}
-        />
-      </IqujiOverlayProvider>,
+      <ApplicationSourceOverview
+        config={{
+          ...gitConfig,
+          sourceConfig: { ...gitSource, repositoryUrl, registryMirrorUrl },
+          deliveryConfig: { registrySync: { enabled: true, imageRepository } },
+        }}
+        disabled
+        onEdit={vi.fn()}
+        secrets={[]}
+        servers={[]}
+      />,
+      "en-US",
     );
-    expect(html).toContain("Git + Jenkins");
-    expect(html).not.toContain(">@<");
+    expect(html).toContain(`>${repositoryUrl}</code>`);
+    expect(html).not.toContain("/…/");
+    expect(html).toContain(registryMirrorUrl);
+    expect(html).toContain(imageRepository);
+    expect(html).toContain("4 items");
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).toContain("Expand");
+    expect(html).toContain('class="ops-source-summary__body" hidden=""');
+    expect(html).toMatch(/<button[^>]*data-ops-guide-open="application.source"[^>]*disabled/);
   });
 
-  it("运行编排概览展示 Swarm 管理节点、调度主机与覆盖网络", () => {
+  it("长镜像简写显示且保留完整复制值", () => {
+    const image = `registry.example.org/mail@sha256:${"1234567890abcdef".repeat(4)}`;
+    const sourceConfig = { provider: "image", image } as const;
     const html = renderToStaticMarkup(
-      <IqujiOverlayProvider>
-        <ApplicationRuntimeOverview
-          config={sampleConfig}
-          disabled={false}
-          onEdit={vi.fn()}
-          servers={[
-            {
-              id: "server_1",
-              name: "prod-node",
-              publicHost: "192.0.2.10",
-              port: 22,
-              sshUser: "root",
-              status: "healthy",
-              health: {
-                metrics: { swarm: true, swarmControlAvailable: true },
-              },
-              createdAt: "2026-01-01T00:00:00Z",
-              updatedAt: "2026-01-01T00:00:00Z",
-            },
-          ]}
-        />
-      </IqujiOverlayProvider>,
+      <ApplicationSourceOverview
+        config={{ sourceKind: "image", sourceConfig }}
+        disabled={false}
+        onEdit={vi.fn()}
+        secrets={[]}
+        servers={[]}
+      />,
     );
-    expect(html).toContain("prod-node");
-    expect(html).toContain("app-net");
-    expect(html).toContain("编辑编排与服务");
-    expect(html).toContain("ops-field-help-trigger");
-    expect(html).not.toContain("指定部署 Swarm 管理节点、允许调度主机与覆盖网络。");
+    expect(html).toContain('aria-label="复制镜像与版本"');
+    expect(html).toContain(`role="tooltip">${image}</span>`);
+    expect(html).not.toContain(`>${image}</code>`);
+    expect(formValues({ sourceConfig }).source.image).toBe(image);
   });
 
-  it("容器概览展示就绪策略、端口表格、持久卷表格与命令清单，并将说明收进问号气泡", () => {
+  it("镜像来源默认收起高级配置并保留继承的镜像源", () => {
     const html = renderToStaticMarkup(
-      <IqujiOverlayProvider>
-        <ApplicationContainerOverview
-          config={sampleConfig}
-          disabled={false}
-          onSave={vi.fn()}
-          saving={false}
-        />
-      </IqujiOverlayProvider>,
+      <ApplicationSourceOverview
+        config={{ sourceKind: "image", sourceConfig: { provider: "image", image: "redis:7" } }}
+        disabled={false}
+        onEdit={vi.fn()}
+        secrets={[]}
+        servers={[]}
+      />,
     );
-    expect(html).toContain("双代不停机发布");
-    expect(html).toContain("/healthz");
-    expect(html).toContain("8080");
-    expect(html).toContain("/var/lib/data");
-    expect(html).toContain("tail -n 100 /var/log/app.log");
-    expect(html).toContain('data-ops-guide-action="application_log_configure"');
-    expect(html).toContain("ops-field-help-trigger");
-    expect(html).not.toContain("声明容器内部服务端口与协议。");
-    expect(html).not.toContain("按需编辑容器启动入口、健康探针、日志查询与初始化脚本。");
+    expect(html).toContain('class="ops-source-summary"');
+    expect(html).not.toContain("iquji-settings-section__rows");
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).toContain("高级配置");
+    expect(html).toContain(">1 项<");
+    expect(html).toContain("展开");
+    expect(html).toContain('class="ops-source-summary__body" hidden=""');
+    expect(html).toContain("使用服务器的 Docker 镜像源");
+    expect(html).not.toContain("同步构建镜像");
+  });
+
+  it("软件包直接显示包版本、基础镜像和启动命令，不显示空的高级配置", () => {
+    const html = renderToStaticMarkup(
+      <ApplicationSourceOverview
+        config={{
+          sourceKind: "package",
+          sourceConfig: {
+            provider: "npm",
+            packageName: "@example/service",
+            version: "1.2.3",
+            baseImage: "node:22",
+            command: ["npm", "start"],
+          },
+        }}
+        disabled={false}
+        onEdit={vi.fn()}
+        secrets={[]}
+        servers={[]}
+      />,
+    );
+    expect(html).toContain("@example/service@1.2.3");
+    expect(html).toContain("node:22");
+    expect(html).toContain("npm start");
+    expect(html).toContain('aria-label="复制启动命令"');
+    expect(html).toContain('aria-label="编辑来源配置"');
+    expect(html).not.toContain("高级配置");
+  });
+
+  it("Git 仓库和提交号独立复制，凭据仅显示已脱敏的摘要", () => {
+    const ref = "0123456789".repeat(4);
+    const authSecretRef = "reference-for-test-only";
+    const html = renderToStaticMarkup(
+      <ApplicationSourceOverview
+        config={{
+          ...gitConfig,
+          sourceConfig: { ...gitSource, ref, refType: "commit", authSecretRef },
+        }}
+        disabled={false}
+        onEdit={vi.fn()}
+        secrets={[
+          {
+            id: "secret_example",
+            name: "示例凭据",
+            assetType: "text",
+            secretRef: authSecretRef,
+            maskedSummary: "**** 1234",
+            createdAt: "2026-01-01T00:00:00Z",
+            updatedAt: "2026-01-01T00:00:00Z",
+          },
+        ]}
+        servers={[]}
+      />,
+    );
+    for (const value of [gitSource.repositoryUrl, ref]) {
+      expect(html).toContain(`role="tooltip">${value}</span>`);
+    }
+    expect(html).toContain("**** 1234");
+    expect(html).not.toContain(authSecretRef);
+    expect(html).not.toContain("复制拉取认证凭据");
+  });
+
+  it.each([
+    "git",
+    "image",
+    "package",
+  ] as const)("未配置的 %s 来源不影响独立保存变量", (sourceKind) => {
+    const config = { sourceKind, runtimeKind: "docker" as const };
+    const html = renderToStaticMarkup(
+      <ApplicationSourceOverview
+        config={config}
+        disabled={false}
+        onEdit={vi.fn()}
+        secrets={[]}
+        servers={[]}
+      />,
+    );
+    expect(html).toContain("尚未配置来源");
+    expect(html).not.toContain("GIT + Jenkins 构建");
+    expect(formValues(config).source.provider).toBe(sourceKind);
+    expect(deploymentSectionPayload({ variables: [], outputs: [] }, config)).toEqual({
+      environmentVariables: [],
+      outputVariables: [],
+    });
   });
 });

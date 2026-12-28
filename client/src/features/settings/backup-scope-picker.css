@@ -1,0 +1,89 @@
+.ops-scope-heading {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--iquji-space-3);
+  justify-content: space-between;
+}
+
+.ops-scope-picker small {
+  color: var(--iquji-color-subtle);
+  font: 400 10.5px / 1.5 var(--iquji-font-mono);
+}
+
+.ops-scope-heading h3 small {
+  color: var(--iquji-color-accent);
+  font-weight: 600;
+  background: var(--iquji-color-accent-soft);
+  border-color: color-mix(in srgb, var(--iquji-color-accent) 25%, var(--iquji-color-surface));
+}
+
+.ops-scope-heading .iquji-button {
+  min-height: 0;
+  padding: 3px 7px;
+  margin-block: -3px;
+  border-radius: var(--iquji-radius-control);
+  color: var(--iquji-color-muted);
+  font-size: 12.5px;
+  line-height: 1.35;
+}
+
+.ops-scope-picker {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.ops-scope-picker .iquji-choice {
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  background: var(--restore-tile);
+  border: 1px solid var(--ops-color-line);
+  border-radius: var(--iquji-radius-lg);
+  user-select: none;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease;
+}
+
+.ops-scope-picker .iquji-choice__control {
+  margin: 0;
+  border-radius: var(--iquji-radius-xs);
+}
+
+.ops-scope-picker .iquji-choice__label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  font-weight: 600;
+}
+
+.ops-scope-picker .iquji-choice:has(input:checked) {
+  color: color-mix(in srgb, var(--iquji-color-accent-strong) 68%, var(--iquji-color-text));
+  border-color: color-mix(in srgb, var(--iquji-color-accent) 25%, var(--iquji-color-surface));
+  background: color-mix(in srgb, var(--iquji-color-accent-soft) 65%, var(--iquji-color-surface));
+}
+
+.ops-scope-picker .iquji-choice:hover:has(input:enabled:not(:checked)) {
+  border-color: var(--ops-color-line-strong);
+  background: var(--iquji-color-surface-hover);
+}
+
+.ops-scope-picker .iquji-choice:hover:has(input:enabled:checked) {
+  border-color: var(--iquji-color-accent);
+}
+
+@container maintenance-body (max-width: 580px) {
+  .ops-scope-picker {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container maintenance-body (max-width: 400px) {
+  .ops-scope-picker {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

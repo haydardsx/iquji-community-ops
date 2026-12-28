@@ -88,15 +88,6 @@ func referenceValuePresent(value any) bool {
 	}
 }
 
-func routesContainDomainReferences(routes []Object) bool {
-	for _, route := range routes {
-		if referenceValuePresent(route["domainIds"]) || referenceValuePresent(route["domains"]) {
-			return true
-		}
-	}
-	return false
-}
-
 func containsSecretReference(objects []Object) bool {
 	for _, object := range objects {
 		refs := map[string]bool{}
@@ -251,28 +242,6 @@ func sanitizeBackupValue(value any) any {
 	default:
 		return typed
 	}
-}
-
-func normalizeBackupRoutes(routes []Object) []Object {
-	result := sanitizeObjectSlice(routes, map[string]string{"status": "pending", "lastTaskId": ""})
-	for _, route := range result {
-		domainIDs := StringSliceFromAny(route["domainIds"])
-		if len(domainIDs) == 0 {
-			for _, item := range ObjectSliceFromAny(route["domains"]) {
-				if id := StringValue(item["id"]); id != "" {
-					domainIDs = append(domainIDs, id)
-				}
-			}
-		}
-		domainIDs = sortedUniqueStrings(domainIDs)
-		route["domainIds"] = domainIDs
-		delete(route, "domains")
-		delete(route, "accessibleUrls")
-		delete(route, "traefikLocator")
-		delete(route, "lastApplied")
-		delete(route, "pendingRemote")
-	}
-	return result
 }
 
 func backupUploadFiles(groups ...[]Object) []BackupFileMetadata {

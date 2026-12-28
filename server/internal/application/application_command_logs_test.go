@@ -35,6 +35,41 @@ func TestLogQueryUsesOnlyRequestedRunningReplica(t *testing.T) {
 	}
 }
 
+func TestDockerLogQueryTargetsTheConfiguredContainer(t *testing.T) {
+	id := strings.Repeat("a", 64)
+	snapshot := ApplicationRuntimeSnapshot{
+		RuntimeKind: runtimeKindDocker, DeploymentManagerServerID: "server_demo",
+		Services: []ApplicationServiceState{{
+			ServiceSlotKey: "web", ServiceID: id,
+			Tasks: []ApplicationServiceTask{{ID: id, Status: "running", ServerID: "server_demo"}},
+		}},
+	}
+	target, err := applicationLogTarget(snapshot, "app_demo", "web", id)
+	if err != nil || target.TaskID != id || target.NodeID != "" {
+		t.Fatalf("单机 Docker 日志目标错误：target=%#v err=%v", target, err)
+	}
+	remote := &applicationLogTestRemote{
+		fakeApplicationRemote: &fakeApplicationRemote{run: func(command string) (string, bool, error) {
+			if command != "docker exec "+id+" timeout --help" {
+				t.Fatalf("单机 Docker 日志不应查找 Swarm 副本：%s", command)
+			}
+			return "timeout", false, nil
+		}},
+		read: func(_ context.Context, command string, _ int) (string, bool, error) {
+			if !strings.HasPrefix(command, "docker exec "+id+" timeout -s KILL ") {
+				t.Fatalf("日志命令未使用选中的容器：%s", command)
+			}
+			return "2025-01-02T03:04:05Z ready", false, nil
+		},
+	}
+	result := ApplicationServiceLogs{}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := runApplicationLogCommand(ctx, remote, target, "web", []string{"reader"}, nil, &result); err != nil {
+		t.Fatalf("单机 Docker 容器日志读取失败：%v", err)
+	}
+}
+
 func TestLogCommandKeepsArgumentsAndRedactsOutput(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()

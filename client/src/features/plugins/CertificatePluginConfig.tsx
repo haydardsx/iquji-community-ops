@@ -19,7 +19,7 @@ export function CertificatePluginConfig({ config, hostBindings, onConfig, onHost
   const secrets = useQuery({ queryKey: SECRET_ASSETS_QUERY_KEY, queryFn: fetchSecretAssets });
   const value = JSON.parse(config) as Record<string, unknown>;
   const bindings = JSON.parse(hostBindings) as Binding[];
-  const provider = String(value.provider ?? (value.directoryUrl ? "custom" : "letsencrypt"));
+  const provider = String(value.provider ?? "");
   const eab = value.eabEnabled === true;
   const emailRequired = certificateAccountEmailRequired(value);
   const secretOptions = (secrets.data?.items ?? [])

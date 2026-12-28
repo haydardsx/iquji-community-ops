@@ -46,13 +46,7 @@ export function TunnelWorkflowReview({
         </div>
         <div>
           <dt>{t("tunnels.runtimeDependency")}</dt>
-          <dd>
-            {t(
-              metrics?.docker && metrics.swarm
-                ? "tunnels.reuseContainer"
-                : "sharedEnvironment.unknown",
-            )}
-          </dd>
+          <dd>{t(metrics?.docker ? "tunnels.reuseContainer" : "sharedEnvironment.unknown")}</dd>
         </div>
         {gateway ? (
           <div>

@@ -4,114 +4,77 @@ import {
   IqujiDropdownMenu,
   useIqujiNotification,
 } from "@iquji-community/web-component";
-import { IqujiIcon } from "@iquji-community/web-icons";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import type { Server, ServerRuntimeMetrics } from "@/contracts/types";
-import { MONITORING_REFRESH_MS } from "@/features/monitoring/api";
 import { fetchSecretAssets, SECRET_ASSETS_QUERY_KEY } from "@/features/secrets/api";
 import { errorMessage } from "@/shared/api/client";
-import { useAutomationOpener, useAutomationScope } from "@/shared/desktop/automation-controls";
+import { useAutomationScope } from "@/shared/desktop/automation-controls";
 import { useI18n } from "@/shared/i18n";
-import { SERVER_MONITORING_QUERY_FAMILIES } from "@/shared/operations/activity";
 import { noteGuideFormOpen } from "@/shared/tutorial/action-guide-state";
+import { OpsIcon as IqujiIcon } from "@/shared/ui/ops-icon";
 import { RequestErrorNotice } from "@/shared/ui/request-error-notice";
 import { TerminalDrawer } from "@/shared/ui/terminal-drawer";
-import { fetchServerHealth, fetchServerResources, probeServerRuntime } from "./api";
-import { runtimeCheckOutcome, runtimeComponentPresentation } from "./runtime-presentation";
-import { ServerConnectionDrawer } from "./ServerConnectionDrawer";
-import { sshConnectCommand } from "./ssh-command";
-import { ServerDeploymentDiscovery } from "./tabs/ServerDeploymentDiscovery";
+import { runtimeComponentPresentation } from "./runtime-presentation";
+import { ServerConnectionDialog } from "./ServerConnectionDialog";
+import { SharedEnvironmentPanel } from "./SharedEnvironmentPanel";
+import type { EnvironmentCapability } from "./shared-environment-presentation";
+import { sshCommandParts, sshConnectCommand } from "./ssh-command";
 import { ServerOverviewTab } from "./tabs/ServerOverviewTab";
 
 export function ServerDetail({
   onDelete,
   onEdit,
   server,
+  onOpenRuntime,
+  tab,
+  resource,
 }: {
   server: Server;
   onEdit: () => void;
   onDelete: () => void;
+  onOpenRuntime: () => void;
+  tab?: string;
+  resource?: "docker" | "swarm";
 }) {
   const queryClient = useQueryClient();
   const { t } = useI18n();
-  useAutomationScope("servers-detail", server.id, "overview");
+  const currentTab = tab === "runtime" ? "runtime" : "overview";
+  useAutomationScope("servers-detail", server.id, currentTab, (value) => {
+    if (value === "runtime") onOpenRuntime();
+  });
   const [copied, setCopied] = useState(false);
   const [showConnection, setShowConnection] = useState(false);
   const [showTerminal, setShowTerminal] = useState(false);
-  const [showDeployments, setShowDeployments] = useState(false);
-  const openDeployments = () => setShowDeployments(true);
-  useAutomationOpener(`server.deployments/${server.id}`, openDeployments);
   const notify = useIqujiNotification();
-
-  const health = useQuery({
-    queryFn: () => fetchServerHealth(server.id),
-    queryKey: ["server-health", server.id],
-    refetchInterval: MONITORING_REFRESH_MS,
-    refetchOnMount: "always",
-  });
-
-  const resources = useQuery({
-    queryFn: () => fetchServerResources(server.id),
-    queryKey: ["server-resources", server.id],
-  });
 
   const secrets = useQuery({
     queryFn: fetchSecretAssets,
     queryKey: SECRET_ASSETS_QUERY_KEY,
   });
 
-  const probe = useMutation({
-    mutationFn: () => probeServerRuntime(server.id),
-    onSuccess: (result) => {
-      const outcomes = (result.process?.checks ?? []).map(runtimeCheckOutcome);
-      const failed = outcomes.includes("failed");
-      const warned = outcomes.includes("warning");
-      notify.open({
-        title:
-          failed || warned ? t("servers.probeCompleteWarn") : t("servers.probeCompleteSuccess"),
-        description: result.serverRuntime?.summary ?? t("servers.recentProbeUpdated"),
-        tone: failed || warned ? "warning" : "success",
-      });
-      refresh();
-    },
-    onError: (error) =>
-      notify.open({
-        title: t("servers.probeFailed"),
-        description: errorMessage(error),
-        tone: "danger",
-        duration: 0,
-      }),
-  });
-
-  const metrics = (health.data?.serverHealth?.metrics ?? {}) as ServerRuntimeMetrics;
+  const metrics = (server.health?.metrics ?? {}) as ServerRuntimeMetrics;
+  const initialEnvironmentResource: EnvironmentCapability | undefined =
+    resource === "docker"
+      ? "container.runtime"
+      : resource === "swarm"
+        ? "container.orchestration"
+        : undefined;
   const ssh = runtimeComponentPresentation(metrics, "ssh", t);
   const relatedSecrets = (secrets.data?.items ?? []).filter((secret) =>
     server.secretAssetIds?.includes(secret.id),
   );
 
   const refresh = () => {
-    void queryClient.invalidateQueries({ queryKey: ["server-deployments", server.id] });
-    void queryClient.invalidateQueries({ queryKey: ["projects"] });
-    void queryClient.invalidateQueries({ queryKey: ["server-health", server.id] });
-    void queryClient.invalidateQueries({ queryKey: ["shared-environment", server.id] });
-    void queryClient.invalidateQueries({ queryKey: ["server-resources", server.id] });
-    for (const key of ["servers", ...SERVER_MONITORING_QUERY_FAMILIES]) {
-      void queryClient.invalidateQueries({ queryKey: [key] });
-    }
-    void queryClient.invalidateQueries({ queryKey: ["project-workspace"] });
-    void queryClient.invalidateQueries({ queryKey: ["deployment-eligibility"] });
-    void queryClient.invalidateQueries({ queryKey: ["application-runtime"] });
+    void queryClient.invalidateQueries({ queryKey: ["servers"] });
     void queryClient.invalidateQueries({ queryKey: SECRET_ASSETS_QUERY_KEY });
   };
 
-  const connectCommand = sshConnectCommand(server);
-
   const handleCopyConnect = async () => {
     try {
-      await navigator.clipboard.writeText(connectCommand);
+      await navigator.clipboard.writeText(sshConnectCommand(server));
       setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      setTimeout(() => setCopied(false), 1500);
     } catch (error) {
       notify.open({
         title: t("servers.copyCommand"),
@@ -123,39 +86,27 @@ export function ServerDetail({
   };
 
   return (
-    <div className="ops-stack">
-      {/* 顶部主机信息与唯一操作入口 */}
-      <div className="ops-server-header">
+    <div className="ops-stack ops-server-detail">
+      <header className="ops-server-header">
         <div className="ops-server-header__main">
           <div className="ops-server-header__title-group">
-            <div className="ops-server-header__title-row">
-              <h1 data-ops-guide-object={server.id} className="ops-server-header__title">
-                {server.name}
-              </h1>
-              <IqujiBadge tone={server.status === "online" ? "success" : "neutral"}>
+            <h1 data-ops-guide-object={server.id} className="ops-server-header__title">
+              {server.name}
+            </h1>
+            <div className="ops-server-header__status">
+              <IqujiBadge
+                className="ops-server-pill"
+                tone={
+                  server.status === "online" || server.status === "running" ? "success" : "neutral"
+                }
+              >
                 {server.status
                   ? t(`state.${server.status}` as any) || server.status
                   : t("state.idle")}
               </IqujiBadge>
-              <IqujiBadge tone={ssh.tone}>
+              <IqujiBadge className="ops-server-pill ops-server-pill--ssh" tone={ssh.tone}>
                 {metrics.ssh === false ? ssh.label : `SSH ${ssh.label}`}
               </IqujiBadge>
-              {health.isLoading || resources.isLoading ? (
-                <IqujiBadge
-                  aria-label={t("servers.syncingResources")}
-                  className="ops-server-sync-badge"
-                  title={t("servers.syncingResources")}
-                  tone="info"
-                >
-                  <IqujiIcon
-                    className="ops-server-sync-spinner"
-                    decorative
-                    name="loader"
-                    size={12}
-                  />
-                  <span>{t("servers.syncing")}</span>
-                </IqujiBadge>
-              ) : null}
             </div>
           </div>
 
@@ -167,18 +118,12 @@ export function ServerDetail({
                   compact
                   variant="secondary"
                   data-ops-guide-menu="server.edit"
-                  iconStart={<IqujiIcon decorative name="more" size={14} />}
+                  iconStart={<IqujiIcon decorative name="more" size={15} />}
                 >
                   {t("common.actions")}
                 </IqujiButton>
               }
               items={[
-                {
-                  key: "deployments",
-                  label: t("servers.discovery"),
-                  icon: <IqujiIcon decorative name="boxes" size={16} />,
-                  onSelect: openDeployments,
-                },
                 {
                   key: "terminal",
                   label: t("terminal.server"),
@@ -190,13 +135,6 @@ export function ServerDetail({
                   label: t("servers.connectionProxy"),
                   icon: <IqujiIcon decorative name="network" size={16} />,
                   onSelect: () => setShowConnection(true),
-                },
-                {
-                  key: "reprobe",
-                  label: t("servers.reprobe"),
-                  icon: <IqujiIcon decorative name="radar" size={16} />,
-                  disabled: probe.isPending,
-                  onSelect: () => probe.mutate(),
                 },
                 {
                   key: "edit",
@@ -220,28 +158,33 @@ export function ServerDetail({
           </div>
         </div>
 
-        {/* SSH 快捷连接通道与 IP 复制条 */}
-        <div className="ops-server-connect-bar">
+        <section className="ops-server-connect-bar" aria-label={t("servers.sshCommand")}>
+          <span className="ops-server-connect-prefix" aria-hidden="true">
+            <span>$</span> SSH
+          </span>
           <div className="ops-server-connect-snippet">
-            <span className="ops-muted ops-text-semibold">SSH: </span>
-            <code className="ops-server-connect-code">{connectCommand}</code>
+            <code className="ops-server-connect-code">
+              {sshCommandParts(server).map(({ kind, text }) => (
+                <span key={kind === "option" ? text : kind} data-part={kind}>
+                  {text}
+                </span>
+              ))}
+            </code>
             {server.privateHost ? <span className="ops-muted">({server.privateHost})</span> : null}
           </div>
 
-          <IqujiButton compact onClick={handleCopyConnect} variant="secondary">
-            <IqujiIcon decorative name={copied ? "check" : "copy"} />
+          <IqujiButton
+            compact
+            onClick={handleCopyConnect}
+            variant="secondary"
+            data-copied={copied || undefined}
+            iconStart={<IqujiIcon decorative name={copied ? "check" : "copy"} size={14} />}
+          >
             {copied ? t("common.copied") : t("servers.copyCommand")}
           </IqujiButton>
-        </div>
-      </div>
+        </section>
+      </header>
 
-      {showDeployments && (
-        <ServerDeploymentDiscovery
-          server={server}
-          onClose={() => setShowDeployments(false)}
-          onChanged={refresh}
-        />
-      )}
       <TerminalDrawer
         open={showTerminal}
         onOpenChange={setShowTerminal}
@@ -250,28 +193,31 @@ export function ServerDetail({
         name={server.name}
       />
       {showConnection && (
-        <ServerConnectionDrawer
+        <ServerConnectionDialog
           key={server.id}
           server={server}
           onClose={() => setShowConnection(false)}
           onSaved={refresh}
         />
       )}
-      {health.isError || resources.isError || secrets.isError ? (
+      {secrets.isError ? (
         <RequestErrorNotice
           title={t("servers.loadDataFailed")}
-          message={errorMessage(health.error ?? resources.error ?? secrets.error)}
+          message={errorMessage(secrets.error)}
         />
       ) : null}
 
-      <div id="server-detail-panel" data-ops-guide-tab="overview">
-        <ServerOverviewTab
-          onChanged={refresh}
-          health={health.data}
-          resources={resources.data}
-          secrets={relatedSecrets}
-          server={server}
-        />
+      <div id="server-detail-panel" data-ops-guide-tab={tab === "runtime" ? "runtime" : "overview"}>
+        {tab === "runtime" ? (
+          <div className="ops-server-runtime" data-ops-guide-tab="runtime">
+            <SharedEnvironmentPanel
+              serverId={server.id}
+              initialResource={initialEnvironmentResource}
+            />
+          </div>
+        ) : (
+          <ServerOverviewTab onChanged={refresh} secrets={relatedSecrets} server={server} />
+        )}
       </div>
     </div>
   );

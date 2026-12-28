@@ -4,15 +4,13 @@ import (
 	"context"
 	"errors"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/haydardsx/iquji-community-ops/server/internal/domain"
 	"github.com/haydardsx/iquji-community-ops/server/internal/plugins"
-	"golang.org/x/crypto/ssh"
 )
 
-// 签发负责人来自证书资产的显式声明；旧资产默认继续由原入口续期。
+// 签发实例来自证书资产的显式声明。签发后禁止静默切换负责人。
 func validateCertificatePluginOwner(state domain.State, certificate, existing domain.Object) error {
 	if existing == nil {
 		delete(certificate, "signingReleasedAt")
@@ -57,17 +55,17 @@ func validateCertificatePluginOwner(state domain.State, certificate, existing do
 	} else {
 		certificate["signingOwnerId"] = existing["signingOwnerId"]
 	}
-	resolver := findObject(state.Resolvers, stringValue(certificate["resolverId"]))
-	ingress := findObject(state.Ingresses, stringValue(resolver["ingressId"]))
-	if !slices.Contains(objectStringSlice(ingress["serverIds"]), stringValue(instance["serverId"])) {
-		return errors.New("CERTIFICATE_OWNER_GATEWAY_REQUIRED")
-	}
-	for _, server := range objectStringSlice(ingress["serverIds"]) {
-		if server != instance["serverId"] && certificatePluginOnServer(state, server) == nil {
-			return errors.New("CERTIFICATE_GATEWAY_RELAY_REQUIRED")
-		}
-	}
+	return nil
+}
 
+func certificateRequestPermission(state domain.State, certificate domain.Object) error {
+	instance := findObject(state.PluginInstances, stringValue(certificate["signingPluginInstanceId"]))
+	if instance["pluginId"] != legacyCapabilityOwner["certificate-http01"] || instance["status"] != "running" || pluginRequiresApproval(instance) || !legacyCapabilityEnabled(state, "certificate-http01") {
+		return errors.New("CERTIFICATE_PLUGIN_NOT_RUNNING")
+	}
+	if !slices.Contains(objectStringSlice(instance["permissions"]), "certificate-request") {
+		return errors.New("PLUGIN_PERMISSION_DENIED")
+	}
 	return nil
 }
 
@@ -75,15 +73,15 @@ func (r *Runtime) verifyPluginCertificate(ctx context.Context, state domain.Stat
 	if err := validateCertificatePluginOwner(state, certificate, certificate); err != nil {
 		return nil, err
 	}
-	instance := findObject(state.PluginInstances, stringValue(certificate["signingPluginInstanceId"]))
-	if instance["status"] != "running" {
-		return nil, errors.New("CERTIFICATE_PLUGIN_NOT_RUNNING")
+	if err := certificateRequestPermission(state, certificate); err != nil {
+		return nil, err
 	}
+	instance := findObject(state.PluginInstances, stringValue(certificate["signingPluginInstanceId"]))
 	server := findObject(state.Servers, stringValue(instance["serverId"]))
 	if server == nil {
 		return nil, errors.New("INGRESS_SERVER_NOT_FOUND")
 	}
-	if err := r.ensureNoSwarmMaintenance(ctx, stringValue(server["id"])); err != nil {
+	if err := r.verifyCertificateHTTP01Gateways(ctx, state, certificate); err != nil {
 		return nil, err
 	}
 	key, ok := r.serverSSHSecretMaterial(ctx, state, server)
@@ -99,16 +97,9 @@ func (r *Runtime) verifyPluginCertificate(ctx context.Context, state domain.Stat
 	if err = assertPluginOwnership(ctx, client, in); err != nil {
 		return nil, err
 	}
-	resolver := findObject(state.Resolvers, stringValue(certificate["resolverId"]))
-	ingress := findObject(state.Ingresses, stringValue(resolver["ingressId"]))
-	request := domain.Object{"id": certificate["id"], "ownerId": instance["id"], "domains": objectStringSlice(certificate["domains"]), "gatewayIds": objectStringSlice(ingress["serverIds"]), "challengeType": "http-01"}
-	if err = r.prepareCertificateRelays(ctx, state, client, in, certificate, objectStringSlice(ingress["serverIds"])); err != nil {
-		return nil, err
-	}
+	serverIDs := certificateHTTP01GatewayServerIDs(state, certificate)
+	request := domain.Object{"id": certificate["id"], "ownerId": instance["id"], "domains": objectStringSlice(certificate["domains"]), "gatewayIds": serverIDs, "challengeType": "http-01"}
 	if stringValue(certificate["signingOwnerId"]) == "" {
-		if err = r.adoptCertificateOwner(ctx, client, in, certificate, request); err != nil {
-			return nil, err
-		}
 		if _, err = r.updateCertificateState(ctx, stringValue(certificate["id"]), domain.Object{"signingOwnerId": instance["id"]}); err != nil {
 			return nil, err
 		}
@@ -157,40 +148,32 @@ func (r *Runtime) verifyPluginCertificate(ctx context.Context, state domain.Stat
 	}
 }
 
-func (r *Runtime) adoptCertificateOwner(ctx context.Context, client *ssh.Client, in PluginExecutionInput, certificate, request domain.Object) error {
-	if err := r.assertCertificateLegacyOwnerStopped(ctx, client); err != nil {
-		return err
+func certificateHTTP01GatewayServerIDs(state domain.State, certificate domain.Object) []string {
+	resolver := findObject(state.Resolvers, stringValue(certificate["resolverId"]))
+	if resolver == nil {
+		return nil
 	}
-	return r.adoptExistingCertificateMaterial(ctx, client, in, certificate, request)
+	ingress := findObject(state.Ingresses, stringValue(resolver["ingressId"]))
+	if ingress == nil {
+		return nil
+	}
+	return objectStringSlice(ingress["serverIds"])
 }
 
-func (r *Runtime) assertCertificateLegacyOwnerStopped(ctx context.Context, client *ssh.Client) error {
-	gateway, err := inspectCertificateTraefik(ctx, client, r.Config.TraefikService)
-	if err != nil {
-		return errors.New("CERTIFICATE_GATEWAY_UNAVAILABLE")
+// 平台登记状态用于操作创建时预检。执行时再向每个实际入口发起状态 RPC，
+// 以免审批等待期间网关停止或失联。
+func (r *Runtime) verifyCertificateHTTP01Gateways(ctx context.Context, state domain.State, certificate domain.Object) error {
+	if err := validateCertificateHTTP01GatewayPreflight(state, certificate); err != nil {
+		return err
 	}
-	labels := objectMapFromAny(objectMapFromAny(gateway["Spec"])["Labels"])
-	if labels["iquops.owner"] != "iquops" || labels["iquops.component"] != "traefik_gateway" {
-		return errors.New("CERTIFICATE_TRAEFIK_UNMANAGED")
-	}
-	container := objectMapFromAny(objectMapFromAny(objectMapFromAny(gateway["Spec"])["TaskTemplate"])["ContainerSpec"])
-	if len(objectSlice(container["Configs"])) != 0 {
-		return errors.New("CERTIFICATE_OLD_OWNER_MAINTENANCE_REQUIRED")
-	}
-	for _, mount := range objectSlice(container["Mounts"]) {
-		target := stringValue(mount["Target"])
-		if target == "/etc/traefik" || strings.HasPrefix(target, "/etc/traefik/") || target == "/traefik.yml" || target == "/traefik.yaml" || target == "/traefik.toml" {
-			return errors.New("CERTIFICATE_OLD_OWNER_MAINTENANCE_REQUIRED")
+	for _, serverID := range certificateHTTP01GatewayServerIDs(state, certificate) {
+		result, err := r.GatewayHealth(ctx, serverID)
+		if err != nil {
+			return errors.New("CERTIFICATE_GATEWAY_UNAVAILABLE")
 		}
-	}
-	for _, arg := range objectStringSlice(container["Args"]) {
-		if strings.HasPrefix(strings.ToLower(arg), "--certificatesresolvers.") || strings.HasPrefix(strings.ToLower(arg), "--configfile") {
-			return errors.New("CERTIFICATE_OLD_OWNER_MAINTENANCE_REQUIRED")
-		}
-	}
-	for _, env := range objectStringSlice(container["Env"]) {
-		if strings.HasPrefix(strings.ToUpper(env), "TRAEFIK_CERTIFICATESRESOLVERS_") {
-			return errors.New("CERTIFICATE_OLD_OWNER_MAINTENANCE_REQUIRED")
+		status := objectMapFromAny(result["status"])
+		if stringValue(status["driver"]) != "traefik" || stringValue(status["lastError"]) != "" {
+			return errors.New("CERTIFICATE_GATEWAY_UNAVAILABLE")
 		}
 	}
 	return nil

@@ -28,7 +28,28 @@ func monitoringPluginLegacyService(instance domain.Object) bool {
 	return health["legacyServiceRetained"] == true || health["runtimeKind"] != monitoringPluginRuntime && instance["status"] != "installing" && stringValue(instance["id"]) != ""
 }
 
-// 服务器监控复用独立 Agent；安装和接管沿用插件确认、Worker 与实例身份。
+// 插件和旧入口共用启用流程。只有确认远端没有 Agent 才允许安装。
+func (r *Runtime) enableProbedMonitoringAgent(ctx context.Context, input ServerRuntimeExecutionInput, lifecycle MonitoringAgentLifecycleExecutor, probe domain.Object) (domain.Object, error) {
+	agent := objectMapFromAny(probe["agent"])
+	if stringValue(input.Server["id"]) == "" || agent["serverId"] != input.Server["id"] {
+		return nil, errors.New("MONITORING_AGENT_SERVER_MISMATCH")
+	}
+	switch agent["status"] {
+	case "online":
+		input.LogStep("agent", "adopt", "info", "已核验现有监控 Agent，沿用原安装与身份")
+		return probe, nil
+	case "stopped":
+		input.LogStep("agent", "start", "info", "已核验现有监控 Agent，正在启用原服务")
+		return lifecycle.SetMonitoringAgentRunning(ctx, input, true)
+	case "not_installed":
+		input.LogStep("agent", "install", "info", "未发现监控 Agent，正在安装")
+		return r.ServerRuntimeExecutor.InstallMonitoringAgent(ctx, input)
+	default:
+		return nil, errors.New("MONITORING_AGENT_SERVICE_PROBE_FAILED")
+	}
+}
+
+// 服务器监控复用独立 Agent，安装和接管沿用插件确认、Worker 与实例身份。
 func (r *Runtime) executeMonitoringPlugin(ctx context.Context, task domain.Task, in PluginExecutionInput) (domain.Object, error) {
 	if len(in.Config) != 0 {
 		return nil, errors.New("PLUGIN_INPUT_INVALID")
@@ -82,6 +103,10 @@ func (r *Runtime) executeMonitoringPlugin(ctx context.Context, task domain.Task,
 	}
 	if task.Action == "configure_plugin" || task.Action == "invoke_plugin_action" {
 		status := firstNonEmptyString(stringValue(in.Instance["status"]), "running")
+		if task.Action == "configure_plugin" && pluginRequiresApproval(in.Instance) {
+			// 恢复实例重新授权后仍须单独启动，才能接管已有 Agent。
+			status = "stopped"
+		}
 		return monitoringPluginResult(in, probe, status, bound), nil
 	}
 	if task.Action != "install_plugin" && task.Action != "start_plugin" && task.Action != "upgrade_plugin" {
@@ -91,11 +116,10 @@ func (r *Runtime) executeMonitoringPlugin(ctx context.Context, task domain.Task,
 	if owner != "" && owner != in.Instance["id"] {
 		return nil, errors.New("PLUGIN_INSTANCE_IN_USE")
 	}
-	remoteStatus := stringValue(objectMapFromAny(probe["agent"])["status"])
-	if task.Action == "upgrade_plugin" || remoteStatus == "not_installed" {
+	if task.Action == "upgrade_plugin" {
 		probe, err = r.ServerRuntimeExecutor.InstallMonitoringAgent(ctx, base)
-	} else if remoteStatus != "online" {
-		probe, err = lifecycle.SetMonitoringAgentRunning(ctx, base, true)
+	} else {
+		probe, err = r.enableProbedMonitoringAgent(ctx, base, lifecycle, probe)
 	}
 	if err != nil {
 		return nil, err

@@ -1,7 +1,7 @@
 import { IqujiButton, IqujiIconButton, IqujiInput } from "@iquji-community/web-component";
-import { IqujiIcon } from "@iquji-community/web-icons";
 import { type ChangeEvent, type DragEvent, useRef, useState } from "react";
 import { useI18n } from "@/shared/i18n";
+import { OpsIcon as IqujiIcon } from "@/shared/ui/ops-icon";
 import "./file-selector.css";
 
 export type FileSelectorProps = {

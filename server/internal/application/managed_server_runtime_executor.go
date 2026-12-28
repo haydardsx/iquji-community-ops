@@ -220,7 +220,10 @@ func (e *SystemServerRuntimeExecutor) InstallDockerSwarm(ctx context.Context, in
 			return nil, managerStatusErr
 		}
 	}
-	return swarmRuntimeResult(input, status, true), nil
+	result := swarmRuntimeResult(input, status, true)
+	// 已有成员和等待中的加入只做核验，不改变首次来源。
+	result["swarmNewMembership"] = current.Status == "inactive"
+	return result, nil
 }
 
 func installSwarmManager(ctx context.Context, client sshSessionClient, input ServerRuntimeExecutionInput, current remoteSwarmStatus) error {

@@ -7,7 +7,6 @@ import {
   IqujiInput,
   IqujiTag,
 } from "@iquji-community/web-component";
-import { IqujiIcon } from "@iquji-community/web-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { errorMessage } from "@/shared/api/client";
@@ -15,6 +14,7 @@ import { useAutomationScope } from "@/shared/desktop/automation-controls";
 import { useI18n } from "@/shared/i18n";
 import { useConfirmedOperation } from "@/shared/operations/use-confirmed-operation";
 import { ExpandableFormDialog } from "@/shared/ui/expandable-form-dialog";
+import { OpsIcon as IqujiIcon } from "@/shared/ui/ops-icon";
 import { RequestErrorNotice } from "@/shared/ui/request-error-notice";
 import {
   deleteSecretTag,

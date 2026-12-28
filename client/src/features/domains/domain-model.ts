@@ -1,6 +1,6 @@
 import type { Certificate, Domain, Server } from "@/contracts/types";
 
-/** 证书状态只反映网关真实签发校验结果，保存资产本身不代表已签发。 */
+/** 证书状态取自签发结果，保存资产本身不代表已签发。 */
 export function certificateStatusLabel(
   certificate: Pick<Certificate, "status" | "signingReleasedAt">,
   t?: (key: any) => string,

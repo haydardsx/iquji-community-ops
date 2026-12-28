@@ -1,31 +1,36 @@
-import { IqujiBadge, IqujiButton, IqujiIconButton } from "@iquji-community/web-component";
-import { IqujiIcon } from "@iquji-community/web-icons";
+import { IqujiBadge, IqujiButton } from "@iquji-community/web-component";
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import type { ServerRuntimeMetrics } from "@/contracts/types";
 import {
   fetchMonitoringAgents,
   fetchMonitoringServers,
   MONITORING_REFRESH_MS,
 } from "@/features/monitoring/api";
+import { ResourceUsage } from "@/features/monitoring/components/ResourceUsage";
 import {
   agentStatusLabel,
   formatBytes,
-  formatPercent,
   formatSampleTime,
 } from "@/features/monitoring/monitoring-utils";
 import { fetchServers } from "@/features/servers/api";
 import { errorMessage } from "@/shared/api/client";
 import { useI18n } from "@/shared/i18n";
+import { OpsIcon } from "@/shared/ui/ops-icon";
 import { RequestErrorNotice } from "@/shared/ui/request-error-notice";
 import { SectionSkeleton } from "@/shared/ui/section-skeleton";
+import { fetchPluginInstances, pluginQueryKey } from "./api";
 import { PluginWorkspaceEmpty } from "./PluginWorkspaceEmpty";
+import {
+  needsPluginAuthorization,
+  pluginInstancePresentation,
+} from "./plugin-instance-presentation";
+import { ServerInstanceCard } from "./ServerInstanceCard";
 import "./plugin-runtime.css";
 import "./monitoring-workspace.css";
 
 /** 主机监控直接读取独立 Agent，不查询网关或推断应用后端健康。 */
 export function HealthWorkspace({ serverId }: { serverId?: string }) {
   const { t, locale } = useI18n();
-  const navigate = useNavigate();
   const servers = useQuery({ queryKey: ["servers"], queryFn: fetchServers });
   const agents = useQuery({
     queryKey: ["monitoring-agents"],
@@ -39,28 +44,50 @@ export function HealthWorkspace({ serverId }: { serverId?: string }) {
     enabled: Boolean(serverId),
     refetchInterval: MONITORING_REFRESH_MS,
   });
+  const instances = useQuery({
+    queryKey: [...pluginQueryKey, "instances"],
+    queryFn: () => fetchPluginInstances(),
+    refetchInterval: 5000,
+  });
   const server = servers.data?.items.find((item) => item.id === serverId);
+  const instance = instances.data?.items.find(
+    (item) => item.serverId === serverId && item.pluginId === "iquops-health",
+  );
   const agent = agents.data?.items.find((item) => item.serverId === serverId);
   const sample = samples.data?.items.find((item) => item.serverId === serverId);
   const status = agent?.status ?? "not_installed";
-  const installed = agent && !["not_installed", "uninstalled"].includes(status);
+  const installedAgent =
+    agent && !["not_installed", "uninstalled"].includes(status) ? agent : undefined;
+  const installed = Boolean(installedAgent);
   const fresh = sample?.sampleStatus === "fresh" && status === "online";
-  const failure = servers.error ?? agents.error ?? samples.error;
-  const bytes = (value?: number) => (value === 0 ? "0 B" : formatBytes(value));
   const metrics = [
     { label: "CPU", value: sample?.cpuPercent },
     { label: t("monitoring.memoryLabel"), value: sample?.memoryPercent },
     { label: t("monitoring.diskLabel"), value: sample?.diskPercent },
   ];
   const network = [
-    [t("healthWorkspace.networkReceived"), fresh ? bytes(sample?.networkReceivedBytes) : "—"],
-    [t("healthWorkspace.networkSent"), fresh ? bytes(sample?.networkSentBytes) : "—"],
+    [t("healthWorkspace.networkReceived"), fresh ? formatBytes(sample?.networkReceivedBytes) : "—"],
+    [t("healthWorkspace.networkSent"), fresh ? formatBytes(sample?.networkSentBytes) : "—"],
   ];
-  const manage = () =>
-    void navigate({
-      to: "/plugins",
-      search: { pluginId: "iquops-health", tab: "monitoring", serverId, drawer: "install" },
-    });
+  const failure = servers.error ?? agents.error ?? samples.error ?? instances.error;
+  const badge: { tone: "success" | "warning" | "neutral" | "danger"; label: string } = installed
+    ? {
+        tone: status === "online" ? "success" : "warning",
+        label: agentStatusLabel(status, t),
+      }
+    : instance && (needsPluginAuthorization(instance) || instance.status !== "running")
+      ? (() => {
+          const presentation = pluginInstancePresentation(
+            instance,
+            server?.health?.metrics as ServerRuntimeMetrics | undefined,
+          );
+          return { ...presentation, label: t(presentation.label) };
+        })()
+      : {
+          tone: "neutral",
+          label: agentStatusLabel("not_installed", t),
+        };
+
   if (!serverId || (servers.isSuccess && !server))
     return (
       <PluginWorkspaceEmpty
@@ -69,35 +96,54 @@ export function HealthWorkspace({ serverId }: { serverId?: string }) {
         body={t("healthWorkspace.selectServerBody")}
       />
     );
+
   return (
     <section className="ops-plugin-records">
-      <header className="ops-plugin-records-header">
-        <div className="ops-plugin-records-heading">
-          <h1>{server?.name ?? serverId}</h1>
-          {agent ? (
-            <IqujiBadge
-              tone={
-                status === "online"
-                  ? "success"
-                  : ["offline", "stale"].includes(status)
-                    ? "warning"
-                    : "neutral"
-              }
+      {server ? (
+        <ServerInstanceCard
+          kind="health"
+          server={server}
+          instance={instance}
+          loading={!instances.isSuccess || agents.isPending}
+          heading={
+            <div className="ops-server-instance__name">
+              <OpsIcon decorative name="activity" size={19} />
+              <h2>{server.name}</h2>
+              <IqujiBadge tone={badge.tone}>{badge.label}</IqujiBadge>
+            </div>
+          }
+          headerActions={
+            <IqujiButton
+              compact
+              variant="ghost"
+              iconStart={<OpsIcon decorative name="refresh" size={16} />}
+              disabled={agents.isFetching || samples.isFetching}
+              data-ops-guide-action="plugin.monitoring-refresh"
+              onClick={() => void Promise.all([agents.refetch(), samples.refetch()])}
             >
-              {agentStatusLabel(status, t)}
-            </IqujiBadge>
+              {t("common.refresh")}
+            </IqujiButton>
+          }
+        >
+          {installedAgent ? (
+            <dl className="ops-monitoring-instance__facts">
+              <div>
+                <dt>{t("pluginRuntime.publicHost")}</dt>
+                <dd>{server.publicHost || "—"}</dd>
+              </div>
+              <div>
+                <dt>{t("pluginRuntime.version")}</dt>
+                <dd>{installedAgent.version || "—"}</dd>
+              </div>
+              <div>
+                <dt>{t("pluginRuntime.heartbeat")}</dt>
+                <dd>{formatSampleTime(installedAgent.lastHeartbeatAt, locale)}</dd>
+              </div>
+            </dl>
           ) : null}
-        </div>
-        <IqujiIconButton
-          compact
-          variant="ghost"
-          icon={<IqujiIcon decorative name="refresh" size={16} />}
-          label={t("common.refresh")}
-          disabled={agents.isFetching || samples.isFetching}
-          data-ops-guide-action="plugin.monitoring-refresh"
-          onClick={() => void Promise.all([agents.refetch(), samples.refetch()])}
-        />
-      </header>
+        </ServerInstanceCard>
+      ) : null}
+
       {failure ? (
         <RequestErrorNotice
           title={t("pluginRuntime.loadFailed")}
@@ -106,29 +152,16 @@ export function HealthWorkspace({ serverId }: { serverId?: string }) {
       ) : null}
       {agents.isPending || samples.isPending ? (
         <SectionSkeleton label={t("common.loading")} rows={3} columns={3} />
-      ) : installed ? (
+      ) : installedAgent ? (
         <>
           <div className="ops-monitoring-overview">
             <section className="ops-monitoring-section">
               <h2>{t("healthWorkspace.resources")}</h2>
-              <dl className="ops-monitoring-resources">
+              <div className="ops-monitoring-resources">
                 {metrics.map(({ label, value }) => (
-                  <div key={label}>
-                    <dt>{label}</dt>
-                    <dd>
-                      <span className="ops-monitoring-meter" aria-hidden="true">
-                        <span
-                          style={{
-                            width: `${fresh ? Math.min(Math.max(value ?? 0, 0), 100) : 0}%`,
-                          }}
-                          data-warning={(fresh && value !== undefined && value >= 85) || undefined}
-                        />
-                      </span>
-                      <strong>{fresh ? formatPercent(value) : "—"}</strong>
-                    </dd>
-                  </div>
+                  <ResourceUsage key={label} label={label} value={fresh ? value : undefined} />
                 ))}
-              </dl>
+              </div>
             </section>
             <section className="ops-monitoring-section ops-monitoring-section--network">
               <h2>{t("healthWorkspace.network")}</h2>
@@ -158,34 +191,13 @@ export function HealthWorkspace({ serverId }: { serverId?: string }) {
               </span>
             ) : null}
           </div>
-          {agent.lastError ? (
+          {installedAgent.lastError ? (
             <RequestErrorNotice
               title={t("healthWorkspace.monitoringUnavailable")}
-              message={agent.lastError}
+              message={installedAgent.lastError}
             />
           ) : null}
-          <details className="ops-plugin-records-help">
-            <summary>{t("healthWorkspace.monitoringHelp")}</summary>
-            <p>{t("pluginRuntime.monitoringHint")}</p>
-            <dl className="ops-plugin-facts">
-              <dt>{t("pluginRuntime.version")}</dt>
-              <dd>{agent.version || "—"}</dd>
-              <dt>{t("pluginRuntime.heartbeat")}</dt>
-              <dd>{formatSampleTime(agent.lastHeartbeatAt, locale)}</dd>
-            </dl>
-          </details>
         </>
-      ) : !failure ? (
-        <PluginWorkspaceEmpty
-          icon="activity"
-          title={t("healthWorkspace.noMonitor")}
-          body={t("healthWorkspace.noMonitorBody")}
-          action={
-            <IqujiButton compact variant="secondary" onClick={manage}>
-              {t("pluginInfrastructure.title")}
-            </IqujiButton>
-          }
-        />
       ) : null}
     </section>
   );

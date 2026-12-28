@@ -1,7 +1,7 @@
 import { IqujiAlert } from "@iquji-community/web-component";
-import { IqujiIcon } from "@iquji-community/web-icons";
 import type { Server, ServerRuntimeMetrics } from "@/contracts/types";
 import { useI18n } from "@/shared/i18n";
+import { OpsIcon as IqujiIcon } from "@/shared/ui/ops-icon";
 import {
   getSwarmConnectionFacts,
   type SwarmConnectionMode,

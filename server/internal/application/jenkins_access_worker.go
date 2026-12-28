@@ -18,7 +18,7 @@ type jenkinsAccessEndpoint interface {
 }
 
 type jenkinsAccessRemote struct {
-	gateway, build *ssh.Client
+	client         *ssh.Client
 	container      string
 	route          RouteRuntimeInput
 	binding        domain.Object
@@ -28,21 +28,12 @@ type jenkinsAccessRemote struct {
 
 func (r *Runtime) openJenkinsAccess(ctx context.Context, state domain.State, serverID string, binding domain.Object, task domain.Task) (jenkinsAccessEndpoint, error) {
 	build := findObject(state.Servers, serverID)
-	gateway := findObject(state.Servers, stringValue(binding["gatewayServerId"]))
-	connect := func(s domain.Object) (*ssh.Client, error) {
-		key, ok := r.serverSSHSecretMaterial(ctx, state, s)
-		if !ok {
-			return nil, errors.New("SERVER_SSH_SECRET_MATERIAL_REQUIRED")
-		}
-		return r.openTerminalSSH(ctx, s, key)
+	key, ok := r.serverSSHSecretMaterial(ctx, state, build)
+	if !ok {
+		return nil, errors.New("SERVER_SSH_SECRET_MATERIAL_REQUIRED")
 	}
-	b, err := connect(build)
+	client, err := r.openTerminalSSH(ctx, build, key)
 	if err != nil {
-		return nil, err
-	}
-	g, err := connect(gateway)
-	if err != nil {
-		b.Close()
 		return nil, err
 	}
 	id := stringValue(binding["bindingId"])
@@ -50,7 +41,7 @@ func (r *Runtime) openJenkinsAccess(ctx context.Context, state domain.State, ser
 	route := RouteRuntimeInput{
 		Route:         domain.Object{"id": "jenkins-" + id, "priority": binding["priority"]},
 		ApplicationID: "jenkins:" + serverID,
-		Gateway:       gateway,
+		Gateway:       build,
 		Revision:      routeRevision(id),
 		HTTPSOnly:     true,
 		HTTPSPort:     numberValue(binding["httpsPort"]),
@@ -61,8 +52,7 @@ func (r *Runtime) openJenkinsAccess(ctx context.Context, state domain.State, ser
 		},
 	}
 	return &jenkinsAccessRemote{
-		gateway:        g,
-		build:          b,
+		client:         client,
 		container:      firstNonEmptyString(stringValue(serverRuntimeMetrics(build)["jenkinsContainer"]), r.Config.JenkinsContainer),
 		route:          route,
 		binding:        binding,
@@ -81,13 +71,12 @@ func (r *Runtime) openJenkinsAccess(ctx context.Context, state domain.State, ser
 }
 
 func (j *jenkinsAccessRemote) close() {
-	j.gateway.Close()
-	j.build.Close()
+	j.client.Close()
 }
 
 func (j *jenkinsAccessRemote) broker(ctx context.Context, action string, body domain.Object) (domain.Object, error) {
 	data, _ := json.Marshal(body)
-	out, err := remoteOutputWithInput(ctx, j.build, jenkinsBrokerCommand(j.container, action, stringValue(j.binding["bindingId"])), data)
+	out, err := remoteOutputWithInput(ctx, j.client, jenkinsBrokerCommand(j.container, action, stringValue(j.binding["bindingId"])), data)
 	var result domain.Object
 	if err != nil || json.Unmarshal([]byte(out), &result) != nil {
 		return nil, errors.New("JENKINS_ACCESS_BROKER_FAILED")
@@ -118,7 +107,7 @@ func (j *jenkinsAccessRemote) publish(ctx context.Context, buildHost, password s
 	if _, err = j.broker(ctx, "access-viewer", domain.Object{"password": password, "url": j.binding["url"]}); err != nil {
 		return err
 	}
-	return verifyJenkinsAccess(ctx, j.gateway, j.route, password)
+	return verifyJenkinsAccess(ctx, j.client, j.route, password)
 }
 
 func (j *jenkinsAccessRemote) remove(ctx context.Context) error {
@@ -175,6 +164,9 @@ func (r *Runtime) changeJenkinsAccessWith(ctx context.Context, task domain.Task,
 		if err != nil {
 			return err
 		}
+	}
+	if err := checkJenkinsAccessTargets(server); err != nil {
+		return err
 	}
 	remove := func(c context.Context, snap domain.Object) error {
 		remote, err := open(c, state, task.TargetID, snap, task)

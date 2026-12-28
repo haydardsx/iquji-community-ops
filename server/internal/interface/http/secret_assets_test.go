@@ -123,7 +123,7 @@ func TestSecretAssetDeleteReportsOutputBlockers(t *testing.T) {
 	assetID := asset["id"].(string)
 	secretRef := asset["secretRef"].(string)
 	if err := api.store.MutateState(t.Context(), func(state *domain.State) error {
-		state.ApplicationDeploymentConfigs = append(state.ApplicationDeploymentConfigs, domain.Object{
+		state.ApplicationDeploymentConfigs = append(state.ApplicationDeploymentConfigs, domain.Object{"runtimeKind": "swarm",
 			"applicationId": "app_demo", "outputVariables": []domain.Object{{"key": "ACCESS", "valueSource": "secret_ref", "secretRef": secretRef}},
 		})
 		return nil

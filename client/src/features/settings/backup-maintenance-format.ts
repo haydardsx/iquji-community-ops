@@ -24,6 +24,7 @@ export function formatRecordCountLabel(key: string, t: TranslateFn): string {
     applications: "backup.countApplications",
     applicationDeploymentConfigs: "backup.countDeploymentConfigs",
     routes: "backup.countRoutes",
+    gatewayRoutes: "backup.countGatewayRoutes",
     uploadFiles: "backup.countUploadAssets",
     uploadAssets: "backup.countUploadAssets",
     servers: "backup.countServers",
@@ -45,6 +46,12 @@ export function formatRecordCountLabel(key: string, t: TranslateFn): string {
     restoreStagingFiles: "backup.countRestoreStaging",
     backupStagingFiles: "backup.countBackupStaging",
     frpRuntimeFiles: "backup.countFrpFiles",
+    metricSamples: "backup.countMetricSamples",
+    metricAggregates: "backup.countMetricAggregates",
+    swarmSnapshots: "backup.countSwarmSnapshots",
+    processReports: "backup.countProcessReports",
+    frpProbeHits: "backup.countFrpProbeHits",
+    platformProbeCache: "backup.countPlatformProbeCache",
   };
   return keyMap[key] ? t(keyMap[key]) : key;
 }
@@ -57,6 +64,9 @@ export function formatDependencySummary(dep: BackupDependency, t: TranslateFn): 
     PROJECT_SECRET_REFERENCE: "backup.depReasonProjectSecret",
     SERVER_SECRET_BINDING: "backup.depReasonServerSecret",
     INGRESS_SERVER_REFERENCE: "backup.depReasonIngressServer",
+    DOMAIN_SERVER_REFERENCE: "backup.depReasonDomainServer",
+    GATEWAY_APPLICATION_REFERENCE: "backup.depReasonGatewayApplication",
+    GATEWAY_DOMAIN_REFERENCE: "backup.depReasonGatewayDomain",
     DOMAIN_REDIRECT_GATEWAY_REFERENCE: "backup.depReasonDomainGateway",
     CERTIFICATE_SECRET_REFERENCE: "backup.depReasonCertSecret",
     FRP_TUNNEL_SERVER_REFERENCE: "backup.depReasonTunnelServer",
@@ -74,11 +84,11 @@ export function formatDiagnosticCodes(codes: string[], t: TranslateFn): string[]
 }
 
 /** 格式化备份归档时间 */
-export function formatArchiveTimestamp(value?: string): string {
+export function formatArchiveTimestamp(value?: string, locale?: string): string {
   if (!value) return "—";
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) return value;
-  return parsed.toLocaleString();
+  return parsed.toLocaleString(locale, { hour12: false });
 }
 
 /** 提取非零计数字段，若全部为零则返回非空预览提示 */

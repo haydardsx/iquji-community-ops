@@ -10,7 +10,7 @@ import (
 func templateResumeFixture(t *testing.T, status, provider string) (*Runtime, context.Context, domain.Task) {
 	t.Helper()
 	r, store, ctx := newTaskTestRuntime(t)
-	plan := domain.Object{"applicationId": "asset", "deploymentId": "deployment", "projectId": domain.BuiltinProjectID, "releasePlanId": "release", "name": "生产", "config": domain.Object{}, "template": domain.Object{"id": "template"}, "plugins": []domain.Object{}}
+	plan := domain.Object{"runtimeKind": "swarm", "applicationId": "asset", "deploymentId": "deployment", "projectId": domain.BuiltinProjectID, "releasePlanId": "release", "name": "生产", "config": domain.Object{}, "template": domain.Object{"id": "template"}, "plugins": []domain.Object{}}
 	previous := domain.Task{ID: "previous", Action: templateInstallAction, TargetKind: "application_asset", TargetID: "asset", Status: "failed", Payload: domain.Object{"plan": cloneObject(plan)}}
 	plan["resumeOperationId"] = previous.ID
 	task := domain.Task{ID: "resumed", Action: templateInstallAction, TargetKind: "application_asset", TargetID: "asset", Status: "executing", Payload: domain.Object{"plan": plan}}

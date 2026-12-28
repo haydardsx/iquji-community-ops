@@ -30,9 +30,16 @@ func swarmPersistedDeploymentReference(state domain.State, serverID string) bool
 		return false
 	}
 	for _, app := range state.Applications {
+		config := findObjectBy(state.ApplicationDeploymentConfigs, "applicationId", stringValue(app["id"]))
+		if configuredRuntimeKind(config) == runtimeKindDocker {
+			continue
+		}
 		for _, snapshot := range []domain.Object{deployedLocation(app), objectMapFromAny(app["runtimeSnapshot"])} {
 			config := objectMapFromAny(snapshot["config"])
-			if uses(snapshot) || uses(config) || uses(objectMapFromAny(config["swarmRuntime"])) {
+			if snapshot["runtimeKind"] == runtimeKindDocker || config["runtimeKind"] == runtimeKindDocker || deployedLocation(app)["runtimeKind"] == runtimeKindDocker {
+				continue
+			}
+			if uses(snapshot) || uses(config) {
 				return true
 			}
 		}
@@ -43,7 +50,7 @@ func swarmPersistedDeploymentReference(state domain.State, serverID string) bool
 			}
 			if id := stringValue(generation["id"]); id != "" {
 				plan := findObject(state.ReleasePlans, id)
-				if uses(plan) || uses(objectMapFromAny(objectMapFromAny(plan["buildSnapshot"])["swarmRuntime"])) {
+				if uses(plan) || uses(objectMapFromAny(plan["buildSnapshot"])) {
 					return true
 				}
 			}

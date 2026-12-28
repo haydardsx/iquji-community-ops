@@ -262,12 +262,13 @@ func populatedMaintenanceState() domain.State {
 		"id":              "deploy_1",
 		"applicationId":   "app_1",
 		"gatewayServerId": "srv_1",
-		"placement":       domain.Object{"eligibleServerIds": []string{"srv_1"}},
+		"services":        []domain.Object{{"serverId": "srv_1"}},
 	}}
 	state.ApplicationInstances = []domain.Object{{"id": "inst_1", "projectId": "prj_1", "applicationId": "app_1", "serverId": "srv_1", "releasePlanId": "rel_1"}}
 	state.Domains = []domain.Object{{"id": "domain_1", "name": "example.com", "certificateId": "cert_1"}}
 	state.Certificates = []domain.Object{{"id": "cert_1", "name": "Certificate", "crtSecretRef": "secret_crt", "keySecretRef": "secret_key"}}
-	state.Routes = []domain.Object{{"id": "route_1", "projectId": "prj_1", "applicationId": "app_1", "domains": []domain.Object{{"id": "domain_1", "name": "example.com"}}}}
+
+	state.GatewayRoutes = []domain.GatewayRoute{{ID: "route_1", ServerID: "srv_1", GatewayRouteInput: domain.GatewayRouteInput{ApplicationID: "app_1", DomainIDs: []string{"domain_1"}}}}
 	state.ReleasePlans = []domain.Object{{"id": "rel_1", "projectId": "prj_1", "applicationId": "app_1", "gatewayServerId": "srv_1", "taskId": "task_1"}}
 	state.RuntimeLogStreams = []domain.Object{{"id": "stream_1", "targetKind": "application", "targetId": "app_1"}}
 	state.MonitoringAgents = []domain.Object{{

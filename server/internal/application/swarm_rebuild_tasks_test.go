@@ -196,11 +196,10 @@ func TestSwarmRebuildCheckpointRejectsSecretsAndBackupReplacement(t *testing.T) 
 
 func TestSwarmRebuildBlocksGatewayWritersAndKeepsIndependentActions(t *testing.T) {
 	runtime, store, ctx := newFrpRuntime(t)
-	seedFrpServer(t, ctx, store, true)
+	seedInstalledFrps(t, ctx, store, true)
 	if err := store.MutateState(ctx, func(state *domain.State) error {
-		state.Applications = []domain.Object{{"id": "app_example"}}
-		state.ApplicationDeploymentConfigs = []domain.Object{{"id": "config_example", "applicationId": "app_example", "gatewayServerId": "srv_gateway"}}
-		state.Routes = []domain.Object{{"id": "route_example", "applicationId": "app_example"}}
+		state.PluginInstances = append(state.PluginInstances, domain.Object{"id": "gateway_instance", "pluginId": "iquops-tinyslb", "packageId": "iquops-tinyslb@1.0.0", "status": "running", "serverId": "srv_gateway", "permissions": []string{}})
+		state.ApplicationAssets = []domain.Object{{"id": "app_example"}}
 		state.Certificates = []domain.Object{{"id": "certificate_example", "issuer": "lets_encrypt", "challengeType": "http-01", "domains": []string{"app.example.test"}, "resolverId": "resolver_example"}}
 		state.Resolvers = []domain.Object{{"id": "resolver_example", "ingressId": "ingress_example"}}
 		state.Ingresses = []domain.Object{{"id": "ingress_example", "serverIds": []string{"srv_gateway"}}}
@@ -221,7 +220,7 @@ func TestSwarmRebuildBlocksGatewayWritersAndKeepsIndependentActions(t *testing.T
 	}
 	_, err = runtime.VerifyCertificate(ctx, "certificate_example")
 	assertActive(err)
-	if _, err = runtime.CreateTask(ctx, "apply_route", "route", "route_example", "示例路由", nil); err != nil {
+	if _, err = runtime.CreateTask(ctx, "apply_gateway_route", "gateway_route", "route_example", "示例路由", domain.Object{"assetApplicationId": "app_example", "serverId": "srv_gateway"}); err != nil {
 		t.Fatalf("路由未能排队: %v", err)
 	}
 	if _, _, err = runtime.createFrpTunnelRun(ctx, &domain.FrpTunnel{ID: "tunnel_example", Name: "示例隧道", ServerID: "srv_gateway"}, true); err != nil {

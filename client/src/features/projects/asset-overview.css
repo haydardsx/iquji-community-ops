@@ -93,14 +93,6 @@
   overflow-wrap: anywhere;
 }
 
-.ops-asset-facts__wide {
-  grid-column: 1 / -1;
-}
-
-.ops-asset-description {
-  white-space: pre-wrap;
-}
-
 .ops-asset-empty-card {
   padding: var(--iquji-space-2);
 }

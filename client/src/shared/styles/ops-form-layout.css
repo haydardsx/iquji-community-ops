@@ -11,7 +11,7 @@
 /* 页面级信息采用全宽分区，不继承字段的阅读限宽。 */
 .ops-workspace-stack {
   display: grid;
-  gap: var(--iquji-space-5);
+  gap: var(--iquji-space-6);
   min-width: 0;
   width: 100%;
 }
@@ -50,7 +50,7 @@
 
 .ops-list-editor-toolbar[data-empty="true"] {
   background: var(--iquji-color-surface-muted);
-  border-radius: var(--iquji-radius-control);
+  border-radius: var(--iquji-radius-panel);
   justify-content: space-between;
   padding: var(--iquji-space-4);
 }
@@ -162,6 +162,20 @@
   min-width: 0;
 }
 
+/* 弹窗的标题、正文和页脚已有间距，分组只在纵向相邻时留出分隔线。 */
+.ops-dialog-columns > .ops-form-section,
+.ops-dialog-editor-layout > .ops-form-section,
+.ops-dialog-editor-layout > .ops-form-stack > .ops-form-section {
+  margin-block: 0;
+  padding-block: 0;
+}
+
+.ops-dialog-columns > .ops-form-section + .ops-form-section,
+.ops-dialog-editor-layout > .ops-form-stack > .ops-form-section + .ops-form-section {
+  margin-block-start: 0;
+  padding-block-start: var(--iquji-space-4);
+}
+
 .ops-dialog-editor-main {
   display: flex;
   flex-direction: column;
@@ -191,6 +205,7 @@
 /* 宽度不足时仍保持单列，展开不会强行挤压字段。 */
 @container ops-dialog (min-width: 800px) {
   .ops-dialog-content[data-expanded="true"] .ops-dialog-columns {
+    column-gap: calc(2 * var(--iquji-space-5));
     grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: start;
   }
@@ -204,20 +219,41 @@
     > .ops-form-section
     + .ops-form-section {
     border-top: 0;
-    border-left: 1px solid var(--iquji-color-border);
-    padding-top: 0;
-    padding-left: var(--iquji-space-5);
+    padding-block-start: 0;
+    position: relative;
+  }
+
+  /* 分隔线放在列间距中央，不挤占右列的字段宽度。 */
+  .ops-dialog-content[data-expanded="true"] .ops-dialog-columns
+    > .ops-form-section
+    + .ops-form-section::before {
+    border-inline-start: 1px solid var(--iquji-color-border);
+    content: "";
+    inset-block: 0;
+    inset-inline-start: calc(-1 * var(--iquji-space-5));
+    position: absolute;
+  }
+
+  /* 两侧标题共享一行，系统标签或换行不会让后续字段错位。 */
+  @supports (grid-template-rows: subgrid) {
+    .ops-dialog-content[data-expanded="true"] .ops-dialog-columns > .ops-form-section {
+      align-items: start;
+      grid-row: span 2;
+      grid-template-rows: subgrid;
+    }
+
+    .ops-dialog-content[data-expanded="true"]
+      .ops-dialog-columns
+      > .ops-form-section
+      > :first-child {
+      align-self: center;
+    }
   }
 
   .ops-dialog-content[data-expanded="true"] .ops-dialog-editor-layout,
   .ops-dialog-content[data-expanded="true"] .ops-dialog-secret-layout {
     grid-template-columns: minmax(240px, 0.8fr) minmax(0, 1.6fr);
     align-items: start;
-  }
-
-  .ops-dialog-content[data-expanded="true"] .ops-dialog-editor-main {
-    border: 0;
-    padding-top: 0;
   }
 
   .ops-dialog-content[data-expanded="true"] .ops-dialog-secret-material {

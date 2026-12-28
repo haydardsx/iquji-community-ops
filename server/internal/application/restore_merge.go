@@ -17,17 +17,20 @@ type restoreObjectSet struct {
 }
 
 type restoreObjectPlan struct {
-	assets      []domain.Object
-	assetMap    map[string]string
-	templates   []domain.Object
-	sets        []restoreObjectSet
-	frpTunnels  []domain.FrpTunnel
-	idMap       map[string]string
-	outputError error
-	secretMap   map[string]string
-	conflicts   []domain.RestoreConflict
-	selected    map[domain.BackupScope]bool
-	selectedID  map[string]bool
+	gatewayRoutes []domain.GatewayRoute
+	references    []domain.Object
+	choices       map[string]string
+	assets        []domain.Object
+	assetMap      map[string]string
+	templates     []domain.Object
+	sets          []restoreObjectSet
+	frpTunnels    []domain.FrpTunnel
+	idMap         map[string]string
+	outputError   error
+	secretMap     map[string]string
+	conflicts     []domain.RestoreConflict
+	selected      map[domain.BackupScope]bool
+	selectedID    map[string]bool
 }
 
 func backupPayloadState(payload domain.BackupPayload, scopes []domain.BackupScope, includeLogsAndAudit bool) domain.State {
@@ -39,16 +42,27 @@ func backupPayloadState(payload domain.BackupPayload, scopes []domain.BackupScop
 		state.ApplicationAssets = domain.CloneObjectSlice(payload.Projects.ApplicationAssets)
 		state.Applications = domain.CloneObjectSlice(payload.Projects.Applications)
 		state.ApplicationDeploymentConfigs = domain.CloneObjectSlice(payload.Projects.ApplicationDeploymentConfigs)
-		state.Routes = domain.CloneObjectSlice(payload.Projects.Routes)
 	}
 	if selected[domain.BackupScopeServers] && payload.Servers != nil {
 		state.Servers = domain.CloneObjectSlice(payload.Servers.Servers)
 		domain.NormalizeServerConnections(state.Servers)
 		state.ServerRoles = domain.CloneObjectSlice(payload.Servers.ServerRoles)
+		state.AssetReferences = domain.CloneObjectSlice(payload.Servers.AssetReferences)
+		state.PluginChoices = payload.Servers.PluginChoices
 		state.PluginPackages = domain.CloneObjectSlice(payload.Servers.PluginPackages)
 		state.PluginInstances = domain.CloneObjectSlice(payload.Servers.PluginInstances)
+		for _, route := range payload.Servers.GatewayRoutes {
+			state.GatewayRoutes = append(state.GatewayRoutes, domain.GatewayRoute{ID: route.ID, ServerID: route.ServerID, GatewayRouteInput: route.GatewayRouteInput, Status: "draft"})
+		}
 		for _, instance := range state.PluginInstances {
 			instance["status"] = "unverified"
+			instance["requiresReauthorization"] = true
+			delete(instance, "lastAppliedPluginTask")
+			if len(pluginBindings(instance["hostBindings"])) > 0 {
+				instance["retainedBindings"] = instance["hostBindings"]
+			}
+			instance["permissions"] = []string{}
+			instance["hostBindings"] = []domain.Object{}
 			delete(instance, "health")
 			delete(instance, "checkedAt")
 		}
@@ -84,21 +98,11 @@ func backupPayloadState(payload domain.BackupPayload, scopes []domain.BackupScop
 	}
 	domain.MigrateApplicationAssets(&state)
 	domain.MigrateApplicationSources(&state)
-	domain.MigrateApplicationDeploymentLocations(&state)
-	domain.MigrateRouteServiceWeights(&state)
-	domain.MigrateDomainRedirects(&state)
 	for _, application := range state.Applications {
 		for _, field := range []string{"runtimeSnapshot", "deploymentLocation", "inputChanges", "appliedInputRevisions", "appliedInputSignatures", "appliedRuntimeKeys", "publishedBuildOutputs"} {
 			delete(application, field)
 		}
 		application["status"] = "unverified"
-	}
-	for _, route := range state.Routes {
-		delete(route, "lastApplied")
-		delete(route, "pendingRemote")
-		delete(route, "accessibleUrls")
-		delete(route, "traefikLocator")
-		route["status"] = "pending"
 	}
 	return state
 }
@@ -141,8 +145,6 @@ func filterBackupPayload(payload domain.BackupPayload, scopes []domain.BackupSco
 }
 
 func buildRestoreObjectPlan(current domain.State, payload domain.BackupPayload, scopes []domain.BackupScope, uploadID string, stateDir string) restoreObjectPlan {
-	domain.MigrateApplicationAssets(&current)
-	incoming := backupPayloadState(payload, scopes, false)
 	selected := backupScopeSet(scopes)
 	plan := restoreObjectPlan{
 		idMap:      map[string]string{},
@@ -151,6 +153,14 @@ func buildRestoreObjectPlan(current domain.State, payload domain.BackupPayload, 
 		selected:   selected,
 		selectedID: map[string]bool{},
 	}
+	if selected[domain.BackupScopeProjects] {
+		plan.outputError = plan.checkApplicationMigration(&current, payload.Projects)
+		if plan.outputError != nil {
+			return plan
+		}
+	}
+	incoming := backupPayloadState(payload, scopes, false)
+	plan.references, plan.choices = incoming.AssetReferences, incoming.PluginChoices
 	plan.assets = domain.CloneObjectSlice(incoming.ApplicationAssets)
 	plan.sets = restoreObjectSets(&incoming, selected)
 	occupied := stateObjectIDs(current)
@@ -242,7 +252,19 @@ func buildRestoreObjectPlan(current domain.State, payload domain.BackupPayload, 
 	for setIndex := range plan.sets {
 		for itemIndex := range plan.sets[setIndex].items {
 			parent := plan.sets[setIndex].items[itemIndex]["parentApplicationId"]
-			rewriteRestoreValue(plan.sets[setIndex].items[itemIndex], plan.idMap, plan.secretMap)
+			item := plan.sets[setIndex].items[itemIndex]
+			var retained []domain.Object
+			if plan.sets[setIndex].kind == "plugin_instance" {
+				retained = domain.CloneObjectSlice(objectSlice(item["retainedBindings"]))
+				delete(item, "retainedBindings")
+			}
+			rewriteRestoreValue(item, plan.idMap, plan.secretMap)
+			if len(retained) > 0 {
+				for _, binding := range retained {
+					remapAssetBinding(binding, plan)
+				}
+				item["retainedBindings"] = retained
+			}
 			if parent != nil {
 				plan.sets[setIndex].items[itemIndex]["parentApplicationId"] = parent
 			}
@@ -269,6 +291,7 @@ func buildRestoreObjectPlan(current domain.State, payload domain.BackupPayload, 
 			plan.templates = append(plan.templates, item)
 		}
 	}
+	plan.prepareGatewayRoutes(current, incoming.GatewayRoutes, occupied, uploadID)
 	if selected[domain.BackupScopeFrpTunnels] {
 		for _, tunnel := range incoming.FrpTunnels {
 			if tunnel.ID != "" {
@@ -286,6 +309,9 @@ func buildRestoreObjectPlan(current domain.State, payload domain.BackupPayload, 
 		}
 		return plan.conflicts[i].NaturalKey < plan.conflicts[j].NaturalKey
 	})
+	if plan.outputError == nil {
+		plan.outputError = validateRestorePackageIdentity(current, incoming)
+	}
 	return plan
 }
 
@@ -307,22 +333,10 @@ func restoreObjectSets(incoming *domain.State, selected map[domain.BackupScope]b
 	add(selected[domain.BackupScopeSecretAssets], "secret_asset", incoming.SecretAssets, func(state *domain.State) *[]domain.Object { return &state.SecretAssets }, compositeKey("assetType", "name"))
 	add(selected[domain.BackupScopeProjects], "application", incoming.Applications, func(state *domain.State) *[]domain.Object { return &state.Applications }, deploymentRestoreKey)
 	add(selected[domain.BackupScopeProjects], "application_deployment_config", incoming.ApplicationDeploymentConfigs, func(state *domain.State) *[]domain.Object { return &state.ApplicationDeploymentConfigs }, keyBy("applicationId"))
-	add(selected[domain.BackupScopeProjects], "route", incoming.Routes, func(state *domain.State) *[]domain.Object { return &state.Routes }, restoreRouteKey)
 	add(selected[domain.BackupScopeServers], "server_role", incoming.ServerRoles, func(state *domain.State) *[]domain.Object { return &state.ServerRoles }, compositeKey("serverId", "role"))
 	add(selected[domain.BackupScopeServers], "plugin_package", incoming.PluginPackages, func(state *domain.State) *[]domain.Object { return &state.PluginPackages }, keyBy("id"))
 	add(selected[domain.BackupScopeServers], "plugin_instance", incoming.PluginInstances, func(state *domain.State) *[]domain.Object { return &state.PluginInstances }, compositeKey("serverId", "pluginId"))
 	return sets
-}
-
-func restoreRouteKey(route domain.Object) string {
-	domains := uniqueStrings(objectStringSlice(route["domainIds"]))
-	paths := []string{}
-	for _, rule := range objectSlice(route["rules"]) {
-		paths = append(paths, stringValue(rule["path"]))
-	}
-	sort.Strings(domains)
-	sort.Strings(paths)
-	return strings.Join([]string{stringValue(route["applicationId"]), strings.Join(domains, ","), strings.Join(paths, ",")}, "\x00")
 }
 
 func applyRestoreObjectPlan(state *domain.State, plan restoreObjectPlan, policy domain.RestoreConflictPolicy) error {
@@ -334,6 +348,15 @@ func applyRestoreObjectPlan(state *domain.State, plan restoreObjectPlan, policy 
 	}
 	if policy != domain.RestoreConflictAbortOnConflict && policy != domain.RestoreConflictOverwriteSelected {
 		return errors.New("RESTORE_CONFLICT_POLICY_INVALID")
+	}
+	// 预览仅迁移副本。写入前须在事务中补齐旧部署的父应用和默认名称，才能按相同的键匹配。
+	if plan.selected[domain.BackupScopeProjects] {
+		if err := domain.PreviewApplicationMigration(*state).Apply(state); err != nil {
+			return err
+		}
+	}
+	if policy == domain.RestoreConflictOverwriteSelected {
+		retainOverwrittenPluginReferences(state, plan)
 	}
 	now := domain.Now()
 	for _, item := range plan.templates {
@@ -398,6 +421,8 @@ func applyRestoreObjectPlan(state *domain.State, plan restoreObjectPlan, policy 
 	if err := restoreApplicationAssets(state, plan); err != nil {
 		return err
 	}
+	plan.restoreGatewayRoutes(state)
+	restorePluginRestrictions(state, plan)
 	return applyRestoreFrpTunnels(state, plan)
 }
 

@@ -1,5 +1,16 @@
 export const zhCNPluginInfrastructure = {
   "pluginInfrastructure.title": "服务器与实例",
+  "pluginInfrastructure.address": "服务器地址",
+  "pluginInfrastructure.noResults": "没有匹配的服务器",
+  "pluginInfrastructure.runtimeReady": "容器运行时已就绪",
+  "pluginInfrastructure.buildReady": "Jenkins 构建器已就绪",
+  "pluginInfrastructure.buildDisabled": "尚未启用 Jenkins 构建",
+  "pluginInfrastructure.standby": "等待任务",
+  "pluginInfrastructure.pending": "请检查依赖与配置",
+  "pluginInfrastructure.failed": "可在操作日志中查看原因",
+  "pluginInfrastructure.stopped": "启动实例后可继续使用",
+  "pluginInfrastructure.unknown": "刷新后核对可用状态",
+  "pluginInfrastructure.working": "请等待实例操作完成",
   "pluginInfrastructure.description": "选择服务器，安装和管理插件实例及其运行环境。",
   "pluginInfrastructure.allServers": "全部服务器",
   "pluginInfrastructure.instance": "插件实例",
@@ -13,8 +24,7 @@ export const zhCNPluginInfrastructure = {
   "pluginInfrastructure.manageDriver": "查看驱动",
   "pluginInfrastructure.runtimeInstance": "运行实例",
   "pluginInfrastructure.buildInstance": "构建实例 · 含运行能力",
-  "pluginInfrastructure.runtimeHint":
-    "运行实例管理应用运行能力，并在需要时安装 Docker。已有 Docker 会直接复用。",
+  "pluginInfrastructure.runtimeHint": "运行实例需要 Docker。请先在运行环境中检查并安装缺失的组件。",
   "pluginInfrastructure.buildHint":
     "构建实例包含运行能力，并准备 Jenkins 构建环境。已有运行实例会就地启用构建能力。",
   "pluginInfrastructure.runtimeEnvironment": "运行环境",

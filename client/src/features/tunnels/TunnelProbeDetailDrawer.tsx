@@ -1,8 +1,8 @@
 import { IqujiBadge, IqujiButton } from "@iquji-community/web-component";
-import { IqujiIcon } from "@iquji-community/web-icons";
 import { useState } from "react";
 import { useI18n } from "@/shared/i18n";
 import { InspectorDrawer } from "@/shared/ui/inspector-drawer";
+import { OpsIcon as IqujiIcon } from "@/shared/ui/ops-icon";
 import type { FrpProbeHit } from "./types";
 import { copyToClipboard, formatFriendlyTime, formatRelativeTime, getMethodTone } from "./utils";
 

@@ -85,6 +85,10 @@ export function runDesktop(args = process.argv.slice(2)) {
       : options[targetAt + 1];
   }
   const defaults = [];
+  if (command === "dev" && process.platform === "darwin") {
+    // macOS 的 CEF 开发模式也会组装 .app，页面由 Vite 提供，首次启动无需已有 dist。
+    defaults.push("--config", '{"bundle":{"resources":{"../client/dist/":null}}}');
+  }
   if (
     command === "build" &&
     process.platform === "darwin" &&

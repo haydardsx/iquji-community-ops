@@ -11,7 +11,7 @@ type frpsPluginStopper interface {
 	StopFrps(context.Context, ServerRuntimeExecutionInput) error
 }
 
-// FRPS 插件复用既有服务；空闲的零副本状态表示可供隧道按需启用。
+// FRPS 插件管理独立 Docker 容器，隧道运行时才给容器配置端口和运行参数。
 func (r *Runtime) executeFrpsPlugin(ctx context.Context, task domain.Task, in PluginExecutionInput) (domain.Object, error) {
 	if len(in.Config) != 0 {
 		return nil, errors.New("PLUGIN_INPUT_INVALID")
@@ -38,12 +38,12 @@ func (r *Runtime) executeFrpsPlugin(ctx context.Context, task domain.Task, in Pl
 	status := "running"
 	switch task.Action {
 	case "install_plugin", "start_plugin":
-		// InstallFrps 对已安装且归属一致的服务只回读，绝不更新其任务或端口。
+		// 安装操作只创建待机容器；活动隧道由隧道执行器启动。
 		if _, err = r.executeFrpsRuntimeAction(ctx, task, true); err != nil {
 			return nil, err
 		}
 	case "configure_plugin":
-		if in.Instance["status"] == "stopped" {
+		if pluginPreservesStopped(in) {
 			status = "stopped"
 		}
 	case "stop_plugin":
@@ -80,7 +80,7 @@ func (r *Runtime) executeFrpsPlugin(ctx context.Context, task domain.Task, in Pl
 	if remoteStatus != "installed" && remoteStatus != "running" || status == "stopped" && remoteStatus != "installed" {
 		return nil, errors.New("FRPS_PLUGIN_PROBE_FAILED")
 	}
-	health := domain.Object{"status": "healthy", "runtimeStatus": remoteStatus, "idle": remoteStatus == "installed", "service": metrics["frpsService"], "image": metrics["frpsImage"], "pluginVersion": in.Manifest.Version}
+	health := domain.Object{"status": "healthy", "runtimeStatus": remoteStatus, "idle": remoteStatus == "installed", "container": metrics["frpsContainer"], "image": metrics["frpsImage"], "pluginVersion": in.Manifest.Version}
 	return domain.Object{"status": status, "health": health, "checkedAt": domain.Now()}, nil
 }
 
@@ -90,34 +90,22 @@ func (e *SystemServerRuntimeExecutor) StopFrps(ctx context.Context, in ServerRun
 		return err
 	}
 	defer client.Close()
-	nodeID, err := frpSwarmManagerNodeID(ctx, client)
+	container, err := inspectManagedFrpsContainer(ctx, client, stringValue(in.Server["id"]))
 	if err != nil {
 		return err
 	}
-	service, err := inspectManagedFrps(ctx, client, nodeID)
-	if err != nil {
-		return err
-	}
-	if !service.Installed {
-		return errors.New("FRPS_NOT_INSTALLED")
-	}
-	// 零副本已经是停用状态；运行代或遗留引用必须先走隧道停止清理。
-	return frpsPluginIdleGuard(service)
+	return frpsContainerIdleGuard(container)
 }
 
-func frpsPluginIdleGuard(service managedFrps) error {
-	if service.Replicas != 0 || service.RunID != "" || service.labels["iquops.tunnelId"] != "" || service.labels["traefik.enable"] == "true" {
-		return errors.New("FRPS_PLUGIN_BLOCKED_REMOTE_TUNNEL")
-	}
-	return nil
-}
-
-// 未接管的历史服务继续可用；一旦纳入插件生命周期，隧道必须尊重启停状态。
+// 隧道任务在排队和执行时都复核 FRPS 插件实例的运行状态。
 func frpsPluginTunnelGuard(state domain.State, serverID string) error {
+	if !legacyCapabilityEnabled(state, "tunnel-server") {
+		return errors.New("FRPS_PLUGIN_NOT_RUNNING")
+	}
 	for _, instance := range state.PluginInstances {
-		if instance["pluginId"] == "iquops-frps" && instance["serverId"] == serverID && instance["status"] != "running" {
-			return errors.New("FRPS_PLUGIN_NOT_RUNNING")
+		if instance["pluginId"] == "iquops-frps" && instance["serverId"] == serverID && instance["status"] == "running" && !pluginRequiresApproval(instance) {
+			return nil
 		}
 	}
-	return nil
+	return errors.New("FRPS_PLUGIN_NOT_RUNNING")
 }

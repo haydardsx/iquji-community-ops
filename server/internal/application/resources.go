@@ -170,6 +170,7 @@ func normalizeCreatedObject(collection string, item domain.Object, state *domain
 		item["deploymentEngine"] = firstNonEmptyString(stringValue(item["deploymentEngine"]), "jenkins-swarm")
 		item["upgradeStrategy"] = firstNonEmptyString(stringValue(item["upgradeStrategy"]), "downtime_replace")
 	case "servers":
+		delete(item, "sharedEnvironment")
 		domain.NormalizeServerConnections([]domain.Object{item})
 		item["status"] = firstNonEmptyString(stringValue(item["status"]), "idle")
 		item["port"] = numberOrDefault(item["port"], 22)
@@ -181,8 +182,6 @@ func normalizeCreatedObject(collection string, item domain.Object, state *domain
 		if _, ok := item["platformProfile"]; !ok {
 			item["platformProfile"] = defaultServerPlatformProfile()
 		}
-	case "routes":
-		item = normalizeRouteObject(item, state)
 	case "certificates":
 		item["status"] = firstNonEmptyString(stringValue(item["status"]), "idle")
 		item["renewalStatus"] = firstNonEmptyString(stringValue(item["renewalStatus"]), "pending")
@@ -226,7 +225,7 @@ func (r *Runtime) UpdateObject(ctx context.Context, collection string, id string
 			}
 			next := cloneObject((*target)[index])
 			for key, value := range domain.CloneObjectWithoutUserReferences(input) {
-				if key == "id" || key == "createdAt" {
+				if key == "id" || key == "createdAt" || collection == "servers" && key == "sharedEnvironment" {
 					continue
 				}
 				if collection == "servers" && key == "platformProfile" {
@@ -281,8 +280,12 @@ func (r *Runtime) DeleteObject(ctx context.Context, collection string, id string
 		deleteRefs = []string{proxyMaterialRef(id)}
 	}
 	return r.Store.MutateStateWithSecretChanges(ctx, nil, deleteRefs, func(state *domain.State) error {
-		if collection == "servers" {
-			cleanupOrphanApplicationConfigurations(state)
+		if kind := map[string]string{"projects": "project", "domains": "domain"}[collection]; kind != "" {
+			if kind == "domain" || len(filterObjectsBy(state.Applications, "projectId", id)) == 0 {
+				if err := checkAssetReferences(*state, kind, id); err != nil {
+					return err
+				}
+			}
 		}
 		if err := validateConfigurationDeletion(*state, collection, id); err != nil {
 			return err

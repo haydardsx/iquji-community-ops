@@ -42,8 +42,6 @@ export function ServerDialog({
   const [architecture, setArchitecture] = useState("unknown");
   const [packageManager, setPackageManager] = useState("unknown");
   const [serviceManager, setServiceManager] = useState("unknown");
-  const [dockerRepoMirror, setDockerRepoMirror] = useState("auto");
-  const [dockerRegistryMirrorUrl, setDockerRegistryMirrorUrl] = useState("");
 
   useEffect(() => {
     if (!open) return;
@@ -56,8 +54,6 @@ export function ServerDialog({
     setArchitecture(String(profile.architecture ?? "unknown"));
     setPackageManager(String(profile.packageManager ?? "unknown"));
     setServiceManager(String(profile.serviceManager ?? "unknown"));
-    setDockerRepoMirror(String(profile.dockerRepoMirror ?? "auto"));
-    setDockerRegistryMirrorUrl(String(profile.dockerRegistryMirrorUrl ?? ""));
   }, [open, server]);
 
   const mutation = useMutation({
@@ -69,12 +65,9 @@ export function ServerDialog({
         port: Number(port),
         sshUser: sshUser.trim() || "root",
         platformProfile: {
-          ...server?.platformProfile,
           architecture,
           packageManager,
           serviceManager,
-          dockerRepoMirror,
-          dockerRegistryMirrorUrl: dockerRegistryMirrorUrl.trim(),
           overrideSource: "manual",
         },
       };
@@ -111,23 +104,19 @@ export function ServerDialog({
       privateHost,
       port,
       sshUser,
-      dockerRegistryMirrorUrl,
       architecture,
       packageManager,
       serviceManager,
-      dockerRepoMirror,
     },
     {
       name: setName,
       architecture: setArchitecture,
       packageManager: setPackageManager,
       serviceManager: setServiceManager,
-      dockerRepoMirror: setDockerRepoMirror,
       publicHost: setPublicHost,
       privateHost: setPrivateHost,
       port: setPort,
       sshUser: setSshUser,
-      dockerRegistryMirrorUrl: setDockerRegistryMirrorUrl,
     },
     () => onOpenChange(false),
     async () => {
@@ -274,29 +263,6 @@ export function ServerDialog({
                   { label: "service / sysvinit", value: "service" },
                 ])}
                 onValueChange={(value) => setServiceManager(value ?? "unknown")}
-              />
-            </IqujiField>
-
-            <IqujiField label={t("tutorial.guide.dockerRepoMirror")}>
-              <IqujiSelect
-                data-ops-guide-field="dockerRepoMirror"
-                value={dockerRepoMirror}
-                options={withCurrent(
-                  dockerRepoMirror,
-                  ["auto", "official", "aliyun", "tencent", "tsinghua"].map((value) => ({
-                    value,
-                    label: value,
-                  })),
-                )}
-                onValueChange={(value) => setDockerRepoMirror(value ?? "auto")}
-              />
-            </IqujiField>
-            <IqujiField className="ops-col-span-2" label={t("servers.dockerRegistryMirrorUrl")}>
-              <IqujiInput
-                data-ops-guide-field="dockerRegistryMirrorUrl"
-                value={dockerRegistryMirrorUrl}
-                onChange={(event) => setDockerRegistryMirrorUrl(event.currentTarget.value)}
-                placeholder={t("projects.inheritPullMirror")}
               />
             </IqujiField>
           </div>

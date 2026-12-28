@@ -8,11 +8,11 @@ import (
 )
 
 func TestGenerationKeepsLogicalConfigAndBlocksUnsafeCleanup(t *testing.T) {
-	swarm := domain.Object{"releaseStrategy": "continuous", "readiness": domain.Object{"path": "/ready", "statusCodes": []int{200}}, "services": []domain.Object{{"slotKey": "web", "serviceName": "example-web", "serverId": "server_a", "replicas": 2}}}
-	config := domain.Object{"swarmRuntime": swarm, "gatewayServerId": "server_a"}
-	plan := domain.Object{"id": "release_one", "applicationId": "app_a", "buildSnapshot": domain.Object{"swarmRuntime": cloneObject(swarm)}}
+	config := domain.Object{"runtimeKind": "swarm", "services": []domain.Object{{"slotKey": "web", "serviceName": "example-web", "serverId": "server_a"}}, "containerConfig": domain.Object{"ports": []domain.Object{{"name": "web", "targetPort": 8080, "protocol": "http"}}}, "releaseStrategy": "continuous", "readiness": domain.Object{"path": "/ready", "statusCodes": []int{200}}, "swarmRuntime": domain.Object{"replicas": domain.Object{"web": 2}}}
+	plan := domain.Object{"id": "release_one", "applicationId": "app_a", "buildSnapshot": cloneDeploymentDeclaration(config)}
 	app := domain.Object{"id": "app_a"}
 	state := domain.State{Applications: []domain.Object{app}}
+	swarm := deploymentRuntime(config)
 	prepareGenerationPlan(state, plan, config)
 	generation := objectMapFromAny(plan["generation"])
 	candidate := objectSlice(generation["services"])[0]
@@ -22,39 +22,40 @@ func TestGenerationKeepsLogicalConfigAndBlocksUnsafeCleanup(t *testing.T) {
 	if generationServices(swarm, "release_one")[0]["serviceName"] != candidate["serviceName"] {
 		t.Fatal("重试改变了远端服务名称")
 	}
-	app["deploymentGenerations"] = domain.Object{"current": domain.Object{"id": "release_one", "services": generation["services"]}, "pending": domain.Object{"id": "release_two", "phase": "switching", "services": generationServices(swarm, "release_two")}}
-	if _, _, err := generationForCleanup(app, "release_two"); err == nil || err.Error() != "APPLICATION_GENERATION_RECOVERY_REQUIRED" {
-		t.Fatal("允许删除切流结果未确认的候选代", err)
+	app["deploymentGenerations"] = domain.Object{"current": domain.Object{"id": "release_one", "services": generation["services"]}, "pending": domain.Object{"id": "release_two", "phase": "checking", "services": generationServices(swarm, "release_two")}}
+	if _, _, err := generationForCleanup(app, "release_two"); err != nil {
+		t.Fatal("核验失败的候选代必须允许手动清理", err)
 	}
 	if _, _, err := generationForCleanup(app, "release_one"); err == nil {
 		t.Fatal("允许清理当前代")
 	}
 	observed := activeGenerationConfig(app, config)
-	if objectSlice(objectMapFromAny(observed["swarmRuntime"])["services"])[0]["serviceName"] != candidate["serviceName"] {
+	if objectSlice(observed["services"])[0]["serviceName"] != candidate["serviceName"] {
 		t.Fatal("运行查询没有映射当前代")
 	}
 }
 
 func TestGenerationReadinessRejectsPortVolumeAndUnconfirmedMigration(t *testing.T) {
 	app := domain.Object{"id": "app_a"}
-	state := domain.State{Applications: []domain.Object{app}, Servers: []domain.Object{{"id": "server_a", "tinyslbSocket": "/run/iquops/gateway.sock"}}, Routes: []domain.Object{{"id": "route_a", "applicationId": "app_a", "lastApplied": domain.Object{"revision": "one"}}}}
-	swarm := domain.Object{"releaseStrategy": "continuous", "readiness": domain.Object{"path": "/ready", "statusCodes": []int{204}}, "coexistenceConfirmed": true, "services": []domain.Object{{"slotKey": "web", "serviceName": "example-web"}}}
-	config := domain.Object{"applicationId": "app_a", "gatewayServerId": "server_a", "swarmRuntime": swarm}
+	state := domain.State{Applications: []domain.Object{app}}
+	config := domain.Object{"runtimeKind": "swarm", "applicationId": "app_a", "services": []domain.Object{{"slotKey": "web", "serviceName": "example-web"}}, "containerConfig": domain.Object{"ports": []domain.Object{{"name": "web", "targetPort": 8080, "protocol": "http"}}}, "releaseStrategy": "continuous", "readiness": domain.Object{"path": "/ready", "statusCodes": []int{204}}, "coexistenceConfirmed": true}
 	if !runtimeReadinessAllPassed(generationReadiness(state, config)) {
-		t.Fatal("有效的网关应用被阻断")
+		t.Fatal("双代发布不应要求安装网关")
 	}
-	for _, key := range []string{"volume", "port", "migration", "old"} {
-		testConfig := cloneObject(config)
-		runtime := objectMapFromAny(testConfig["swarmRuntime"])
+	for _, key := range []string{"volume", "port", "migration", "old", "none"} {
+		testConfig := cloneDeploymentDeclaration(config)
+		runtime := objectMapFromAny(testConfig["containerConfig"])
 		testState := state
 		testState.Applications = []domain.Object{cloneObject(app)}
 		switch key {
+		case "none":
+			runtime["ports"] = []domain.Object{}
 		case "volume":
 			runtime["volumes"] = []domain.Object{{"name": "data", "target": "/data"}}
 		case "port":
-			runtime["publishedPort"] = 8080
+			runtime["ports"] = []domain.Object{{"name": "web", "targetPort": 8080, "protocol": "http", "publishedPort": 8080}}
 		case "migration":
-			runtime["coexistenceConfirmed"] = false
+			testConfig["coexistenceConfirmed"] = false
 		case "old":
 			testState.Applications[0]["deploymentGenerations"] = domain.Object{"previous": domain.Object{"id": "old"}}
 		}
@@ -97,8 +98,8 @@ func TestGenerationRecoveryUsesOriginalPlanAndConfirms(t *testing.T) {
 	ctx := context.Background()
 	if err := r.Store.MutateState(ctx, func(state *domain.State) error {
 		app := findObject(state.Applications, "app_demo")
-		app["deploymentGenerations"] = domain.Object{"pending": domain.Object{"id": "rel_recover", "phase": "switching"}}
-		state.ReleasePlans = append(state.ReleasePlans, domain.Object{"id": "rel_recover", "applicationId": "app_demo", "status": "failed", "generation": domain.Object{"phase": "switching"}})
+		app["deploymentGenerations"] = domain.Object{"pending": domain.Object{"id": "rel_recover", "phase": "checking"}}
+		state.ReleasePlans = append(state.ReleasePlans, domain.Object{"id": "rel_recover", "applicationId": "app_demo", "status": "failed", "generation": domain.Object{"phase": "checking"}})
 		return nil
 	}); err != nil {
 		t.Fatal(err)
@@ -138,24 +139,24 @@ func TestGenerationCapacityEstimatesAdditionalReplicas(t *testing.T) {
 	}
 }
 
-func TestGenerationRecoveryAfterCutoverBeforeFinalization(t *testing.T) {
+func TestGenerationRecoveryAfterReadinessBeforeFinalization(t *testing.T) {
 	r, _, _ := seededJenkinsExecution(t)
 	ctx := context.Background()
 	if err := r.Store.MutateState(ctx, func(state *domain.State) error {
 		app := findObject(state.Applications, "app_demo")
 		app["deploymentGenerations"] = domain.Object{"current": domain.Object{"id": "rel_switched", "phase": "active"}}
-		state.ReleasePlans = append(state.ReleasePlans, domain.Object{"id": "rel_switched", "applicationId": "app_demo", "status": "jenkins_triggered", "generation": domain.Object{"phase": "switched"}})
+		state.ReleasePlans = append(state.ReleasePlans, domain.Object{"id": "rel_switched", "applicationId": "app_demo", "status": "jenkins_triggered", "generation": domain.Object{"phase": "ready"}})
 		return nil
 	}); err != nil {
 		t.Fatal(err)
 	}
 	status, err := r.ApplicationGenerations(ctx, "app_demo")
 	if err != nil || objectMapFromAny(status["current"])["recoveryRequired"] != true {
-		t.Fatal("已切流但未持久化制品结果的代际未标记可恢复", status, err)
+		t.Fatal("已就绪核验但未持久化制品结果的代际未标记可恢复", status, err)
 	}
 	task, err := r.CreateGenerationRecovery(ctx, "app_demo", "rel_switched")
 	if err != nil || task.Status != "pending_confirmation" {
-		t.Fatal("切流完成后无法恢复原运行", task, err)
+		t.Fatal("就绪核验完成后无法恢复原运行", task, err)
 	}
 	if _, err := r.CreateGenerationCleanup(ctx, "app_demo", "rel_switched"); err == nil {
 		t.Fatal("当前代恢复入口意外开放清理")
@@ -174,11 +175,11 @@ func TestMaintenanceReleaseDoesNotRewriteLogicalDraft(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if objectSlice(objectMapFromAny(config["swarmRuntime"])["services"])[0]["serviceName"] != "demo-one-g-old" {
+	if objectSlice(config["services"])[0]["serviceName"] != "demo-one-g-old" {
 		t.Fatal("维护发布未映射真实服务")
 	}
 	draft := findObjectBy(state.ApplicationDeploymentConfigs, "applicationId", "app_demo")
-	if objectSlice(objectMapFromAny(draft["swarmRuntime"])["services"])[0]["serviceName"] != "demo-one" {
+	if objectSlice(draft["services"])[0]["serviceName"] != "demo-one" {
 		t.Fatal("发布预览污染了应用逻辑服务草稿")
 	}
 }

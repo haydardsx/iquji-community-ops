@@ -179,6 +179,45 @@ describe("首页 Swarm 节点状态", () => {
     expect(markup).toContain("SWARM_SNAPSHOT_INVALID");
   });
 
+  it("节点、任务、服务、镜像与网络分别显示简写并提供完整值", () => {
+    const suffix = "1234567890abcdef".repeat(2);
+    const nodeId = `node_${suffix}`;
+    const taskId = `task_${suffix}`;
+    const serviceId = `svc_${suffix}`;
+    const netId = `net_${suffix}`;
+    const engineVersion = `28.1.0-dev+${suffix}`;
+    const serviceName = `example_service_${suffix}`;
+    const networkName = `example_net_${suffix}`;
+    const image = `registry.example.org/demo/mail@sha256:${suffix.repeat(2)}`;
+    const markup = renderToStaticMarkup(
+      <MonitoringSwarmView
+        isLoading={false}
+        swarm={{
+          status: "ready",
+          nodes: [{ id: nodeId, hostname: "host-1", role: "worker", engineVersion }],
+          tasks: [{ id: taskId, nodeId, serviceName, currentState: "running" }],
+          services: [{ id: serviceId, name: serviceName, image }],
+          networks: [{ id: netId, name: networkName }],
+        }}
+      />,
+    );
+    for (const value of [
+      nodeId,
+      taskId,
+      serviceId,
+      image,
+      netId,
+      engineVersion,
+      serviceName,
+      networkName,
+    ]) {
+      expect(markup).toContain(`role="tooltip">${value}</span>`);
+      expect(markup).not.toContain(`>${value}</code>`);
+    }
+    expect(markup.match(/aria-label="复制/g)).toHaveLength(9);
+    expect(markup).toContain("running");
+  });
+
   it("同时显示节点、服务与网络", () => {
     const markup = renderToStaticMarkup(
       <MonitoringSwarmView

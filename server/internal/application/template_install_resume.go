@@ -20,7 +20,7 @@ func validateTemplateResume(state domain.State, task domain.Task, plan domain.Ob
 		return errors.New("APPLICATION_TEMPLATE_RESUME_INVALID")
 	}
 	old := objectMapFromAny(previous.Payload["plan"])
-	for _, key := range []string{"applicationId", "projectId", "deploymentId", "name", "config", "template"} {
+	for _, key := range []string{"applicationId", "projectId", "deploymentId", "name", "config", "template", "servers"} {
 		if routeRevision(old[key]) != routeRevision(plan[key]) {
 			return errors.New("APPLICATION_TEMPLATE_RESUME_INVALID")
 		}

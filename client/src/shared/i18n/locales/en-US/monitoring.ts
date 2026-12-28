@@ -21,7 +21,8 @@ export const enUSMonitoring: { [K in keyof typeof zhCNMonitoring]: string } = {
   "monitoring.unknown": "Unverified",
   // Monitoring
   "monitoring.title": "Home",
-  "monitoring.desc": "Live status of applications, servers, agents, and Swarm clusters.",
+  "monitoring.desc":
+    "Real-time metrics for microservices, managed infrastructure, Swarm clusters, and monitoring agents.",
   "monitoring.alertTitle": "Monitoring Collection Anomaly",
   "monitoring.tabProjects": "Projects & Apps",
   "monitoring.tabServers": "Servers",
@@ -59,7 +60,7 @@ export const enUSMonitoring: { [K in keyof typeof zhCNMonitoring]: string } = {
   "monitoring.ip": "IP:",
   "monitoring.hostname": "Hostname:",
   "monitoring.nodeId": "ID:",
-  "monitoring.copyNodeId": "Copy Node ID",
+  "monitoring.nodeIdentifier": "Node ID",
   "monitoring.noTasks": "No scheduled tasks",
   "monitoring.noServicesDesc":
     "Docker Swarm orchestrated services and task instances will automatically appear here upon application deployment.",
@@ -75,7 +76,7 @@ export const enUSMonitoring: { [K in keyof typeof zhCNMonitoring]: string } = {
     "Check containers and alert metrics to resolve issues promptly.",
   "monitoring.detectedWarning": "Some hosts offline or collection anomalous",
   "monitoring.detectedWarningDesc":
-    "Some servers cannot report runtime metrics continuously. Check network connectivity or reinstall the agent.",
+    "Some servers have stopped reporting metrics consistently. Check the network and Agent status. If monitoring is off, enable it again.",
   "monitoring.timeJustNow": "just now",
   "monitoring.timeMinAgo": "{m}m ago",
   "monitoring.timeHourAgo": "{h}h ago",
@@ -87,10 +88,12 @@ export const enUSMonitoring: { [K in keyof typeof zhCNMonitoring]: string } = {
   "monitoring.probeNotInstalled": "Not Installed",
   "monitoring.probeInstalling": "Installing",
   "monitoring.probeUnknown": "Pending Verification",
-  "monitoring.tabProjectsDesc": "Deployment status and running containers",
-  "monitoring.tabServersDesc": "Connectivity, resource usage, and agent status",
+  "monitoring.tabProjectsDesc":
+    "Microservice application deployment status and container runtime instances",
+  "monitoring.tabServersDesc":
+    "Managed host connectivity, real-time hardware watermarks, and probe agents",
   "monitoring.colServerHost": "Managed Host / Address",
-  "monitoring.copyHostAddress": "Copy Host Address",
+  "monitoring.hostAddress": "Host Address",
   "monitoring.unconfiguredExtAddress": "External address not configured",
   "monitoring.colResourceWatermark": "Resource Watermarks (CPU / Memory / Disk)",
   "monitoring.resourceSampleStale": "Resource sample stale",
@@ -107,7 +110,7 @@ export const enUSMonitoring: { [K in keyof typeof zhCNMonitoring]: string } = {
   "monitoring.noMatchingHostsBody": "No hosts found matching current filter criteria.",
   "monitoring.noServersTitle": "No Managed Servers",
   "monitoring.noServersBody":
-    "No servers connected yet. Manage a server and install the monitoring agent to begin.",
+    "Add a managed server, then select Enable monitoring in the server monitoring plugin.",
   "monitoring.serversTableAria": "Managed server monitoring table",
   "monitoring.loadingProjects": "Collecting managed projects and microservices status...",
   "monitoring.noMatchingProjectsTitle": "No Matching Projects",
@@ -131,8 +134,7 @@ export const enUSMonitoring: { [K in keyof typeof zhCNMonitoring]: string } = {
   "monitoring.statusIdle": "Idle",
   "monitoring.instanceCount": "{count} instances",
   "monitoring.healthy": "Healthy",
-  "monitoring.copyImage": "Copy Image",
-  "monitoring.copyNetworkId": "Copy Network ID",
+  "monitoring.serviceIdentifier": "Service ID",
   "monitoring.replicasCount": "{count} replicas",
   "monitoring.replicasNormal": "1/1 Normal",
   "monitoring.colDriverScope": "Driver / Scope",

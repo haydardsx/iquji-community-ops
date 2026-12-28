@@ -21,9 +21,9 @@ func (r *Runtime) CreateGenerationRecovery(ctx context.Context, appID, generatio
 		generations := objectMapFromAny(app["deploymentGenerations"])
 		pending := objectMapFromAny(generations["pending"])
 		current := objectMapFromAny(generations["current"])
-		// 切流落库与制品终态落库之间中断时，也必须能恢复当前代的原运行。
-		switched := current["id"] == generationID && objectMapFromAny(plan["generation"])["phase"] == "switched" && plan["status"] != "succeeded"
-		if app == nil || plan == nil || plan["applicationId"] != appID || (pending["id"] != generationID && !switched) {
+		// 就绪核验落库与制品终态落库之间中断时，也必须能恢复当前代的原运行。
+		ready := current["id"] == generationID && objectMapFromAny(plan["generation"])["phase"] == "ready" && plan["status"] != "succeeded"
+		if app == nil || plan == nil || plan["applicationId"] != appID || (pending["id"] != generationID && !ready) {
 			return errors.New("APPLICATION_GENERATION_NOT_FOUND")
 		}
 		if err := deploymentPluginGuard(*state, releasePlanRuntimeConfig(plan)); err != nil {
@@ -86,11 +86,11 @@ func (r *Runtime) executeGenerationRecovery(ctx context.Context, task domain.Tas
 		if err := r.completeGeneration(ctx, task, plan); err != nil {
 			return "", err
 		}
-		// 原运行可能因 Worker 中断被记为失败；只有远端成功且切流回读通过才能恢复。
+		// 原运行可能因 Worker 中断被记为失败；只有远端成功且就绪核验通过才能恢复。
 		if err := r.Store.MutateState(ctx, func(st *domain.State) error {
 			p := findObject(st.ReleasePlans, stringValue(plan["id"]))
 			j := findObject(st.JenkinsReleaseRuns, stringValue(run["id"]))
-			if p == nil || j == nil || objectMapFromAny(p["generation"])["phase"] != "switched" {
+			if p == nil || j == nil || objectMapFromAny(p["generation"])["phase"] != "ready" {
 				return errors.New("APPLICATION_GENERATION_STATE_CHANGED")
 			}
 			if j["status"] != "succeeded" {

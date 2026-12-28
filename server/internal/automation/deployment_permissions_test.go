@@ -17,3 +17,11 @@ func TestFreshServerDiscoveryPermissions(t *testing.T) {
 		}
 	}
 }
+
+func TestAdoptionCannotUseAnUnscopedServerPermission(t *testing.T) {
+	for _, mode := range []string{ModeGuide, ModeDirect} {
+		if _, err := makeClient("reader", "运维", []Permission{{"server_deployment_adopt", []string{}, mode}}, nil); err == nil {
+			t.Fatal("接管授权必须指定服务器", mode)
+		}
+	}
+}

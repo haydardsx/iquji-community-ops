@@ -1,6 +1,32 @@
 package automation
 
-import "context"
+import (
+	"context"
+	"encoding/json"
+
+	"github.com/haydardsx/iquji-community-ops/server/internal/application"
+)
+
+// 先以预览中的应用资产核验权限，再打开确认窗口。关联权限撤销时一并作废票据。
+func (s *Service) authorizeAdoption(ctx context.Context, client Client, call Call) (context.Context, application.AdoptDeploymentInput, error) {
+	a := call.Args
+	raw, _ := json.Marshal(a)
+	ctx = application.WithTaskRequest(ctx, "mcp-"+client.ID+"-"+tokenHash(a["requestKey"]), tokenHash(call.Name+string(raw)))
+	input := application.AdoptDeploymentInput{
+		PreviewID: a["previewId"], ApplicationID: a["application"], Revision: a["revision"],
+		ProjectID: a["projectId"], ProjectName: a["projectName"], ApplicationName: a["applicationName"],
+	}
+	owner, err := s.runtime.DeploymentAdoptionAsset(ctx, a["target"], input)
+	if err != nil {
+		return ctx, input, err
+	}
+	input.ExpectedAssetID = owner
+	err = s.authorizeRelated(ctx, client, []Call{
+		{Name: "plugin_asset_read", Args: map[string]string{"target": "project:" + input.ProjectID}},
+		{Name: "plugin_asset_read", Args: map[string]string{"target": "application:" + owner}},
+	})
+	return ctx, input, err
+}
 
 func isDeploymentCommand(name string) bool {
 	switch name {

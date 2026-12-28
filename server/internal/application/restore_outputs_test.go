@@ -11,7 +11,7 @@ func TestRestoreCrossProjectOutputReferences(t *testing.T) {
 		return domain.Object{"id": id, "key": key, "visibility": "cross_project", "valueSource": "plain_text", "plainValue": key}
 	}
 	consumer := func(app, producer, outputID string) domain.Object {
-		return domain.Object{"id": "config_" + app, "applicationId": app, "environmentVariables": []domain.Object{
+		return domain.Object{"runtimeKind": "swarm", "id": "config_" + app, "applicationId": app, "environmentVariables": []domain.Object{
 			{"key": "ADDRESS", "stage": "build", "valueSource": "output_ref", "outputId": outputID, "outputApplicationId": producer},
 		}}
 	}
@@ -59,18 +59,17 @@ func TestRestoreCrossProjectOutputReferences(t *testing.T) {
 func TestBackupDropsObservedApplicationValues(t *testing.T) {
 	state := domain.EmptyState()
 	app := domain.Object{"id": "app_demo", "projectId": "project_demo", "publishedBuildOutputs": domain.Object{"out": "old"}, "appliedInputSignatures": domain.Object{"runtime": "old"}, "appliedRuntimeKeys": []string{"OLD"}, "runtimeSnapshot": domain.Object{"availability": "available"}}
-	route := domain.Object{"id": "route_demo", "applicationId": "app_demo", "accessibleUrls": []string{"https://example.test/"}, "lastApplied": domain.Object{"verified": true}}
-	state.Applications, state.Routes = []domain.Object{app}, []domain.Object{route}
+	state.Applications = []domain.Object{app}
 	scopes := []domain.BackupScope{domain.BackupScopeProjects}
 	payload := domain.BuildBackupPayload(state, domain.BackupSchemaVersion, scopes, false)
-	assertEmpty := func(a, r domain.Object) {
+	assertEmpty := func(a domain.Object) {
 		t.Helper()
-		if a["publishedBuildOutputs"] != nil || a["appliedInputSignatures"] != nil || a["appliedRuntimeKeys"] != nil || a["runtimeSnapshot"] != nil || r["lastApplied"] != nil || r["accessibleUrls"] != nil {
+		if a["publishedBuildOutputs"] != nil || a["appliedInputSignatures"] != nil || a["appliedRuntimeKeys"] != nil || a["runtimeSnapshot"] != nil {
 			t.Fatal("备份或恢复保留了未经验证的运行状态")
 		}
 	}
-	assertEmpty(payload.Projects.Applications[0], payload.Projects.Routes[0])
-	payload.Projects.Applications, payload.Projects.Routes = state.Applications, state.Routes
+	assertEmpty(payload.Projects.Applications[0])
+	payload.Projects.Applications = state.Applications
 	restored := backupPayloadState(payload, scopes, false)
-	assertEmpty(restored.Applications[0], restored.Routes[0])
+	assertEmpty(restored.Applications[0])
 }

@@ -14,48 +14,45 @@ vi.mock("@iquji-community/web-component", async (importOriginal) => {
     ),
   };
 });
-
-vi.mock("@iquji-community/web-component/patterns", () => {
-  return {
-    IqujiFormDialog: ({
-      open,
-      title,
-      description,
-      width,
-      expanded,
-      expandLabel,
-      collapseLabel,
-      closeLabel,
-      children,
-      actions,
-    }: {
-      open: boolean;
-      title: string;
-      description?: string;
-      width?: string;
-      expanded?: boolean;
-      expandLabel?: string;
-      collapseLabel?: string;
-      closeLabel?: string;
-      children?: React.ReactNode;
-      actions?: React.ReactNode;
-    }) => (
-      <div
-        data-open={String(open)}
-        data-width={width}
-        data-expanded={String(expanded)}
-        data-expand-label={expandLabel}
-        data-collapse-label={collapseLabel}
-        data-close-label={closeLabel}
-      >
-        <h2>{title}</h2>
-        {description ? <p>{description}</p> : null}
-        <div>{children}</div>
-        <div>{actions}</div>
-      </div>
-    ),
-  };
-});
+vi.mock("@iquji-community/web-component/patterns", () => ({
+  IqujiFormDialog: ({
+    open,
+    title,
+    description,
+    width,
+    expanded,
+    expandLabel,
+    collapseLabel,
+    closeLabel,
+    children,
+    actions,
+  }: {
+    open: boolean;
+    title: string;
+    description?: string;
+    width?: string;
+    expanded?: boolean;
+    expandLabel?: string;
+    collapseLabel?: string;
+    closeLabel?: string;
+    children?: React.ReactNode;
+    actions?: React.ReactNode;
+  }) => (
+    <div
+      data-open={String(open)}
+      data-width={width}
+      data-expanded={String(expanded)}
+      data-expand-label={expandLabel}
+      data-collapse-label={collapseLabel}
+      data-close-label={closeLabel}
+    >
+      <h2>{title}</h2>
+      {description ? <p>{description}</p> : null}
+      <div>{children}</div>
+      <div>{actions}</div>
+    </div>
+  ),
+}));
 
 describe("ExpandableFormDialog 可伸缩表单弹窗", () => {
   it("简单表单默认不提供展开动作", () => {

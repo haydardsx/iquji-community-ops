@@ -46,7 +46,7 @@ textarea,
     --ops-scroll-thumb-hover: color-mix(in srgb, var(--iquji-color-muted) 60%, transparent);
   }
 
-  /* 全局极简细滚动条：平时隐匿，仅在悬停或激活滚动容器时柔和显现，避免占据生硬的灰条 */
+  /* 宽表、日志等独立区域悬停或聚焦时显示细滚动条，工作区面板由 ops-shell.css 单独处理。 */
   @supports selector(::-webkit-scrollbar) {
     ::-webkit-scrollbar {
       width: 5px;
@@ -56,7 +56,7 @@ textarea,
     ::-webkit-scrollbar-thumb {
       background: transparent;
       border: 1px solid transparent;
-      border-radius: 999px;
+      border-radius: var(--iquji-radius-pill);
       background-clip: padding-box;
       transition: background-color 160ms ease;
     }
@@ -121,7 +121,7 @@ textarea,
 .ops-page {
   box-sizing: border-box;
   display: grid;
-  gap: var(--iquji-space-5);
+  gap: var(--ops-section-gap);
   min-width: 0;
 }
 
@@ -135,6 +135,13 @@ textarea,
   color: var(--iquji-color-muted);
   font-size: var(--iquji-font-size-body-sm);
   line-height: var(--iquji-line-height-body-sm);
+}
+
+/* 机器可读值统一使用等宽字体，ID、镜像和地址不再混入正文。 */
+.ops-mono {
+  font-family: var(--iquji-font-mono);
+  font-size: var(--iquji-font-size-caption);
+  overflow-wrap: anywhere;
 }
 
 /* 全局排版使用主题字阶。 */
@@ -336,7 +343,7 @@ textarea,
 
 .ops-stack {
   display: grid;
-  gap: var(--iquji-space-4);
+  gap: var(--iquji-space-5);
 }
 
 .ops-row {
@@ -445,7 +452,7 @@ textarea,
 .ops-stat__icon {
   align-items: center;
   background: var(--iquji-color-accent-soft);
-  border-radius: 999px;
+  border-radius: var(--iquji-radius-circle);
   color: var(--iquji-color-accent);
   display: inline-flex;
   height: 30px;
@@ -481,7 +488,7 @@ textarea,
 .ops-log-panel {
   background: var(--iquji-color-surface-muted);
   border: 1px solid var(--iquji-color-border);
-  border-radius: var(--iquji-radius-control);
+  border-radius: var(--iquji-radius-panel);
   padding: var(--iquji-space-3);
 }
 

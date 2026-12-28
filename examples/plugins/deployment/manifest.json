@@ -1,0 +1,62 @@
+{
+  "id": "example-publisher",
+  "name": "示例发布器",
+  "version": "1.0.0",
+  "protocolVersion": 1,
+  "image": "registry.example.com/publisher@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "reversible": true,
+  "capabilities": ["application-deployment"],
+  "dependencies": [],
+  "environmentRequirements": [
+    { "capability": "container.runtime" },
+    { "capability": "container.orchestration" }
+  ],
+  "permissions": ["application-read", "publish", "resources-read"],
+  "hostCapabilities": [
+    { "name": "origin", "kind": "asset-read", "permission": "application-read" },
+    { "name": "service", "kind": "instance-query", "permission": "resources-read" }
+  ],
+  "configSchema": { "type": "object", "additionalProperties": false },
+  "workspace": {
+    "title": "示例发布器",
+    "description": "在插件实例的独立目录登记发布记录，核对应用授权和重复请求。"
+  },
+  "frontend": "ui/index.html",
+  "templateAction": "publish",
+  "actions": [
+    {
+      "id": "publish",
+      "title": "登记发布",
+      "controlId": "plugin.example-publisher.publish",
+      "permission": "publish",
+      "inputSchema": {
+        "type": "object",
+        "required": ["applicationId", "deploymentId", "name"],
+        "properties": {
+          "applicationId": { "type": "string", "minLength": 1, "maxLength": 160 },
+          "deploymentId": { "type": "string", "minLength": 1, "maxLength": 120 },
+          "name": { "type": "string", "minLength": 1, "maxLength": 120 }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "resources",
+      "title": "读取实例资源",
+      "controlId": "plugin.example-publisher.resources",
+      "permission": "resources-read",
+      "readOnly": true,
+      "inputSchema": { "type": "object", "additionalProperties": false }
+    }
+  ],
+  "homeCards": [
+    {
+      "id": "resources",
+      "title": "发布器实例",
+      "description": "仅统计当前实例可观测的资源和网络流量。",
+      "action": "resources",
+      "defaultSize": "large",
+      "allowedSizes": ["large"]
+    }
+  ]
+}

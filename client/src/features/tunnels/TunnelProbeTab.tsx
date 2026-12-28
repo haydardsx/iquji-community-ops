@@ -5,6 +5,7 @@ import {
   IqujiIconButton,
   IqujiInput,
   IqujiLoadingState,
+  IqujiSegmentedControl,
   useIqujiNotification,
 } from "@iquji-community/web-component";
 import {
@@ -12,12 +13,12 @@ import {
   type IqujiDataTableColumn,
 } from "@iquji-community/web-component/data-table";
 import { IqujiConfirmDialog } from "@iquji-community/web-component/patterns";
-import { IqujiIcon } from "@iquji-community/web-icons";
 import { type UseQueryResult, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { errorMessage, operationErrorMessage } from "@/shared/api/client";
 import { openExternalUrl } from "@/shared/desktop/external-url";
 import { useI18n } from "@/shared/i18n";
+import { OpsIcon as IqujiIcon } from "@/shared/ui/ops-icon";
 import { RequestErrorNotice } from "@/shared/ui/request-error-notice";
 import { clearTunnelProbeHits, type fetchTunnelProbeHits, fetchTunnelProbeStatus } from "./api";
 import { TunnelProbeDetailDrawer } from "./TunnelProbeDetailDrawer";
@@ -189,13 +190,13 @@ export function TunnelProbeTab({
         <header className="ops-probe-header">
           <div className="ops-probe-header__lead">
             <span className="ops-probe-header__icon" data-enabled={listenerEnabled}>
-              <IqujiIcon decorative name="radar" size={18} />
+              <IqujiIcon decorative name="radar" size={15} />
             </span>
             <div className="ops-probe-header__copy">
               <div className="ops-probe-header__title-row">
                 <h2 className="ops-probe-header__title">{t("tunnels.probePanelTitle")}</h2>
                 <span className="ops-probe-header__count">
-                  {t("tunnels.probeCountBadge", { count: allHits.length })}
+                  {t("tunnels.probeCountBadge", { count: probes.data?.total ?? allHits.length })}
                 </span>
               </div>
               <p className="ops-probe-header__desc">{t("tunnels.probePanelDesc")}</p>
@@ -204,9 +205,10 @@ export function TunnelProbeTab({
 
           <div className="ops-probe-header__actions">
             <div className="ops-probe-listener" data-enabled={listenerEnabled}>
-              <span
-                className={`ops-status-dot ${listenerEnabled ? "ops-status-dot--pulse" : ""}`}
-                data-tone={listenerEnabled ? "success" : "warning"}
+              <IqujiBadge
+                variant="dot"
+                aria-hidden="true"
+                tone={listenerEnabled ? "success" : "warning"}
               />
               <span className="ops-probe-listener__label">{t("tunnels.probeLocalListen")}</span>
               <code className="ops-probe-listener__endpoint">{localEndpoint}</code>
@@ -217,7 +219,10 @@ export function TunnelProbeTab({
                 onClick={() => void handleCopyEndpoint()}
                 variant="ghost"
               />
-              <IqujiBadge tone={listenerEnabled ? "success" : "warning"}>
+              <IqujiBadge
+                className="ops-tunnel-status"
+                tone={listenerEnabled ? "success" : "warning"}
+              >
                 {listenerEnabled ? t("tunnels.probeListening") : t("tunnels.probeNotEnabled")}
               </IqujiBadge>
             </div>
@@ -238,7 +243,7 @@ export function TunnelProbeTab({
               disabled={allHits.length === 0 || clear.isPending}
               iconStart={<IqujiIcon decorative name="trash" size={13} />}
               onClick={() => setConfirmClear(true)}
-              variant="ghost"
+              variant="secondary"
             >
               {t("tunnels.probeClear")}
             </IqujiButton>
@@ -246,20 +251,16 @@ export function TunnelProbeTab({
         </header>
 
         <div className="ops-probe-toolbar">
-          <div className="ops-filter-segmented">
-            {METHOD_FILTERS.map((method) => (
-              <IqujiButton
-                className={`ops-filter-segmented__btn ${
-                  methodFilter === method ? "ops-filter-segmented__btn--active" : ""
-                }`}
-                key={method}
-                onClick={() => setMethodFilter(method)}
-                type="button"
-                variant="ghost"
-              >
-                {method === "ALL" ? t("tunnels.probeMethodAll") : method}
-              </IqujiButton>
-            ))}
+          <div className="ops-probe-methods">
+            <IqujiSegmentedControl
+              label={t("tunnels.probeColMethod")}
+              options={METHOD_FILTERS.map((value) => ({
+                value,
+                label: value === "ALL" ? t("tunnels.probeMethodAll") : value,
+              }))}
+              value={methodFilter}
+              onChange={setMethodFilter}
+            />
           </div>
 
           <div className="ops-probe-toolbar__right">
@@ -271,11 +272,9 @@ export function TunnelProbeTab({
                 })}
               </span>
             ) : null}
-            <div className="ops-search-input-wrap ops-probe-search">
-              <span className="ops-search-input-wrap__icon">
-                <IqujiIcon decorative name="search" size={14} />
-              </span>
+            <div className="ops-probe-search">
               <IqujiInput
+                type="search"
                 aria-label={t("tunnels.probeSearchAria")}
                 onChange={(event) => setSearch(event.currentTarget.value)}
                 placeholder={t("tunnels.probeSearchPlaceholder")}
@@ -309,7 +308,7 @@ export function TunnelProbeTab({
           ) : filtered.length === 0 ? (
             <div className="ops-probe-empty">
               <span className="ops-probe-empty__icon">
-                <IqujiIcon decorative name={hasActiveFilter ? "search" : "radar"} size={22} />
+                <IqujiIcon decorative name={hasActiveFilter ? "search" : "radar"} size={18} />
               </span>
               <h3 className="ops-probe-empty__title">
                 {hasActiveFilter

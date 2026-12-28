@@ -92,7 +92,7 @@ func TestImageMirrorSnapshotsKeepNodeConfiguration(t *testing.T) {
 		{"id": "two", "platformProfile": domain.Object{"dockerRegistryMirrorUrl": "https://mirror.example.test:8443/cache"}},
 	}}
 	source := domain.Object{"provider": "image", "image": "alpine:3.21"}
-	config := domain.Object{"sourceConfig": source, "swarmRuntime": domain.Object{"services": []domain.Object{{"serverId": "one"}, {"serverId": "two"}}}}
+	config := domain.Object{"runtimeKind": "swarm", "sourceConfig": source, "services": []domain.Object{{"serverId": "one"}, {"serverId": "two"}}}
 	frozen, err := snapshotNodePullMirrors(state, config)
 	if err != nil {
 		t.Fatal(err)

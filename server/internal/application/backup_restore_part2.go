@@ -46,7 +46,7 @@ func (r *Runtime) previewRestorePackage(ctx context.Context, session restoreUplo
 	if normalizedOptions.IncludeLogsAndAudit && !packageData.Manifest.IncludesLogsAndAudit {
 		blockers = append(blockers, "RESTORE_LOGS_NOT_AVAILABLE")
 	}
-	if normalizedOptions.ConflictPolicy == domain.RestoreConflictAbortOnConflict && len(plan.conflicts) > 0 {
+	if normalizedOptions.ConflictPolicy == domain.RestoreConflictAbortOnConflict && len(plan.conflicts) > 0 && !errors.Is(plan.outputError, errRestoreApplicationMigration) {
 		blockers = append(blockers, "RESTORE_CONFLICTS_PRESENT")
 	}
 	if len(missingRefs) > 0 {

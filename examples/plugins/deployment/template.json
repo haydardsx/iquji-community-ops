@@ -1,0 +1,20 @@
+{
+  "version": 2,
+  "items": [
+    {
+      "id": "example-release",
+      "name": "登记发布记录",
+      "description": "核对应用绑定并在示例发布器中保存发布记录，不创建远端业务服务。",
+      "config": {},
+      "plugins": [
+        {
+          "pluginId": "example-publisher",
+          "version": "1.0.0",
+          "role": "runtime",
+          "action": "publish",
+          "permissions": ["application-read", "publish", "resources-read"]
+        }
+      ]
+    }
+  ]
+}

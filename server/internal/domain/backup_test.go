@@ -35,13 +35,10 @@ func TestResolveBackupScopeClosureFollowsTransitiveReferences(t *testing.T) {
 		"sourceConfig": Object{"provider": "git", "authSecretRef": "secret_git"},
 	}}
 	state.ApplicationDeploymentConfigs = []Object{{
-		"id": "cfg_1", "applicationId": "app_1", "buildServerId": "srv_build", "gatewayServerId": "srv_app",
-		"placement": Object{"eligibleServerIds": []string{"srv_app"}},
+		"id": "cfg_1", "applicationId": "app_1", "buildServerId": "srv_build", "deploymentManagerServerId": "srv_app",
+		"services": []Object{{"serverId": "srv_app"}},
 	}}
-	state.Routes = []Object{{
-		"id": "route_1", "applicationId": "app_1",
-		"domains": []Object{{"id": "domain_1", "certificateId": "cert_1"}},
-	}}
+	state.GatewayRoutes = []GatewayRoute{{ID: "route_1", ServerID: "srv_app", GatewayRouteInput: GatewayRouteInput{ApplicationID: "app_1", DomainIDs: []string{"domain_1"}}}}
 	state.Domains = []Object{{"id": "domain_1", "certificateId": "cert_1"}}
 	state.Certificates = []Object{{"id": "cert_1", "privateKeySecretRef": "secret_cert"}}
 	state.Ingresses = []Object{{"id": "ing_1", "serverIds": []string{"srv_ingress"}}}
@@ -70,7 +67,7 @@ func TestResolveBackupScopeClosureFollowsTransitiveReferences(t *testing.T) {
 	}
 	for _, reason := range []string{
 		"PROJECT_SERVER_REFERENCE",
-		"PROJECT_ROUTE_DOMAIN_REFERENCE",
+		"GATEWAY_DOMAIN_REFERENCE",
 		"PROJECT_SECRET_REFERENCE",
 		"INGRESS_SERVER_REFERENCE",
 		"CERTIFICATE_SECRET_REFERENCE",
@@ -114,11 +111,7 @@ func TestBuildBackupPayloadNormalizesLogicalDataAndHistory(t *testing.T) {
 		},
 	}}
 	state.ApplicationDeploymentConfigs = []Object{{"id": "cfg_1", "applicationId": "app_1"}}
-	state.Routes = []Object{{
-		"id": "route_1", "applicationId": "app_1", "status": "published",
-		"domains":        []Object{{"id": "domain_1", "name": "example.test"}},
-		"accessibleUrls": []string{"https://example.test/"},
-	}}
+	state.GatewayRoutes = []GatewayRoute{{ID: "route_1", ServerID: "srv_1", GatewayRouteInput: GatewayRouteInput{ApplicationID: "app_1", DomainIDs: []string{"domain_1"}}}}
 	state.Servers = []Object{{"id": "srv_1", "status": "healthy", "health": Object{"ssh": true}}}
 	state.Domains = []Object{{"id": "domain_1", "certificateId": "cert_1"}}
 	state.Certificates = []Object{{
@@ -137,15 +130,8 @@ func TestBuildBackupPayloadNormalizesLogicalDataAndHistory(t *testing.T) {
 	}
 
 	payload := BuildBackupPayload(state, "schema-v1", BackupScopes(), true)
-	if payload.Projects == nil || len(payload.Projects.Routes) != 1 {
-		t.Fatal("project payload missing")
-	}
-	route := payload.Projects.Routes[0]
-	if _, exists := route["domains"]; exists {
-		t.Fatal("route retained embedded domain objects")
-	}
-	if got := StringSliceFromAny(route["domainIds"]); !reflect.DeepEqual(got, []string{"domain_1"}) {
-		t.Fatal("unexpected route domain ids")
+	if payload.Projects == nil || len(payload.Servers.GatewayRoutes) != 1 || !reflect.DeepEqual(payload.Servers.GatewayRoutes[0].DomainIDs, []string{"domain_1"}) {
+		t.Fatal("网关入口备份缺少域名引用")
 	}
 	if _, exists := payload.Projects.Applications[0]["status"]; exists {
 		t.Fatal("application runtime status leaked into backup")

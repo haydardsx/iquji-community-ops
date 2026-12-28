@@ -1,12 +1,12 @@
 import { IqujiButton, IqujiEmptyState, IqujiLoadingState } from "@iquji-community/web-component";
-import { IqujiIcon } from "@iquji-community/web-icons";
 import { useState } from "react";
 import type { ProjectWorkspace } from "@/contracts/types";
 import { errorMessage } from "@/shared/api/client";
 import { useI18n } from "@/shared/i18n";
+import { OpsIcon as IqujiIcon } from "@/shared/ui/ops-icon";
+import { RecordSnippet } from "@/shared/ui/record-snippet";
 import { RequestErrorNotice } from "@/shared/ui/request-error-notice";
 import { ApplicationAssetDetail } from "./ApplicationAssetDetail";
-import type { ApplicationTab } from "./ApplicationDetail";
 import { AssetFactsCard, AssetOverviewSection } from "./AssetOverviewSection";
 import { assetDate } from "./asset-display";
 import { ProjectDialog } from "./ProjectDialog";
@@ -23,14 +23,12 @@ export function ProjectDetail({
   search,
   onSearchChange,
 }: {
-  workspace?: ProjectWorkspace;
+  workspace?: Pick<ProjectWorkspace, "project" | "applications">;
   loading: boolean;
   error: unknown;
   onChanged: () => void;
   applicationId?: string;
   onSelectApplication: (id?: string) => void;
-  applicationTab: ApplicationTab;
-  onApplicationTabChange: (tab: ApplicationTab) => void;
   search: string;
   onSearchChange: (value: string) => void;
 }) {
@@ -90,17 +88,19 @@ export function ProjectDetail({
       <AssetOverviewSection title={t("assetOverview.details")}>
         <AssetFactsCard>
           <div>
-            <dt>{t("assetOverview.applications")}</dt>
-            <dd>{workspace.applications.length}</dd>
+            <dt>{t("assetOverview.projectId")}</dt>
+            <dd>
+              <RecordSnippet
+                inline
+                alwaysCopy
+                label={t("assetOverview.projectId")}
+                value={project.id}
+              />
+            </dd>
           </div>
           <div>
-            <dt>{t("assetOverview.deployments")}</dt>
-            <dd>
-              {workspace.applications.reduce(
-                (total, item) => total + (item.deployments?.length ?? 0),
-                0,
-              )}
-            </dd>
+            <dt>{t("assetOverview.applications")}</dt>
+            <dd>{workspace.applications.length}</dd>
           </div>
           <div>
             <dt>{t("assetOverview.createdAt")}</dt>

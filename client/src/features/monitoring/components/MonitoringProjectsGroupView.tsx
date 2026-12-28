@@ -4,12 +4,13 @@ import {
   IqujiEmptyState,
   IqujiLoadingState,
 } from "@iquji-community/web-component";
-import { IqujiIcon } from "@iquji-community/web-icons";
 import { useNavigate } from "@tanstack/react-router";
 import { useMemo } from "react";
 import { workspacePages } from "@/contracts/pages";
 import { useI18n } from "@/shared/i18n";
 import { OperationActivityDot } from "@/shared/operations/activity";
+import { OpsIcon as IqujiIcon } from "@/shared/ui/ops-icon";
+import { isLongValue, RecordSnippet } from "@/shared/ui/record-snippet";
 import type { MonitoringProject } from "../api";
 
 export type ProjectGroup = {
@@ -162,18 +163,28 @@ export function MonitoringProjectsGroupView({
                   })
                 }
               >
-                {group.projectName}
+                {group.projectName === group.projectId && isLongValue(group.projectId)
+                  ? t("projects.title")
+                  : group.projectName}
                 <OperationActivityDot scope={{ projectId: group.projectId }} />
               </IqujiButton>
+              {group.projectName === group.projectId && isLongValue(group.projectId) && (
+                <RecordSnippet
+                  inline
+                  value={group.projectId}
+                  label={t("servers.discoveryProject")}
+                />
+              )}
 
               <div className="ops-project-group-card__meta-pills">
                 <span className="ops-project-meta-pill">
                   {t("monitoring.appCount", { count: group.applications.length })}
                 </span>
                 <span className="ops-project-meta-pill">
-                  <span
-                    className="ops-status-dot"
-                    data-tone={group.runningCount > 0 ? "success" : "neutral"}
+                  <IqujiBadge
+                    variant="dot"
+                    aria-hidden="true"
+                    tone={group.runningCount > 0 ? "success" : "neutral"}
                   />
                   {t("monitoring.runningCount", { count: group.runningCount })}
                 </span>
@@ -182,7 +193,7 @@ export function MonitoringProjectsGroupView({
                 </span>
                 {group.abnormalCount > 0 ? (
                   <span className="ops-project-meta-pill" data-tone="danger">
-                    <span className="ops-status-dot" data-tone="danger" />
+                    <IqujiBadge variant="dot" aria-hidden="true" tone="danger" />
                     {t("monitoring.abnormalCount", { count: group.abnormalCount })}
                   </span>
                 ) : null}
@@ -272,17 +283,14 @@ export function MonitoringProjectsGroupView({
                       {/* 运行状态 */}
                       <td>
                         <div style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                          <span
-                            className={`ops-status-dot ${isRunning ? "ops-status-dot--pulse" : ""}`}
-                            data-tone={tone}
-                          />
+                          <IqujiBadge variant="dot" aria-hidden="true" tone={tone} />
                           <IqujiBadge tone={tone}>{label}</IqujiBadge>
                         </div>
                       </td>
 
                       {/* 容器实例 */}
                       <td>
-                        <span style={{ fontFamily: "var(--iquji-font-mono)" }}>
+                        <span style={{ fontFamily: "var(--iquji-font-mono, monospace)" }}>
                           {t("monitoring.instanceCount", { count: app.runningContainers })}
                         </span>
                       </td>
@@ -296,7 +304,7 @@ export function MonitoringProjectsGroupView({
                               alignItems: "center",
                               gap: 4,
                               color: "var(--iquji-color-positive-text)",
-                              fontSize: 12,
+                              fontSize: "var(--iquji-font-size-caption)",
                             }}
                           >
                             <IqujiIcon decorative name="shield" size={14} />

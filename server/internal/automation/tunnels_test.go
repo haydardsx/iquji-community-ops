@@ -16,7 +16,7 @@ type tunnelMCPProbe struct {
 }
 
 func (tunnelMCPProbe) ProbeServerRuntime(context.Context, application.ServerRuntimeExecutionInput) (domain.Object, error) {
-	return domain.Object{"metrics": domain.Object{"ssh": true, "docker": true, "swarm": true, "swarmRole": "manager", "swarmControlAvailable": true, "frpsStatus": "missing", "frps": false}}, nil
+	return domain.Object{"metrics": domain.Object{"ssh": true, "docker": true, "swarm": false, "frpsStatus": "missing", "frps": false}}, nil
 }
 
 type tunnelMCPExecutor struct{}
@@ -124,7 +124,7 @@ type separateGatewayMCPProbe struct {
 }
 
 func (separateGatewayMCPProbe) ProbeServerRuntime(context.Context, application.ServerRuntimeExecutionInput) (domain.Object, error) {
-	return domain.Object{"metrics": domain.Object{"ssh": true, "docker": true, "swarm": true, "swarmRole": "manager", "swarmControlAvailable": true, "swarmVerificationStatus": "verified", "swarmClusterId": "cluster-example", "traefik": true, "traefikStatus": "running", "frpsStatus": "installed", "frps": true}}, nil
+	return domain.Object{"metrics": domain.Object{"ssh": true, "docker": true, "swarm": false, "traefik": true, "traefikStatus": "running", "frpsStatus": "installed", "frps": true}}, nil
 }
 
 func TestTunnelMCPIndependentGatewayRequiresCurrentTargetAuthorization(t *testing.T) {
@@ -145,9 +145,12 @@ func TestTunnelMCPIndependentGatewayRequiresCurrentTargetAuthorization(t *testin
 	}()
 	if err = s.runtime.Store.MutateState(t.Context(), func(state *domain.State) error {
 		for _, id := range []string{"frps", "gateway"} {
-			state.Servers = append(state.Servers, domain.Object{"id": id, "name": id, "publicHost": "203.0.113.12", "secretAssetIds": []string{"ssh-example"}, "tinyslbSocket": "/run/example.sock"})
+			state.Servers = append(state.Servers, domain.Object{"id": id, "name": id, "publicHost": "203.0.113.12", "secretAssetIds": []string{"ssh-example"}, "health": domain.Object{"metrics": domain.Object{"ssh": true, "docker": true}}})
 		}
-		state.Domains = append(state.Domains, domain.Object{"id": "domain-example", "name": "app.example.test"})
+		state.Servers[len(state.Servers)-1]["tinyslbSocket"] = "/opt/iquops/plugins/gateway_example/rpc/plugin.sock"
+		state.PluginInstances = append(state.PluginInstances, domain.Object{"id": "gateway_example", "serverId": "gateway", "pluginId": "iquops-tinyslb", "packageId": "iquops-tinyslb@1.0.0", "status": "running", "health": domain.Object{"status": "healthy"}, "permissions": []string{}})
+		state.PluginInstances = append(state.PluginInstances, domain.Object{"id": "frps-example", "serverId": "frps", "pluginId": "iquops-frps", "packageId": "iquops-frps@1.0.0", "status": "running", "permissions": []string{}})
+		state.Domains = append(state.Domains, domain.Object{"id": "domain-example", "name": "app.example.test", "serverIds": []string{"gateway"}})
 		state.SecretAssets = append(state.SecretAssets, domain.Object{"id": "ssh-example", "assetType": "ssh_key", "purpose": "deployment_server", "secretRef": "ssh-example"})
 		return nil
 	}); err != nil {

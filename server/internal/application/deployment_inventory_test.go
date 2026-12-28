@@ -14,7 +14,7 @@ func TestDeploymentManifestPortableConfigAndRemoteOwnership(t *testing.T) {
 	state.Projects = []domain.Object{{"id": "project_a", "name": "演示项目"}}
 	state.Servers = []domain.Object{{"id": "new_id", "health": domain.Object{"metrics": domain.Object{"swarmRemoteServerId": "old_id", "swarmVerificationStatus": "verified"}}}}
 	app := domain.Object{"id": "app_a", "projectId": "project_a", "name": "前端"}
-	cfg := domain.Object{"deploymentManagerServerId": "new_id", "sourceConfig": domain.Object{"provider": "git", "repositoryUrl": "https://example.invalid/a.git", "authSecretRef": "local-secret-id"}, "environmentVariables": []domain.Object{{"key": "DB_PASSWORD", "valueSource": "secret_ref", "secretRef": "local-secret-id"}, {"key": "PORT", "valueSource": "plain_text", "plainValue": "3000"}}, "swarmRuntime": domain.Object{"services": []domain.Object{{"serviceName": "web", "serverId": "new_id", "slotKey": "main", "replicas": 1}}, "command": []string{"node", "app.js"}}}
+	cfg := domain.Object{"runtimeKind": "swarm", "deploymentManagerServerId": "new_id", "sourceConfig": domain.Object{"provider": "git", "repositoryUrl": "https://example.invalid/a.git", "authSecretRef": "local-secret-id"}, "environmentVariables": []domain.Object{{"key": "DB_PASSWORD", "valueSource": "secret_ref", "secretRef": "local-secret-id"}, {"key": "PORT", "valueSource": "plain_text", "plainValue": "3000"}}, "services": []domain.Object{{"serviceName": "web", "serverId": "new_id", "slotKey": "main"}}, "containerConfig": domain.Object{"command": []string{"node", "app.js"}}}
 	doc := buildDeploymentManifest(state, app, cfg)
 	raw, err := encodedDeploymentManifest(doc)
 	if err != nil {
@@ -45,16 +45,46 @@ func TestDeploymentManifestPortableConfigAndRemoteOwnership(t *testing.T) {
 	}
 }
 
+func TestDeploymentManifestPreservesDockerRuntimeAndRejectsMissingRuntimeKind(t *testing.T) {
+	app := domain.Object{"id": "app_docker", "projectId": "project_a", "name": "静态站点"}
+	dockerConfig := domain.Object{
+		"runtimeKind": "docker", "sourceKind": "image", "deploymentManagerServerId": "server_a",
+		"sourceConfig": domain.Object{"provider": "image", "image": "example.invalid/site:1"},
+		"services":     []domain.Object{{"slotKey": "web", "serviceName": "site-web", "serverId": "server_a"}},
+	}
+	raw, err := encodedDeploymentManifest(buildDeploymentManifest(domain.EmptyState(), app, dockerConfig))
+	if err != nil {
+		t.Fatal(err)
+	}
+	decoded, err := decodeDeploymentManifest(raw, "app_docker")
+	if err != nil {
+		t.Fatal("Docker 部署清单无法往返", err)
+	}
+	config := objectMapFromAny(decoded["config"])
+	if config["runtimeKind"] != runtimeKindDocker || config["sourceKind"] != "image" {
+		t.Fatalf("运行方式或来源类型未进入部署清单：%#v", config)
+	}
+
+	missingKind, err := encodedDeploymentManifest(buildDeploymentManifest(domain.EmptyState(), app, domain.Object{
+		"deploymentManagerServerId": "server_a",
+		"sourceConfig":              domain.Object{"provider": "image", "image": "example.invalid/site:1"},
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := decodeDeploymentManifest(missingKind, "app_docker"); err == nil || err.Error() != "DEPLOYMENT_MANIFEST_INVALID" {
+		t.Fatalf("部署清单缺失运行方式时应拒绝，不得推断为 Swarm：%v", err)
+	}
+}
+
 func TestKnownDeploymentPredecessorRevisionsUseTerminalPlansForSameApplication(t *testing.T) {
 	state := domain.EmptyState()
 	state.Projects = []domain.Object{{"id": "project_a", "name": "基础服务"}}
 	app := domain.Object{"id": "app_a", "projectId": "project_a", "name": "Runner"}
-	config := domain.Object{
+	config := domain.Object{"runtimeKind": "swarm",
 		"deploymentManagerServerId": "server_a",
 		"sourceConfig":              domain.Object{"provider": "image", "image": "gitea/runner:6.0.0"},
-		"swarmRuntime": domain.Object{
-			"services": []domain.Object{{"slotKey": "main", "serviceName": "runner", "serverId": "server_a", "replicas": 1}},
-		},
+		"services":                  []domain.Object{{"slotKey": "main", "serviceName": "runner", "serverId": "server_a"}},
 	}
 	raw, err := encodedDeploymentManifest(buildDeploymentManifest(state, app, config))
 	if err != nil {
@@ -74,16 +104,10 @@ func TestKnownDeploymentPredecessorRevisionsUseTerminalPlansForSameApplication(t
 }
 
 func TestDeploymentInventorySSHIncludesOnlyManagedFacts(t *testing.T) {
-	marker := routeRevision("route_demo")
-	args := RouteRuntimeInput{Route: domain.Object{"id": "route_demo"}, ApplicationID: "app_a", Revision: routeRevision("cfg"), Domains: []domain.Object{{"id": "domain_a", "name": "test.example", "tls": true}}, Rules: []domain.Object{{"path": "/api", "pathHandling": "strip_prefix"}}, CertResolver: "public"}
-	raw, err := buildTraefikRoute(args, []domain.Object{{"name": "web", "port": 8080, "weight": 1}})
-	if err != nil {
-		t.Fatal(err)
-	}
 	app := domain.Object{"id": "app_a", "projectId": "project_a", "name": "Web"}
-	cfg := domain.Object{"deploymentManagerServerId": "old_node", "sourceConfig": domain.Object{"provider": "image", "image": "alpine:3.21"}, "swarmRuntime": domain.Object{"services": []domain.Object{{"serviceName": "web", "slotKey": "api", "serverId": "old_node", "replicas": 1}}}}
+	cfg := domain.Object{"runtimeKind": "swarm", "deploymentManagerServerId": "old_node", "sourceConfig": domain.Object{"provider": "image", "image": "alpine:3.21"}, "services": []domain.Object{{"serviceName": "web", "slotKey": "api", "serverId": "old_node"}}}
 	manifest, _ := encodedDeploymentManifest(buildDeploymentManifest(domain.EmptyState(), app, cfg))
-	svc := domain.Object{"serviceId": "svc1", "serviceName": "web", "version": 33, "owner": "iquops", "applicationId": "app_a", "slotKey": "api", "manifest": manifest, "network": "public", "image": "app:1", "mode": domain.Object{"Replicated": domain.Object{"Replicas": 1}}, "placement": domain.Object{"Constraints": []string{"node.id==id1"}}, "endpoint": domain.Object{}, "portLabels": domain.Object{"iquops.port.http": "http/8080"}, "mounts": []domain.Object{{"type": "volume", "source": "iquops-app_a-data", "target": "/data"}}}
+	svc := domain.Object{"runtimeKind": "swarm", "serviceId": "svc1", "serviceName": "web", "version": 33, "owner": "iquops", "applicationId": "app_a", "slotKey": "api", "manifest": manifest, "network": "public", "image": "app:1", "mode": domain.Object{"Replicated": domain.Object{"Replicas": 1}}, "placement": domain.Object{"Constraints": []string{"node.id==id1"}}, "endpoint": domain.Object{}, "portLabels": domain.Object{"iquops.port.http": "http/8080"}, "mounts": []domain.Object{{"type": "volume", "source": "iquops-app_a-data", "target": "/data"}}}
 	row, _ := json.Marshal(svc)
 	sentinel := "\n__IQUOPS_OK__"
 	client, _, _ := runtimeProbeSSH(t, func(cmd string) (string, uint32) {
@@ -99,10 +123,6 @@ func TestDeploymentInventorySSHIncludesOnlyManagedFacts(t *testing.T) {
 				return "", 1
 			}
 			return string(row) + sentinel, 0
-		case strings.Contains(cmd, "/route-*.yml"):
-			return "route-" + marker + ".yml" + sentinel, 0
-		case strings.Contains(cmd, "route-"+marker+".yml"):
-			return string(raw) + sentinel, 0
 		default:
 			return "", 1
 		}
@@ -119,16 +139,8 @@ func TestDeploymentInventorySSHIncludesOnlyManagedFacts(t *testing.T) {
 	if actual["nodeId"] != "id1" || actual["serverId"] != "old_node" || len(objectSlice(actual["volumes"])) != 1 {
 		t.Fatal("节点或挂载映射丢失")
 	}
-	routes := objectSlice(apps[0]["routes"])
-	if len(routes) != 1 || routes[0]["routeId"] != "route_demo" || routes[0]["remoteRouteMarker"] != marker || routes[0]["gatewayServerId"] != "old_node" {
-		t.Fatal("网关路由未关联")
-	}
-	dom := objectSlice(routes[0]["domains"])[0]
-	if dom["tls"] != true || dom["id"] != "domain_a" || dom["certResolver"] == "" {
-		t.Fatal("证书公开元数据未正确还原")
-	}
-	if deploymentRouteMarker(domain.Object{"id": "local", "remoteRouteMarker": marker}) != marker {
-		t.Fatal("旧路由恢复后标记发生变化")
+	if apps[0]["routes"] != nil || report["gatewayInstances"] != nil {
+		t.Fatal("部署盘点返回了网关数据")
 	}
 }
 func TestDeploymentInventoryWorkerAndMixedGenerations(t *testing.T) {
@@ -146,13 +158,13 @@ func TestDeploymentInventoryWorkerAndMixedGenerations(t *testing.T) {
 		t.Fatalf("worker 局部事实错误 %v %v", r, err)
 	}
 	app := domain.Object{"id": "app", "projectId": "project", "name": "demo"}
-	cfg := domain.Object{"swarmRuntime": domain.Object{"services": []domain.Object{}}}
+	cfg := domain.Object{"runtimeKind": "swarm", "services": []domain.Object{}}
 	doc := buildDeploymentManifest(domain.EmptyState(), app, cfg)
 	doc["claimedServiceVersions"] = domain.Object{"s1": 5, "s2": 7}
 	raw, _ := encodedDeploymentManifest(doc)
 	rows := []domain.Object{}
 	for _, id := range []string{"s1", "s2"} {
-		rows = append(rows, domain.Object{"serviceId": id, "serviceName": id, "applicationId": "app", "owner": "iquops", "slotKey": id, "mode": domain.Object{"Replicated": domain.Object{"Replicas": 1}}, "version": 7})
+		rows = append(rows, domain.Object{"runtimeKind": "swarm", "serviceId": id, "serviceName": id, "applicationId": "app", "owner": "iquops", "slotKey": id, "mode": domain.Object{"Replicated": domain.Object{"Replicas": 1}}, "version": 7})
 	}
 	rows[0]["manifest"] = raw
 	if app := groupDeployments(rows, nil, "manager")[0]; app["conflict"] != nil {

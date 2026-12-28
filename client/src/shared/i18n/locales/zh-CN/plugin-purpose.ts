@@ -34,6 +34,7 @@ export const zhCNPluginPurpose = {
   "pluginPurpose.refresh": "刷新状态",
   "pluginPurpose.targetMissing": "目标不可用",
   "pluginPurpose.targetMissingHint": "所选实例已不存在，或不属于指定的服务器与插件。请重新选择。",
-  "pluginPurpose.adoptMonitoring": "纳管监控 Agent",
-  "pluginPurpose.monitoringSetup": "使用独立监控 Agent；已有 Agent 会沿用原身份与历史。",
+  "pluginPurpose.enableMonitoring": "启用监控",
+  "pluginPurpose.monitoringSetup":
+    "将自动检查目标服务器。若没有 Agent，Ops 会安装并纳管。若已有 Agent，核验身份后直接接管，保留原有配置和历史记录。",
 } as const;

@@ -11,7 +11,10 @@ import (
 )
 
 const (
-	traefikRemoteRoot = "/opt/iquops/traefik"
+	traefikRemoteRoot    = "/opt/iquops/traefik"
+	gatewayBridge        = "iquops-gateway"
+	certificateSocketDir = traefikRemoteRoot + "/certificate-rpc"
+	certificateSocket    = "/run/iquops-gateway/certificate.sock"
 )
 
 type RuntimeResourceExecutor interface {
@@ -55,14 +58,7 @@ func (e *SystemRuntimeResourceExecutor) InstallTraefikGateway(ctx context.Contex
 	defer func() {
 		_ = client.Close()
 	}()
-	swarm, err := readRemoteSwarmStatus(ctx, client, input.Network)
-	if err != nil || !swarm.Active {
-		return nil, errors.New("TRAEFIK_SWARM_REQUIRED")
-	}
-	if swarm.Role != "manager" {
-		return nil, errors.New("TRAEFIK_SWARM_MANAGER_REQUIRED")
-	}
-	input.LogStep("docker", "install-traefik", "info", "正在创建 Traefik 网关服务 "+input.Service)
+	input.LogStep("docker", "install-traefik", "info", "正在创建 Traefik 网关容器 "+input.Service)
 	if _, err := remoteOutput(ctx, client, traefikInstallScript(input)); err != nil {
 		return nil, errors.New(stableTraefikExecutionError(err, "REMOTE_TRAEFIK_INSTALL_FAILED"))
 	}
@@ -78,7 +74,6 @@ func (e *SystemRuntimeResourceExecutor) InstallTraefikGateway(ctx context.Contex
 			"traefikHttpsPort":           input.HTTPSPort,
 			"traefikDataRoot":            traefikRemoteRoot,
 			"traefikNetwork":             input.Network,
-			"traefikSwarmNetwork":        input.Network,
 		},
 		"checks": []domain.Object{
 			serverRuntimeCheck("ssh", serverRuntimeCheckSuccess, "SSH reachable"),
@@ -91,8 +86,17 @@ func (e *SystemRuntimeResourceExecutor) UninstallTraefikGateway(ctx context.Cont
 	return nil, errors.New("GATEWAY_DRIVER_LIFECYCLE_REQUIRED")
 }
 
+// 独立桥接网络只服务同一台机器上的网关和 HTTP-01 应答器。
+func gatewayBridgeScript() string {
+	network := shellQuote(gatewayBridge)
+	return strings.Join([]string{
+		"if ! docker network inspect " + network + " >/dev/null 2>&1; then docker network create --driver bridge --label iquops.owner=iquops " + network + " >/dev/null || docker network inspect " + network + " >/dev/null; fi",
+		"network_spec=$(docker network inspect " + network + " --format '{{.Driver}}|{{.Scope}}|{{index .Labels \"iquops.owner\"}}')",
+		"test \"$network_spec\" = 'bridge|local|iquops' || { printf 'TRAEFIK_NETWORK_INVALID\\n'; exit 5; }",
+	}, "\n")
+}
+
 func traefikInstallScript(input TraefikRuntimeExecutionInput) string {
-	resolver := "--certificatesresolvers." + managedTraefikResolver(input.CertResolver) + ".acme."
 	input = withTraefikLogStep(input)
 	service := shellQuote(input.Service)
 	network := shellQuote(input.Network)
@@ -101,28 +105,15 @@ func traefikInstallScript(input TraefikRuntimeExecutionInput) string {
 	pullFailureMessage := shellQuote("Unable to pull Traefik image from candidates: " + strings.Join(input.ImagePullCandidates, ", "))
 	// 无论调用来源都只初始化缺失入口；在写文件前和创建前分别复核并发状态。
 	guard := strings.Join([]string{
-		"gateway_services=$(docker service ls --format '{{.Name}}')",
-		"if printf '%s\\n' \"$gateway_services\" | grep -Fqx -- \"$service_name\"; then printf 'GATEWAY_ADOPTION_MAINTENANCE_REQUIRED\\n'; exit 7; fi",
 		"gateway_containers=$(docker container ls -a --format '{{.Names}}')",
 		"if printf '%s\\n' \"$gateway_containers\" | grep -Fqx -- \"$service_name\"; then printf 'GATEWAY_ADOPTION_MAINTENANCE_REQUIRED\\n'; exit 7; fi",
 	}, "\n")
-	resolverArgs := " " + shellQuote(resolver+"storage="+traefikRemoteRoot+"/acme/acme.json") + " " + shellQuote(resolver+"httpchallenge.entrypoint=web")
-	if input.InitializeOnly {
-		resolverArgs = ""
-	}
 	return strings.Join([]string{
 		"set -e",
 		"service_name=" + service,
 		guard,
-		"test \"$(docker info --format '{{.Swarm.LocalNodeState}}')\" = active || { printf 'TRAEFIK_SWARM_REQUIRED\\n'; exit 2; }",
-		"test \"$(docker info --format '{{.Swarm.ControlAvailable}}')\" = true || { printf 'TRAEFIK_SWARM_MANAGER_REQUIRED\\n'; exit 3; }",
-		"manager_node=$(docker info --format '{{.Swarm.NodeID}}')",
-		"test -n \"$manager_node\" || { printf 'TRAEFIK_SWARM_NODE_ID_REQUIRED\\n'; exit 4; }",
-		"mkdir -p " + shellQuote(traefikRemoteRoot+"/dynamic") + " " + shellQuote(traefikRemoteRoot+"/certificates") + " " + shellQuote(traefikRemoteRoot+"/acme"),
-		"touch " + shellQuote(traefikRemoteRoot+"/acme/acme.json"),
-		"chmod 600 " + shellQuote(traefikRemoteRoot+"/acme/acme.json"),
-		"network_spec=$(docker network inspect " + network + " --format '{{.Driver}}|{{.Scope}}' 2>/dev/null || true)",
-		"if [ -z \"$network_spec\" ]; then docker network create --driver overlay --attachable " + network + "; elif [ \"$network_spec\" != 'overlay|swarm' ]; then printf 'TRAEFIK_SWARM_NETWORK_INVALID\\n'; exit 5; fi",
+		"install -d -m 0700 " + shellQuote(traefikRemoteRoot+"/dynamic") + " " + shellQuote(traefikRemoteRoot+"/certificates"),
+		gatewayBridgeScript(),
 		"resolved_image=''",
 		"if docker image inspect " + image + " >/dev/null 2>&1; then resolved_image=" + image + "; fi",
 		"pull_traefik_image() {",
@@ -144,35 +135,21 @@ func traefikInstallScript(input TraefikRuntimeExecutionInput) string {
 		"if [ -z \"$resolved_image\" ]; then printf '%s\\n' " + pullFailureMessage + "; exit 1; fi",
 		"if [ \"$resolved_image\" != " + image + " ]; then docker tag \"$resolved_image\" " + image + "; fi",
 		guard,
-		"docker service create --name " + service +
-			" --replicas 1" +
-			" --constraint node.role==manager" +
-			" --constraint \"node.id==$manager_node\"" +
-			" --network " + network +
-			" --publish " + shellQuote("mode=host,published="+strconv.Itoa(input.HTTPPort)+",target=80") +
-			" --publish " + shellQuote("mode=host,published="+strconv.Itoa(input.HTTPSPort)+",target=443") +
+		"docker container run -d --name " + service +
+			" --restart unless-stopped --network " + network +
+			" --publish " + shellQuote(strconv.Itoa(input.HTTPPort)+":80/tcp") +
+			" --publish " + shellQuote(strconv.Itoa(input.HTTPSPort)+":443/tcp") +
 			" --label " + shellQuote("iquops.owner=iquops") +
 			" --label " + shellQuote("iquops.component=traefik_gateway") +
 			" --label " + shellQuote("iquops.lifecycle=managed") +
-			" --mount " + shellQuote("type=bind,source=/var/run/docker.sock,target=/var/run/docker.sock,readonly") +
-			" --mount " + shellQuote("type=bind,source="+traefikRemoteRoot+"/dynamic,target="+traefikRemoteRoot+"/dynamic") +
-			" --mount " + shellQuote("type=bind,source="+traefikRemoteRoot+"/certificates,target=/certificates") +
-			" --mount " + shellQuote("type=bind,source="+traefikRemoteRoot+"/acme,target="+traefikRemoteRoot+"/acme") +
+			" --mount " + shellQuote("type=bind,source="+traefikRemoteRoot+"/dynamic,target="+traefikRemoteRoot+"/dynamic,readonly") +
+			" --mount " + shellQuote("type=bind,source="+traefikRemoteRoot+"/certificates,target=/certificates,readonly") +
 			" " + image +
-			" --providers.swarm=true" +
-			" --providers.swarm.endpoint=unix:///var/run/docker.sock" +
-			" --providers.swarm.exposedbydefault=false" +
-			" " + shellQuote("--providers.swarm.network="+input.Network) +
-			" --providers.swarm.constraints=" + shellQuote("Label(`iquops.owner`,`iquops`)") +
 			" --providers.file.directory=" + traefikRemoteRoot + "/dynamic" +
 			" --providers.file.watch=true" +
 			" --entrypoints.web.address=:80" +
-			" --entrypoints.websecure.address=:443" +
-			resolverArgs +
-			" --api.dashboard=true",
-		"docker service inspect " + service + " >/dev/null",
-		"for attempt in $(seq 1 45); do replicas=$(docker service ls --filter name=" + service + " --format '{{.Name}}|{{.Replicas}}' | awk -F'|' -v expected=\"$service_name\" '$1 == expected { print $2 }'); test \"$replicas\" = \"1/1\" && break; sleep 2; done",
-		"test \"$replicas\" = \"1/1\"",
+			" --entrypoints.websecure.address=:443",
+		"test \"$(docker container inspect --format '{{.State.Running}}' " + service + ")\" = true",
 		"printf 'deployed'",
 	}, "\n")
 }
@@ -182,11 +159,7 @@ func stableTraefikExecutionError(err error, fallback string) string {
 		return fallback
 	}
 	for _, code := range []string{
-		"TRAEFIK_SWARM_REQUIRED",
-		"TRAEFIK_SWARM_MANAGER_REQUIRED",
-		"TRAEFIK_SWARM_NODE_ID_REQUIRED",
-		"TRAEFIK_SWARM_NETWORK_INVALID",
-		"TRAEFIK_SERVICE_REMOVE_TIMEOUT",
+		"TRAEFIK_NETWORK_INVALID",
 		"GATEWAY_ADOPTION_MAINTENANCE_REQUIRED",
 	} {
 		if strings.Contains(err.Error(), code) {
@@ -226,9 +199,7 @@ func withTraefikLogStep(input TraefikRuntimeExecutionInput) TraefikRuntimeExecut
 	if len(input.ImagePullCandidates) == 0 {
 		input.ImagePullCandidates = []string{input.Image}
 	}
-	if input.Network == "" {
-		input.Network = "iquops-public"
-	}
+	input.Network = gatewayBridge
 	if input.HTTPPort <= 0 {
 		input.HTTPPort = 80
 	}

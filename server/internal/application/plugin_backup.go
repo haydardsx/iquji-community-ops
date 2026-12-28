@@ -64,3 +64,17 @@ func validateArchivedPlugins(data *domain.BackupServersData) error {
 	}
 	return nil
 }
+
+// 覆盖恢复不能用同名同版本的另一份制品替换本机已授权的实例。
+func validateRestorePackageIdentity(current, incoming domain.State) error {
+	for _, pkg := range incoming.PluginPackages {
+		existing := findObject(current.PluginPackages, stringValue(pkg["id"]))
+		if existing == nil {
+			continue
+		}
+		if existing["digest"] != pkg["digest"] || routeRevision(existing["manifest"]) != routeRevision(pkg["manifest"]) || stringValue(existing["frontendHtml"]) != stringValue(pkg["frontendHtml"]) {
+			return errors.New("PLUGIN_PACKAGE_VERSION_CONFLICT")
+		}
+	}
+	return nil
+}

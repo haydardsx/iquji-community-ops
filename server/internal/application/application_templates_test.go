@@ -141,15 +141,10 @@ func TestTemplateCatalogProjectBackup(t *testing.T) {
 func TestPortlessTemplateRetainsEndpointSemantics(t *testing.T) {
 	swarm := domain.Object{"ports": []any{}}
 	labels := domain.Object{}
-	if len(buildServiceEndpoints(swarm, domain.Object{}, labels)) != 0 || labels["traefik.enable"] != "false" || labels["iquops.port.web"] != nil {
+	if len(buildServiceEndpoints(swarm, labels)) != 0 || labels["traefik.enable"] != nil || labels["iquops.port.web"] != nil {
 		t.Fatal(labels)
 	}
-	if _, err := routeHTTPPort(swarm, ""); err == nil {
-		t.Fatal("无端口服务被接受为路由目标")
-	}
-	swarm["containerPort"] = 8080
-	ports := configuredServicePorts(swarm, domain.Object{})
-	if len(ports) != 1 || ports[0]["targetPort"] != 8080 {
-		t.Fatal("旧端口映射未保留")
+	if len(buildServiceEndpoints(domain.Object{}, labels)) != 0 || labels["iquops.port.web"] != nil {
+		t.Fatal("无端口声明时不得生成 HTTP 入口")
 	}
 }

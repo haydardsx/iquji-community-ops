@@ -1,6 +1,7 @@
 import type {
   Certificate,
   Domain,
+  DomainDNSCheck,
   DomainRedirect,
   Ingress,
   OperationRun,
@@ -10,6 +11,9 @@ import type {
 } from "@/contracts/types";
 import { fetchJson } from "@/shared/api/client";
 
+export function fetchDomainAssets() {
+  return fetchJson<{ items: Domain[] }>("secrets/domains?view=asset");
+}
 export function fetchDomains() {
   return fetchJson<{ items: Domain[] }>("secrets/domains");
 }
@@ -18,6 +22,7 @@ export type DomainInput = {
   name: string;
   certificateId?: string;
   parentDomainId?: string;
+  serverIds?: string[];
 };
 
 export type CertificateInput = {
@@ -35,8 +40,15 @@ export function createDomain(input: DomainInput) {
   return fetchJson<Domain>("secrets/domains", { method: "POST", body: input });
 }
 
-export function updateDomain(id: string, input: DomainInput) {
+export function updateDomain(
+  id: string,
+  input: DomainInput | Pick<Required<DomainInput>, "serverIds">,
+) {
   return fetchJson<Domain>(`secrets/domains/${id}`, { method: "PUT", body: input });
+}
+
+export function checkDomainDNS(id: string) {
+  return fetchJson<DomainDNSCheck>(`secrets/domains/${id}/dns-check`);
 }
 
 export function bindDomainCertificate(

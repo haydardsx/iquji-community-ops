@@ -39,13 +39,13 @@ func TestServerHealthGroupsActualChecksByInstalledPlugin(t *testing.T) {
 	}
 }
 
-func TestServerResourceSummaryUsesActualReferences(t *testing.T) {
+func TestHostAssetExcludesCandidateWorkloads(t *testing.T) {
 	runtime, store, ctx := newFrpRuntime(t)
 	if err := store.MutateState(ctx, func(state *domain.State) error {
 		state.Servers = []domain.Object{{"id": "srv_empty"}, {"id": "srv_used"}}
 		state.Projects = []domain.Object{{"id": "prj_one", "name": "One"}, {"id": "prj_other", "name": "Other"}}
 		state.Applications = []domain.Object{{"id": "app_used", "projectId": "prj_one"}, {"id": "app_unused", "projectId": "prj_one"}, {"id": "app_other", "projectId": "prj_other"}}
-		state.ApplicationDeploymentConfigs = []domain.Object{{"applicationId": "app_used", "placement": domain.Object{"eligibleServerIds": []string{"srv_used"}}}}
+		state.ApplicationDeploymentConfigs = []domain.Object{{"applicationId": "app_used", "services": []domain.Object{{"serverId": "srv_used"}}}}
 		return nil
 	}); err != nil {
 		t.Fatal(err)
@@ -55,8 +55,8 @@ func TestServerResourceSummaryUsesActualReferences(t *testing.T) {
 		t.Fatal("server without references returned an unexpected resource summary")
 	}
 	used, err := runtime.ServerResources(ctx, "srv_used")
-	if err != nil || len(objectSlice(used["projects"])) != 1 || len(objectSlice(used["applications"])) != 1 || objectSlice(used["applications"])[0]["id"] != "app_used" {
-		t.Fatal("server resource summary is missing a referenced application or project")
+	if err != nil || used["applications"] != nil || used["projects"] != nil || used["id"] != "srv_used" {
+		t.Fatal("候选主机不应包含运行或项目汇总")
 	}
 }
 

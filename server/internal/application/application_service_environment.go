@@ -47,13 +47,34 @@ func (r *applicationSSHRemote) applyEnvironment(ctx context.Context, appID strin
 
 // 初始化材料只能由同一套初始化和健康检查确认；启动成功并不能证明数据库账号已生效。
 func (r *Runtime) verifyRestartedContainerInputs(ctx context.Context, config domain.Object, snapshot ApplicationRuntimeSnapshot, appID string) error {
-	swarm := objectMapFromAny(config["swarmRuntime"])
-	if len(swarm) == 0 || len(objectStringSlice(swarm["initializeCommand"]))+len(objectStringSlice(swarm["healthCommand"])) == 0 {
+	swarm := deploymentRuntime(config)
+	probeHTTP := len(objectMapFromAny(swarm["readiness"])) > 0
+	if !probeHTTP && len(objectStringSlice(swarm["initializeCommand"]))+len(objectStringSlice(swarm["healthCommand"])) == 0 {
 		return nil
 	}
 	state, err := r.Store.LoadState(ctx)
 	if err != nil {
 		return err
+	}
+	if configuredRuntimeKind(config) == runtimeKindDocker {
+		peer, err := r.containerPeer(ctx, state, stringValue(config["deploymentManagerServerId"]))
+		if err != nil {
+			return err
+		}
+		defer peer.client.Close()
+		for _, service := range snapshot.Services {
+			if service.DesiredReplicas > 0 {
+				if err := runDockerApplicationInitialization(ctx, peer, service.ServiceID, swarm); err != nil {
+					return err
+				}
+				if probeHTTP {
+					if err := verifyHTTPReplicas(ctx, peer, service.ServiceID, dockerApplicationNetworkName(appID), 1, true, swarm); err != nil {
+						return err
+					}
+				}
+			}
+		}
+		return nil
 	}
 	manager, err := r.containerPeer(ctx, state, stringValue(config["deploymentManagerServerId"]))
 	if err != nil {
@@ -77,6 +98,7 @@ func (r *Runtime) verifyRestartedContainerInputs(ctx context.Context, config dom
 		if err != nil {
 			return err
 		}
+		node.nodeID = stringValue(serverRuntimeMetrics(server)["swarmNodeId"])
 		err = func() error {
 			defer node.client.Close()
 			desc, e := inspectContainerService(ctx, manager, service.ServiceName, appID, service.ServiceSlotKey)
@@ -96,7 +118,14 @@ func (r *Runtime) verifyRestartedContainerInputs(ctx context.Context, config dom
 			if raw == "" {
 				return errors.New("APPLICATION_CONTAINER_QUERY_FAILED")
 			}
-			return verifyContainerRelease(ctx, manager, node, domain.Object{"serviceName": service.ServiceName, "replicas": service.DesiredReplicas}, swarm, raw, int(numberValue(template["ForceUpdate"])))
+			svc := domain.Object{"serviceName": service.ServiceName, "replicas": service.DesiredReplicas}
+			if err := verifyContainerRelease(ctx, manager, node, svc, swarm, raw, int(numberValue(template["ForceUpdate"]))); err != nil {
+				return err
+			}
+			if probeHTTP {
+				return verifyGenerationReplicas(ctx, node, stringValue(desc["ID"]), swarm, svc)
+			}
+			return nil
 		}()
 		if err != nil {
 			return err

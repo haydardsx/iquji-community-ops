@@ -4,7 +4,6 @@ import (
 	"errors"
 	"slices"
 	"strconv"
-	"strings"
 
 	"github.com/haydardsx/iquji-community-ops/server/internal/domain"
 )
@@ -99,7 +98,7 @@ func validateApplicationOutputs(state domain.State, app, config domain.Object) e
 	state = withApplicationConfig(state, id, config)
 	keys, ids := map[string]bool{}, map[string]bool{}
 	for _, o := range objectSlice(config["outputVariables"]) {
-		if !objectOnlyContainsKeys(o, "id", "key", "visibility", "valueSource", "plainValue", "variableKey", "variableStage", "serviceSlotKey", "portName", "endpointMode", "secretRef", "routeId") {
+		if !objectOnlyContainsKeys(o, "id", "key", "visibility", "valueSource", "plainValue", "variableKey", "variableStage", "serviceSlotKey", "portName", "endpointMode", "secretRef") {
 			return errors.New("APPLICATION_OUTPUT_INVALID")
 		}
 		key, oid := stringValue(o["key"]), stringValue(o["id"])
@@ -129,14 +128,14 @@ func validateApplicationOutputs(state domain.State, app, config domain.Object) e
 			if mode := stringValue(o["endpointMode"]); mode != "" && mode != "internal" && mode != "published" {
 				return errors.New("APPLICATION_OUTPUT_ENDPOINT_INVALID")
 			}
-			swarm := objectMapFromAny(config["swarmRuntime"])
+			swarm := deploymentRuntime(config)
 			service := findObjectBy(objectSlice(swarm["services"]), "slotKey", stringValue(o["serviceSlotKey"]))
 			if service == nil {
 				return outputSourceError(state, "APPLICATION_OUTPUT_SERVICE_REQUIRED", id, oid)
 			}
 			name := stringValue(o["portName"])
 			if o["valueSource"] == "service_port" || o["endpointMode"] == "published" || name != "" {
-				ports := configuredServicePorts(swarm, service)
+				ports := configuredServicePorts(swarm)
 				port := findObjectBy(ports, "name", name)
 				if name == "" && len(ports) == 1 {
 					port = ports[0]
@@ -144,10 +143,6 @@ func validateApplicationOutputs(state domain.State, app, config domain.Object) e
 				if port == nil || o["endpointMode"] == "published" && numberValue(port["publishedPort"]) <= 0 {
 					return outputSourceError(state, "APPLICATION_OUTPUT_PORT_REQUIRED", id, oid)
 				}
-			}
-		case "route_url", "static_url":
-			if route := findObject(state.Routes, stringValue(o["routeId"])); route == nil || route["applicationId"] != id {
-				return outputSourceError(state, "APPLICATION_OUTPUT_ROUTE_REQUIRED", id, oid)
 			}
 		case "build_output":
 			if objectMapFromAny(config["sourceConfig"])["provider"] != "git" {
@@ -313,15 +308,6 @@ func resolveApplicationValue(state domain.State, appID, consumerID string, varia
 				if host := stringValue(port["publishedHost"]); host != "" {
 					return plainApplicationValue(host), nil
 				}
-			}
-		case "static_url", "route_url":
-			route := findObject(state.Routes, stringValue(o["routeId"]))
-			if route["applicationId"] != ownerID || len(objectMapFromAny(route["pendingRemote"])) > 0 {
-				break
-			}
-			urls := objectStringSlice(objectMapFromAny(route["lastApplied"])["accessibleUrls"])
-			if len(urls) > 0 && strings.TrimSpace(urls[0]) != "" {
-				return plainApplicationValue(urls[0]), nil
 			}
 		case "build_output":
 			published := objectMapFromAny(app["publishedBuildOutputs"])

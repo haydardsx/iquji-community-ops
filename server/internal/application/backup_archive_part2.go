@@ -89,7 +89,7 @@ func validateBackupPayloadStructure(payload domain.BackupPayload, effective []do
 		}
 		for kind, items := range map[string][]domain.Object{
 			"project": payload.Projects.Projects, "application": payload.Projects.Applications,
-			"application_deployment_config": payload.Projects.ApplicationDeploymentConfigs, "route": payload.Projects.Routes,
+			"application_deployment_config": payload.Projects.ApplicationDeploymentConfigs,
 		} {
 			if err := registerObjects(kind, items); err != nil {
 				return err
@@ -102,6 +102,14 @@ func validateBackupPayloadStructure(payload domain.BackupPayload, effective []do
 		}
 	}
 	if payload.Servers != nil {
+		for _, route := range payload.Servers.GatewayRoutes {
+			if err := register("gateway_route", route.ID); err != nil {
+				return err
+			}
+			if err := validateArchivedGatewayRoute(payload, route); err != nil {
+				return fmt.Errorf("%w:gateway-route:%s", ErrBackupArchiveIntegrity, err)
+			}
+		}
 		if err := validateArchivedPlugins(payload.Servers); err != nil {
 			return err
 		}
@@ -134,6 +142,9 @@ func validateBackupPayloadStructure(payload domain.BackupPayload, effective []do
 			state.Servers = payload.Servers.Servers
 		}
 		for _, asset := range state.Domains {
+			if _, err := normalizeDomainServerIDs(asset["serverIds"], state); err != nil {
+				return fmt.Errorf("%w:domain-server:%s", ErrBackupArchiveIntegrity, err)
+			}
 			if draft, ok := asset["redirect"]; ok {
 				if err := validateRedirectDefinition(state, stringValue(asset["id"]), objectMapFromAny(draft)); err != nil {
 					return fmt.Errorf("%w:domain-redirect:%s", ErrBackupArchiveIntegrity, err)

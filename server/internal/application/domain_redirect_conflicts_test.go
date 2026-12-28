@@ -38,7 +38,18 @@ func TestDomainRedirectDraftChecksBackendOccupancy(t *testing.T) {
 				state.Resolvers = []domain.Object{{"id": "resolver", "ingressId": "ingress"}}
 				state.Ingresses = []domain.Object{{"id": "ingress", "serverIds": []string{gateway}}}
 				if test.routeSnapshot != "" {
-					state.Routes = []domain.Object{{test.routeSnapshot: domain.Object{"domains": []domain.Object{{"name": host, "tls": test.tls}}}}}
+					bound := domain.Object{"name": host}
+					if test.tls {
+						bound["certificateId"] = "cert"
+					}
+					rev := domain.GatewayRouteRevision{Domains: []domain.Object{bound}}
+					route := domain.GatewayRoute{ServerID: gateway}
+					if test.routeSnapshot == "lastApplied" {
+						route.Applied = rev
+					} else {
+						route.Pending = rev
+					}
+					state.GatewayRoutes = []domain.GatewayRoute{route}
 				}
 				if test.frpStatus != "" {
 					entry := "web"

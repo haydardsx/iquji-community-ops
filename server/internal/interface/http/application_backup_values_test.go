@@ -30,14 +30,13 @@ func TestEncryptedApplicationBackupRestoresReferencesWithoutLiveEndpoints(t *tes
 		vault := domain.FindObject(s.SecretAssets, assetID)
 		s.Projects = append(s.Projects, domain.Object{"id": "project_a", "slug": "producer"}, domain.Object{"id": "project_b", "slug": "consumer"})
 		s.Applications = append(s.Applications, domain.Object{"id": "app_a", "name": "数据服务", "projectId": "project_a", "runtimeSnapshot": domain.Object{"availability": "available"}, "publishedBuildOutputs": domain.Object{"out_build": "old"}}, domain.Object{"id": "app_b", "name": "前端", "projectId": "project_b"})
-		s.ApplicationDeploymentConfigs = append(s.ApplicationDeploymentConfigs, domain.Object{"id": "cfg_a", "applicationId": "app_a", "outputVariables": []domain.Object{
+		s.ApplicationDeploymentConfigs = append(s.ApplicationDeploymentConfigs, domain.Object{"runtimeKind": "swarm", "id": "cfg_a", "applicationId": "app_a", "outputVariables": []domain.Object{
 			{"id": "out_key", "key": "ACCESS", "visibility": "cross_project", "valueSource": "secret_ref", "secretRef": vault["secretRef"]},
-			{"id": "out_url", "key": "URL", "visibility": "cross_project", "valueSource": "route_url", "routeId": "route_a"},
-		}}, domain.Object{"id": "cfg_b", "applicationId": "app_b", "environmentVariables": []domain.Object{
+			{"id": "out_url", "key": "URL", "visibility": "cross_project", "valueSource": "build_output"},
+		}}, domain.Object{"runtimeKind": "swarm", "id": "cfg_b", "applicationId": "app_b", "environmentVariables": []domain.Object{
 			{"key": "PASSWORD", "stage": "runtime", "valueSource": "output_ref", "outputId": "out_key", "outputApplicationId": "app_a"},
 			{"key": "BACKEND_URL", "stage": "build", "valueSource": "output_ref", "outputId": "out_url", "outputApplicationId": "app_a"},
 		}})
-		s.Routes = append(s.Routes, domain.Object{"id": "route_a", "applicationId": "app_a", "accessibleUrls": []string{"https://example.test/"}, "lastApplied": domain.Object{"accessibleUrls": []string{"https://example.test/"}}})
 		return nil
 	}); err != nil {
 		t.Fatal(err)
@@ -136,8 +135,8 @@ func TestEncryptedApplicationBackupRestoresReferencesWithoutLiveEndpoints(t *tes
 	if len(frozen) != 1 || frozen[0]["valueSource"] != "secret_ref" || frozen[0]["materialRevisionRef"] != vault["materialRef"] {
 		t.Fatal("恢复后跨项目消费者无法使用原凭据输出")
 	}
-	app, route := domain.FindObject(s.Applications, "app_a"), domain.FindObject(s.Routes, "route_a")
-	if app["status"] != "unverified" || app["runtimeSnapshot"] != nil || app["publishedBuildOutputs"] != nil || route["lastApplied"] != nil || route["accessibleUrls"] != nil {
+	app := domain.FindObject(s.Applications, "app_a")
+	if app["status"] != "unverified" || app["runtimeSnapshot"] != nil || app["publishedBuildOutputs"] != nil {
 		t.Fatal("归档历史被错误地用作当前运行或端点证据")
 	}
 }

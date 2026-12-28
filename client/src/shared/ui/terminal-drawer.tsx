@@ -1,11 +1,14 @@
 import { IqujiButton, IqujiDrawer } from "@iquji-community/web-component";
 import { IqujiTerminal } from "@iquji-community/web-terminal";
-import { createIqujiTerminalConnection } from "@iquji-community/web-terminal/transport";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ApplicationRuntime, Server } from "@/contracts/types";
 import { testServerConnection, trustServerConnection } from "@/features/servers/connection-api";
 import { errorMessage, fetchJson } from "@/shared/api/client";
 import { useI18n } from "@/shared/i18n";
+import { OpsIcon } from "./ops-icon";
+import { RecordSnippet } from "./record-snippet";
+import { connectTerminal } from "./terminal-connection";
+import "./terminal-drawer.css";
 
 type Ticket = { ticket: string; serverId: string };
 type Target = { id: string; kind: "application" | "server"; taskId?: string };
@@ -48,22 +51,22 @@ function TerminalConnection({ id, kind, taskId, retry }: Target & { retry: () =>
       setBusy(false);
     }
   };
+  const fail = useCallback(() => setStatus(t("terminal.failed")), [t]);
   const connect = useMemo(
     () =>
       ticket
-        ? createIqujiTerminalConnection("/api/servers/terminal-stream", {
-            initialize: ({ cols, rows }) => JSON.stringify({ ticket, cols, rows }),
-            onError: () => setStatus(t("terminal.failed")),
-            onClose: (event) => {
+        ? connectTerminal(
+            ticket,
+            (event) => {
               const code =
                 event.reason || (event.code === 1000 ? "" : "TERMINAL_CONNECTION_FAILED");
               setStatus(code ? errorMessage(new Error(code), t) : t("terminal.ended"));
             },
-          })
+            fail,
+          )
         : undefined,
-    [ticket, t],
+    [ticket, t, fail],
   );
-  const fail = useCallback(() => setStatus(t("terminal.failed")), [t]);
   return (
     <div className="ops-stack">
       {identity && !identity.host.trusted && (
@@ -124,11 +127,9 @@ export function TerminalDrawer({
       .filter((task) => task.status === "running")
       .map((task) => ({
         id: task.id,
-        label: [
-          service.serviceName,
-          servers?.find((s) => s.id === task.serverId)?.name ?? task.nodeId,
-          task.id.slice(0, 12),
-        ].join(" · "),
+        serviceName: service.serviceName,
+        serverName: servers?.find((s) => s.id === task.serverId)?.name,
+        nodeId: task.nodeId,
       })),
   );
 
@@ -160,12 +161,44 @@ export function TerminalDrawer({
           retry={() => setAttempt((n) => n + 1)}
         />
       ) : (
-        <div className="ops-stack">
+        <div className="ops-flat-list">
           {tasks.length ? (
             tasks.map((task) => (
-              <IqujiButton key={task.id} variant="secondary" onClick={() => setTaskId(task.id)}>
-                {task.label}
-              </IqujiButton>
+              <div key={task.id} className="ops-flat-row ops-terminal-target">
+                <div className="ops-terminal-target__identity">
+                  <RecordSnippet
+                    inline
+                    value={task.serviceName}
+                    label={t("projects.serviceName")}
+                  />
+                  <span className="ops-terminal-target__meta">
+                    {task.serverName || (
+                      <RecordSnippet
+                        inline
+                        value={task.nodeId}
+                        label={t("monitoring.nodeIdentifier")}
+                        truncateLength={12}
+                      />
+                    )}
+                    <RecordSnippet
+                      inline
+                      alwaysCopy
+                      value={task.id}
+                      label={t("servers.taskId")}
+                      truncateLength={12}
+                    />
+                  </span>
+                </div>
+                <IqujiButton
+                  compact
+                  variant="secondary"
+                  iconStart={<OpsIcon decorative name="terminal" size={14} />}
+                  aria-label={`${title} · ${task.serviceName} · ${task.id}`}
+                  onClick={() => setTaskId(task.id)}
+                >
+                  {title}
+                </IqujiButton>
+              </div>
             ))
           ) : (
             <span>

@@ -11,6 +11,7 @@
 | 交互终端 | `@xterm/xterm` 与 `@xterm/addon-fit` 采用 MIT，桌面包的 `client/third-party-notices.json` 按锁定版本收录各自许可。终端样式随 `@iquji-community/web-terminal` 提供，样式的上游版权与许可声明随该组件包一并收录 |
 | Go API/Worker 依赖 | 版本由 `server/go.mod`、`server/go.sum` 确定；许可采用各 Go 模块附带声明 |
 | Tauri、Rust 直接与传递依赖 | 版本由 `desktop/Cargo.toml`、`desktop/Cargo.lock` 确定；许可采用对应 crate 附带声明 |
+| Chromium Embedded Framework（CEF） | 桌面包内的 `runtime/third-party-notices.json` 收录 [CEF](https://github.com/chromiumembedded/cef) 和 [cef-rs](https://github.com/tauri-apps/cef-rs) 各自的许可。`runtime/cef-credits.html` 保留对应 CEF 发行包随附的 Chromium 组件声明 |
 | frpc | [FRP v0.69.1](https://github.com/fatedier/frp/releases/tag/v0.69.1)，采用 Apache-2.0；桌面包的 `runtime/frpc-LICENSE` 保留随上游归档发布的许可证 |
 | 托管 Jenkins 插件 | 桌面包在 `resources/runtime/managed/jenkins/plugins.lock` 列出各插件的版本与 SHA-256。`jenkins-plugins.tar` 保留相应的上游发行文件，包括插件和内嵌依赖自带的声明。`runtime/third-party-notices.json` 按插件列出许可正文、版权声明及取得相应版本源码的地址。上游制品来自 [Jenkins 插件归档](https://archives.jenkins.io/plugins/) |
 | Jenkins、BuildKit、Traefik、数据库等远端运行组件 | 各组件或镜像来自其官方公开项目；安装或再分发时保留上游许可。它们不因由 OPS 管理而转为 OPS 许可 |

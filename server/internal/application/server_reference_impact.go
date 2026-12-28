@@ -75,6 +75,15 @@ func calculateServerReferenceImpact(state domain.State, serverID string) serverR
 		impact.Counts[kind]++
 		impact.Reasons = append(impact.Reasons, domain.Object{"code": code, "resourceKind": kind, "resourceId": id, "field": field})
 	}
+	for _, ref := range blockingReferences(state, "server", serverID) {
+		reason := cloneObject(ref)
+		reason["code"] = "ASSET_REFERENCE_BLOCKED"
+		reason["resourceKind"] = "pluginInstance"
+		reason["resourceId"] = ref["instanceId"]
+		reason["field"] = ref["purpose"]
+		impact.Counts["pluginInstance"]++
+		impact.Reasons = append(impact.Reasons, reason)
+	}
 	for _, instance := range state.PluginInstances {
 		if instance["serverId"] == serverID {
 			add("SERVER_HAS_PLUGIN_INSTANCE", "pluginInstance", stringValue(instance["id"]), "serverId")
@@ -85,18 +94,12 @@ func calculateServerReferenceImpact(state domain.State, serverID string) serverR
 		if deploymentBuildServerID(config) == serverID {
 			add("SERVER_REFERENCED_AS_BUILD_SERVER", "applicationDeploymentConfig", configID, "buildServerId")
 		}
-		if stringValue(config["gatewayServerId"]) == serverID {
-			add("SERVER_REFERENCED_AS_GATEWAY", "applicationDeploymentConfig", configID, "gatewayServerId")
-		}
 		if stringValue(config["deploymentManagerServerId"]) == serverID {
 			add("SERVER_REFERENCED_AS_DEPLOYMENT_MANAGER", "applicationDeploymentConfig", configID, "deploymentManagerServerId")
 		}
-		if serverImpactContainsString(objectStringSlice(objectMapFromAny(config["placement"])["eligibleServerIds"]), serverID) {
-			add("SERVER_REFERENCED_BY_PLACEMENT", "applicationDeploymentConfig", configID, "placement.eligibleServerIds")
-		}
-		for _, service := range objectSlice(objectMapFromAny(config["swarmRuntime"])["services"]) {
+		for _, service := range objectSlice(config["services"]) {
 			if stringValue(service["serverId"]) == serverID {
-				add("SERVER_REFERENCED_BY_SWARM_SERVICE", "applicationDeploymentConfig", configID, "swarmRuntime.services.serverId")
+				add("SERVER_REFERENCED_BY_DEPLOYMENT_SERVICE", "applicationDeploymentConfig", configID, "services.serverId")
 			}
 		}
 	}
@@ -108,15 +111,15 @@ func calculateServerReferenceImpact(state domain.State, serverID string) serverR
 			}
 		}
 	}
-	for _, route := range state.Routes {
-		for _, field := range []string{"lastApplied", "pendingRemote"} {
-			if stringValue(objectMapFromAny(route[field])["gatewayServerId"]) == serverID {
-				add("SERVER_REFERENCED_BY_ROUTE_GATEWAY", "route", stringValue(route["id"]), field+".gatewayServerId")
-				break
-			}
+	for _, route := range state.GatewayRoutes {
+		if route.ServerID == serverID {
+			add("SERVER_REFERENCED_BY_ROUTE_GATEWAY", "gateway_route", route.ID, "serverId")
 		}
 	}
 	for _, asset := range state.Domains {
+		if serverImpactContainsString(objectStringSlice(asset["serverIds"]), serverID) {
+			add("SERVER_REFERENCED_BY_DOMAIN", "domain", stringValue(asset["id"]), "serverIds")
+		}
 		for _, binding := range redirectBindings(asset) {
 			if binding["gatewayServerId"] == serverID {
 				add("SERVER_REFERENCED_BY_ROUTE_GATEWAY", "domain", stringValue(asset["id"]), "redirect.gatewayServerId")
@@ -169,9 +172,9 @@ func calculateServerReferenceImpact(state domain.State, serverID string) serverR
 		if stringValue(plan["deploymentManagerServerId"]) == serverID {
 			add("SERVER_REFERENCED_BY_ACTIVE_RELEASE_MANAGER", "releasePlan", planID, "deploymentManagerServerId")
 		}
-		for _, service := range objectSlice(objectMapFromAny(objectMapFromAny(plan["buildSnapshot"])["swarmRuntime"])["services"]) {
+		for _, service := range objectSlice(objectMapFromAny(plan["buildSnapshot"])["services"]) {
 			if stringValue(service["serverId"]) == serverID {
-				add("SERVER_REFERENCED_BY_ACTIVE_RELEASE_SERVICE", "releasePlan", planID, "buildSnapshot.swarmRuntime.services.serverId")
+				add("SERVER_REFERENCED_BY_ACTIVE_RELEASE_SERVICE", "releasePlan", planID, "buildSnapshot.services.serverId")
 			}
 		}
 	}

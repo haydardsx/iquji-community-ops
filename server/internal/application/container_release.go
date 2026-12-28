@@ -21,7 +21,10 @@ func isContainerSource(source domain.Object) bool {
 }
 
 func containerBuildSnapshot(config domain.Object) domain.Object {
-	return domain.Object{"executor": "swarm", "sourceSnapshot": cloneObject(objectMapFromAny(config["sourceConfig"])), "swarmRuntime": cloneObject(objectMapFromAny(config["swarmRuntime"]))}
+	snapshot := cloneDeploymentDeclaration(pickDeploymentFields(config, "runtimeKind", "services", "containerConfig", "swarmRuntime", "releaseStrategy", "readiness", "coexistenceConfirmed"))
+	snapshot["executor"] = configuredRuntimeKind(config)
+	snapshot["sourceSnapshot"] = cloneObject(objectMapFromAny(config["sourceConfig"]))
+	return snapshot
 }
 
 // containerPeer 的秘密、构建参数与 Docker API 请求仅通过 SSH 标准输入发送。
@@ -51,7 +54,7 @@ func (r *Runtime) containerPeer(ctx context.Context, state domain.State, id stri
 	if err != nil {
 		return containerPeer{}, errors.New("APPLICATION_REMOTE_CONNECTION_FAILED")
 	}
-	return containerPeer{client: client, nodeID: stringValue(serverRuntimeMetrics(server)["swarmNodeId"])}, nil
+	return containerPeer{client: client}, nil
 }
 
 func (r *Runtime) executeContainerRelease(ctx context.Context, task domain.Task) (string, error) {
@@ -65,10 +68,16 @@ func (r *Runtime) executeContainerRelease(ctx context.Context, task domain.Task)
 		return "", err
 	}
 	plan := findObject(state.ReleasePlans, stringValue(task.Payload["releasePlanId"]))
+	if plan == nil || stringValue(plan["applicationId"]) != task.TargetID {
+		return "", errors.New("APPLICATION_CONTAINER_RELEASE_REQUIRED")
+	}
+	if err := validateRuntimeKind(releasePlanRuntimeConfig(plan)); err != nil {
+		return "", err
+	}
 	snapshot := objectMapFromAny(plan["buildSnapshot"])
 	source := objectMapFromAny(snapshot["sourceSnapshot"])
-	swarm := objectMapFromAny(snapshot["swarmRuntime"])
-	if plan == nil || stringValue(plan["applicationId"]) != task.TargetID || !isContainerSource(source) {
+	swarm := deploymentRuntime(snapshot)
+	if !isContainerSource(source) {
 		return "", errors.New("APPLICATION_CONTAINER_RELEASE_REQUIRED")
 	}
 	if err := deploymentPluginGuard(state, releasePlanRuntimeConfig(plan)); err != nil {
@@ -83,7 +92,7 @@ func (r *Runtime) executeContainerRelease(ctx context.Context, task domain.Task)
 	if err := validateVolumeClaims(state, task.TargetID, swarm); err != nil {
 		return "", err
 	}
-	if err := validateDeploymentLocation(findObject(state.Applications, task.TargetID), plan, stringValue(plan["deploymentClusterId"]), false); err != nil {
+	if err := validateDeploymentLocation(findObject(state.Applications, task.TargetID), plan, stringValue(plan["deploymentClusterId"])); err != nil {
 		return "", err
 	}
 	if len(task.QueueResources) > 0 && !domain.TaskResourceScopeMatches(state, task) {
@@ -92,8 +101,11 @@ func (r *Runtime) executeContainerRelease(ctx context.Context, task domain.Task)
 	if err := r.beginGeneration(ctx, plan); err != nil {
 		return "", err
 	}
-	if phase := objectMapFromAny(plan["generation"])["phase"]; phase == "switching" || phase == "switched" {
+	if phase := objectMapFromAny(plan["generation"])["phase"]; phase == "checking" || phase == "ready" {
 		return r.executeGenerationRecovery(ctx, task)
+	}
+	if configuredRuntimeKind(releasePlanRuntimeConfig(plan)) == runtimeKindDocker {
+		return r.executeDockerContainerRelease(ctx, task, state, plan, source, swarm)
 	}
 	inputs := objectSlice(plan["configSnapshot"])
 	peers := map[string]containerPeer{}
@@ -124,6 +136,7 @@ func (r *Runtime) executeContainerRelease(ctx context.Context, task domain.Task)
 		if e != nil {
 			return "", e
 		}
+		p.nodeID = stringValue(serverRuntimeMetrics(server)["swarmNodeId"])
 		peers[id] = p
 	}
 	manager := peers[managerID]
@@ -288,7 +301,7 @@ func (r *Runtime) finalizeContainerRelease(ctx context.Context, applicationID, p
 			return errors.New("RELEASE_PLAN_NOT_FOUND")
 		}
 		facts := objectSlice(current["artifacts"])
-		services := objectSlice(objectMapFromAny(objectMapFromAny(current["buildSnapshot"])["swarmRuntime"])["services"])
+		services := objectSlice(objectMapFromAny(current["buildSnapshot"])["services"])
 		if len(services) == 0 || len(facts) != len(services) {
 			return errors.New("APPLICATION_GENERATION_DELIVERY_INCOMPLETE")
 		}

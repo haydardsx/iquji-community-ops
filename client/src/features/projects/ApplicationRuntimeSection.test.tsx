@@ -50,13 +50,12 @@ describe("ApplicationRuntimeSection 实际运行状态", () => {
         <IqujiOverlayProvider>
           <IqujiNotificationProvider closeLabel="关闭">
             <ApplicationRuntimeSection
-              applicationId="app_1"
-              configuredServices={[{ slotKey: "main", serviceName: "example-service" }]}
+              configuredServices={[
+                { slotKey: "main", serviceName: "example-service", serverId: "server" },
+              ]}
               dirty={false}
-              hasActiveRoutes={false}
               loading={loading}
               error={undefined}
-              onChanged={vi.fn()}
               runtime={runtime}
             />
           </IqujiNotificationProvider>
@@ -66,7 +65,7 @@ describe("ApplicationRuntimeSection 实际运行状态", () => {
 
   it("初次读取未返回时不把已配置服务误报为未部署", () => {
     const html = renderState(undefined, true);
-    expect(html).toContain('aria-label="正在检查远端 Swarm 服务"');
+    expect(html).toContain('aria-label="正在检查远端服务"');
     expect(html).not.toContain("未部署");
     expect(html).not.toContain("example-service");
   });
@@ -76,6 +75,74 @@ describe("ApplicationRuntimeSection 实际运行状态", () => {
     expect(html).toContain(baseRuntime.services[0].serviceName);
     expect(html).toContain("运行中");
     expect(html).not.toContain("未部署");
+  });
+
+  it("运行服务卡只保留服务操作入口，不添加网关配置入口", () => {
+    const runtime: ApplicationRuntime = {
+      ...baseRuntime,
+      services: [
+        {
+          ...baseRuntime.services[0],
+          serviceSlotKey: "web",
+          ports: [
+            {
+              name: "http",
+              protocol: "http",
+              containerPort: 80,
+              publishedHost: "192.0.2.11",
+              publishedPort: 8081,
+              publishedVerified: true,
+            },
+          ],
+        },
+        {
+          ...baseRuntime.services[0],
+          serviceSlotKey: "internal",
+          serviceName: "internal",
+          ports: [{ name: "tcp", protocol: "tcp", containerPort: 5432 }],
+        },
+      ],
+    };
+    const html = renderToStaticMarkup(
+      <QueryClientProvider client={new QueryClient()}>
+        <IqujiOverlayProvider>
+          <IqujiNotificationProvider closeLabel="关闭">
+            <ApplicationRuntimeSection
+              applicationId="application_1"
+              configuredServices={[
+                { slotKey: "web", serviceName: "web", serverId: "server_1" },
+                { slotKey: "internal", serviceName: "internal", serverId: "server_1" },
+              ]}
+              dirty={false}
+              loading={false}
+              error={undefined}
+              runtime={runtime}
+              onChanged={vi.fn()}
+            />
+          </IqujiNotificationProvider>
+        </IqujiOverlayProvider>
+      </QueryClientProvider>,
+    );
+    expect(html).not.toContain('aria-label="配置网关入口"');
+    expect(html.match(/aria-label="服务操作"/g)).toHaveLength(2);
+    const cardStart = html.indexOf(`aria-label="${runtime.services[0].serviceName}"`);
+    const statusIndex = html.indexOf("运行中", cardStart);
+    const actionIndex = html.indexOf('aria-label="服务操作"', cardStart);
+    expect(statusIndex).toBeGreaterThan(cardStart);
+    expect(actionIndex).toBeGreaterThan(statusIndex);
+    expect(html).toContain('aria-label="internal"');
+  });
+
+  it("运行卡片复制服务与缺少名称的服务器标识，保留完整提示", () => {
+    const serverId = "server_0123456789abcdef0123456789abcdef";
+    const service = { ...baseRuntime.services[0], serverId };
+    const html = renderState({ ...baseRuntime, services: [service] }, false);
+    for (const value of [serverId, service.serviceName]) {
+      expect(html).toContain(`role="tooltip">${value}</span>`);
+      expect(html).not.toContain(`>${value}</code>`);
+    }
+    expect(html).toContain('aria-label="复制服务器"');
+    expect(html).toContain('aria-label="复制服务名称"');
   });
 
   it("远端无法读取时区分未知与明确未部署", () => {
@@ -92,19 +159,16 @@ describe("ApplicationRuntimeSection 实际运行状态", () => {
     expect(missing).toContain("未部署");
   });
 
-  it("合并状态与副本列、省略健康冗余任务点并使用可换行端口容器，且不平铺静态规则提示", () => {
+  it("服务卡显示状态和副本，多个端口换行并保留协议与发布状态", () => {
     const client = new QueryClient();
     const html = renderToStaticMarkup(
       <QueryClientProvider client={client}>
         <IqujiOverlayProvider>
           <IqujiNotificationProvider closeLabel="关闭">
             <ApplicationRuntimeSection
-              applicationId="app_1"
               dirty={false}
-              hasActiveRoutes
               loading={false}
               error={undefined}
-              onChanged={vi.fn()}
               runtime={baseRuntime}
               servers={[
                 {
@@ -124,15 +188,50 @@ describe("ApplicationRuntimeSection 实际运行状态", () => {
       </QueryClientProvider>,
     );
 
-    expect(html).toContain("ops-runtime-table");
-    expect(html).toContain("状态与副本");
+    expect(html).toContain("ops-runtime-services");
+    expect(html).toContain("ops-deployment-status");
+    expect(html).toContain(">1/1<");
+    expect(html).not.toContain("<table");
     expect(html).toContain("lol 服务器");
     expect(html).toContain("ops-runtime-ports-wrap");
     expect(html).toContain("submission · TCP 587");
-    expect(html).toContain("ops-field-help-trigger");
-    expect(html).toContain("ops-section-inline-meta");
+    expect(html).toContain("submission · 587");
+    expect(html).toContain("submission · TCP 587 · 未发布");
     expect(html).not.toContain("ops-runtime-task-pill");
     expect(html).not.toContain("卸载运行服务前，请先在访问入口中停用已生效的规则。");
+  });
+
+  it("指定槽位先显示，未绑定的服务及额外运行服务仍可见", () => {
+    const html = renderToStaticMarkup(
+      <ApplicationRuntimeSection
+        selectedServiceSlotKey="extra"
+        configuredServices={[
+          { slotKey: "unbound", serviceName: "worker", serverId: "" },
+          { slotKey: "main", serviceName: "portal", serverId: "server_1" },
+        ]}
+        dirty={false}
+        loading={false}
+        error={undefined}
+        runtime={{
+          ...baseRuntime,
+          services: [
+            ...baseRuntime.services,
+            {
+              ...baseRuntime.services[0],
+              serviceSlotKey: "extra",
+              serviceName: "extra-web",
+              ports: [{ name: "web", protocol: "http", containerPort: 80, publishedPort: 8081 }],
+            },
+          ],
+        }}
+      />,
+    );
+    expect(html.match(/<article/g)).toHaveLength(3);
+    expect(html).toContain('aria-label="extra-web" data-ops-selected-service="true"');
+    expect(html.indexOf("extra-web")).toBeLessThan(html.indexOf("worker"));
+    expect(html).toContain("未指定节点");
+    expect(html).toContain("web · 80");
+    expect(html).toContain("web · HTTP 80 · 公开端口 8081");
   });
 
   it("存在失败任务与错误信息时显式渲染任务异常标签", () => {
@@ -142,12 +241,9 @@ describe("ApplicationRuntimeSection 实际运行状态", () => {
         <IqujiOverlayProvider>
           <IqujiNotificationProvider closeLabel="关闭">
             <ApplicationRuntimeSection
-              applicationId="app_1"
               dirty={false}
-              hasActiveRoutes={false}
               loading={false}
               error={undefined}
-              onChanged={vi.fn()}
               runtime={{
                 ...baseRuntime,
                 status: "degraded",

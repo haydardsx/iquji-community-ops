@@ -22,6 +22,9 @@ const (
 )
 
 func (e *SystemApplicationRuntimeExecutor) Logs(ctx context.Context, input ApplicationServiceInput, slotKey string) (ApplicationServiceLogs, error) {
+	if err := validateRuntimeKind(domain.Object{"runtimeKind": input.RuntimeKind}); err != nil {
+		return ApplicationServiceLogs{}, err
+	}
 	ctx, cancel := context.WithTimeout(ctx, applicationLogTimeout)
 	defer cancel()
 	result := ApplicationServiceLogs{Availability: "available", CheckedAt: domain.Now(), Items: []ApplicationServiceLog{}}
@@ -30,6 +33,9 @@ func (e *SystemApplicationRuntimeExecutor) Logs(ctx context.Context, input Appli
 		return result, err
 	}
 	defer remote.Close()
+	if input.RuntimeKind == runtimeKindDocker {
+		return dockerApplicationLogs(ctx, remote, input, slotKey)
+	}
 	// 日志按受管服务身份查询，已停止或失败任务的输出仍可读取，不依赖运行任务详情成功。
 	snapshot, err := inspectApplicationServicesMode(ctx, remote, input, false)
 	if err != nil {

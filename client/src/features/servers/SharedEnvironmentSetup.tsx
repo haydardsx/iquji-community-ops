@@ -1,9 +1,12 @@
-import { IqujiButton, IqujiDialog, IqujiField, IqujiSelect } from "@iquji-community/web-component";
+import { IqujiButton, IqujiField, IqujiSelect } from "@iquji-community/web-component";
+import { IqujiConfirmDialog } from "@iquji-community/web-component/patterns";
 import { useEffect, useState } from "react";
+import type { SharedEnvironmentResource } from "@/contracts/shared-environment";
 import type { Server, ServerRuntimeMetrics } from "@/contracts/types";
 import { useI18n } from "@/shared/i18n";
 import { useConfirmedOperation } from "@/shared/operations/use-confirmed-operation";
-import { installServerComponent, type SwarmInstallInput } from "./api";
+import { FormDialog } from "@/shared/ui/form-dialog";
+import { installServerComponent, type SwarmInstallInput, uninstallServerComponent } from "./api";
 import { swarmMembership } from "./runtime-presentation";
 import type { EnvironmentCapability } from "./shared-environment-presentation";
 import {
@@ -17,6 +20,7 @@ import { SwarmInstallFields } from "./tabs/SwarmInstallFields";
 /** 复用既有受控安装与集群成员流程；不新增卸载、重建或隐式接管动作。 */
 export function SharedEnvironmentSetup({
   capability,
+  resource,
   server,
   metrics,
   servers,
@@ -25,6 +29,7 @@ export function SharedEnvironmentSetup({
   suspended = false,
 }: {
   capability: EnvironmentCapability;
+  resource?: SharedEnvironmentResource;
   server: Server;
   metrics: ServerRuntimeMetrics;
   servers: Server[];
@@ -35,6 +40,7 @@ export function SharedEnvironmentSetup({
   const { t } = useI18n();
   const operation = useConfirmedOperation();
   const [open, setOpen] = useState(false);
+  const [uninstallOpen, setUninstallOpen] = useState(false);
   useEffect(() => {
     onBusyChange?.(open);
     return () => onBusyChange?.(false);
@@ -44,6 +50,12 @@ export function SharedEnvironmentSetup({
   const [connectionMode, setConnectionMode] = useState<SwarmConnectionMode>("public");
   const [advertiseAddr, setAdvertiseAddr] = useState("");
   const docker = capability === "container.runtime";
+  const installed = resource
+    ? resource.status !== "missing"
+    : docker
+      ? metrics.docker === true
+      : metrics.swarm === true;
+  const canUninstall = Boolean(installed && resource?.maintenance.canRemove);
   const membership = swarmMembership(metrics);
   const verified = swarmIdentityVerified(metrics);
   const connection = getSwarmConnectionFacts(metrics, t);
@@ -88,9 +100,9 @@ export function SharedEnvironmentSetup({
     : metrics.swarm === true
       ? t(verified ? "servers.reverifySwarmCluster" : "servers.associateAndVerifySwarm")
       : t("environmentOverview.setup");
-  const showAction = docker
-    ? metrics.docker !== true
-    : membership === "inactive" || membership === "worker";
+  const showInstall = docker
+    ? !installed
+    : !installed && (membership === "inactive" || membership === "worker");
 
   const begin = () => {
     operation.reset();
@@ -132,16 +144,51 @@ export function SharedEnvironmentSetup({
     }
   };
 
-  if (!showAction && !open) return null;
+  const uninstall = async () => {
+    try {
+      await operation.submit({
+        action: docker ? "uninstall_docker_engine" : "uninstall_docker_swarm",
+        targetKind: "server",
+        targetId: server.id,
+        label: t(
+          docker
+            ? "servers.componentEffect.uninstall.docker"
+            : "operations.action.uninstall_docker_swarm",
+        ),
+        create: (requestKey) =>
+          uninstallServerComponent(server.id, docker ? "docker" : "swarm", requestKey),
+      });
+      setUninstallOpen(false);
+      onRefresh();
+    } catch {
+      // 统一操作会话保留幂等身份，并在任务中心呈现失败。
+    }
+  };
+
+  if (!showInstall && !canUninstall && !open) return null;
   return (
     <>
-      <div className="ops-environment-setup">
-        {blocked ? <p className="ops-muted">{blocked}</p> : null}
-        <IqujiButton onClick={begin} disabled={Boolean(blocked) || operation.isPending}>
-          {title}
+      {showInstall ? (
+        <>
+          {blocked ? <span className="ops-environment-blocked">{blocked}</span> : null}
+          <IqujiButton onClick={begin} disabled={Boolean(blocked) || operation.isPending}>
+            {title}
+          </IqujiButton>
+        </>
+      ) : null}
+      {canUninstall ? (
+        <IqujiButton
+          variant="danger"
+          onClick={() => {
+            operation.reset();
+            setUninstallOpen(true);
+          }}
+          disabled={operation.isPending}
+        >
+          {t("servers.confirmUninstall")}
         </IqujiButton>
-      </div>
-      <IqujiDialog
+      ) : null}
+      <FormDialog
         open={open && !suspended}
         onOpenChange={(next) => {
           if (!next && canClose) setOpen(false);
@@ -231,7 +278,27 @@ export function SharedEnvironmentSetup({
             </>
           )}
         </div>
-      </IqujiDialog>
+      </FormDialog>
+      <IqujiConfirmDialog
+        open={uninstallOpen}
+        title={t("servers.uninstallComponent")}
+        description={t(
+          docker
+            ? "servers.componentEffect.uninstall.docker"
+            : "operations.action.uninstall_docker_swarm",
+        )}
+        closeLabel={t("common.close")}
+        cancelLabel={t("common.cancel")}
+        confirmLabel={
+          operation.operationId ? t("servers.retryConfirm") : t("servers.confirmUninstall")
+        }
+        confirmLoading={operation.isPending}
+        mandatory={Boolean(operation.operationId)}
+        onOpenChange={(next) => {
+          if (!next && !operation.operationId && !operation.isPending) setUninstallOpen(false);
+        }}
+        onConfirm={() => void uninstall()}
+      />
     </>
   );
 }

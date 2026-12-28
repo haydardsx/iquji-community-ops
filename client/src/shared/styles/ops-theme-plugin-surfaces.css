@@ -1,0 +1,166 @@
+/* Servers 页面族：服务器概览、运行环境、部署发现和 Swarm 提示。 */
+:root:is(
+    [data-preset="glassmorphism"],
+    [data-preset="neumorphism"],
+    [data-preset="cyberpunk"],
+    [data-preset="hand-drawn"]
+  )
+  :is(
+    .ops-environment-dialog .iquji-dialog__surface,
+    .ops-deployment-dialog .iquji-dialog__surface,
+    .ops-deployment-row,
+    .ops-server-dashboard,
+    .ops-server-fact,
+    .ops-server-key,
+    .ops-server-runtime-dialog__facts,
+    .ops-server-active-banner,
+    .ops-swarm-notice__manager-card,
+    .ops-swarm-notice__tips
+  ),
+[data-iquji-theme-scope]:is(
+    [data-preset="glassmorphism"],
+    [data-preset="neumorphism"],
+    [data-preset="cyberpunk"],
+    [data-preset="hand-drawn"]
+  )
+  :is(
+    .ops-environment-dialog .iquji-dialog__surface,
+    .ops-deployment-dialog .iquji-dialog__surface,
+    .ops-deployment-row,
+    .ops-server-dashboard,
+    .ops-server-fact,
+    .ops-server-key,
+    .ops-server-runtime-dialog__facts,
+    .ops-server-active-banner,
+    .ops-swarm-notice__manager-card,
+    .ops-swarm-notice__tips
+  ) {
+  background-image: var(--ops-theme-surface-sheen);
+  border-color: var(--ops-theme-surface-border);
+  box-shadow: var(--ops-theme-surface-shadow);
+}
+
+/* 详情、部署和监控的页面容器使用主题表面令牌。内容内层保持平面，避免重复卡片。 */
+:is(
+    :root:is(
+        [data-preset="glassmorphism"],
+        [data-preset="neumorphism"],
+        [data-preset="cyberpunk"],
+        [data-preset="hand-drawn"]
+      ),
+    [data-iquji-theme-scope]:is(
+        [data-preset="glassmorphism"],
+        [data-preset="neumorphism"],
+        [data-preset="cyberpunk"],
+        [data-preset="hand-drawn"]
+      )
+  )
+  :is(
+    .ops-secret-detail-drawer .iquji-drawer__surface,
+    .ops-secret-detail,
+    .ops-deployment-config,
+    .ops-stat,
+    .ops-workbench-toolbar,
+    .ops-project-apps-table
+  ) {
+  background: var(--iquji-appearance-surface, var(--iquji-color-surface));
+  background-image: var(--ops-theme-surface-sheen);
+  border-color: var(--ops-theme-surface-border);
+  box-shadow: var(--ops-theme-surface-shadow);
+  backdrop-filter: var(--iquji-surface-backdrop-filter, none);
+}
+
+/* 这些元素属于已有表面的内容层，保持主题背景但不再叠加第二层边框和阴影。 */
+:is(
+    :root:is(
+        [data-preset="glassmorphism"],
+        [data-preset="neumorphism"],
+        [data-preset="cyberpunk"],
+        [data-preset="hand-drawn"]
+      ),
+    [data-iquji-theme-scope]:is(
+        [data-preset="glassmorphism"],
+        [data-preset="neumorphism"],
+        [data-preset="cyberpunk"],
+        [data-preset="hand-drawn"]
+      )
+  )
+  :is(.ops-secret-detail, .ops-deployment-config, .ops-workbench-toolbar, .ops-project-apps-table) {
+  box-shadow: none;
+}
+
+/* Plugins 页面族：插件目录、实例卡、证书、网关、监控和运行环境。 */
+:root:is(
+    [data-preset="glassmorphism"],
+    [data-preset="neumorphism"],
+    [data-preset="cyberpunk"],
+    [data-preset="hand-drawn"]
+  )
+  :is(
+    .ops-plugin-catalog-card,
+    .ops-plugin-enroll-card,
+    .ops-package-detail .iquji-drawer__surface,
+    .ops-certificate-detail .iquji-dialog__surface,
+    .ops-server-instance,
+    .ops-monitoring-instance,
+    .ops-monitoring-overview,
+    .ops-certificate-account-page,
+    .ops-certificate-workspace > .ops-server-instance,
+    .ops-certificate-panel,
+    .ops-certificate-card,
+    .ops-plugin-gateway-driver-config .ops-plugin-driver-option,
+    .ops-plugin-records-empty,
+    .ops-gateway-routes,
+    .ops-gateway-route-card,
+    .ops-plugin-infrastructure .iquji-dialog__surface
+  ),
+[data-iquji-theme-scope]:is(
+    [data-preset="glassmorphism"],
+    [data-preset="neumorphism"],
+    [data-preset="cyberpunk"],
+    [data-preset="hand-drawn"]
+  )
+  :is(
+    .ops-plugin-catalog-card,
+    .ops-plugin-enroll-card,
+    .ops-package-detail .iquji-drawer__surface,
+    .ops-certificate-detail .iquji-dialog__surface,
+    .ops-server-instance,
+    .ops-monitoring-instance,
+    .ops-monitoring-overview,
+    .ops-certificate-account-page,
+    .ops-certificate-workspace > .ops-server-instance,
+    .ops-certificate-panel,
+    .ops-certificate-card,
+    .ops-plugin-gateway-driver-config .ops-plugin-driver-option,
+    .ops-plugin-records-empty,
+    .ops-gateway-routes,
+    .ops-gateway-route-card,
+    .ops-plugin-infrastructure .iquji-dialog__surface
+  ) {
+  background-image: var(--ops-theme-surface-sheen);
+  border-color: var(--ops-theme-surface-border);
+  box-shadow: var(--ops-theme-surface-shadow);
+}
+
+/* 记录页本身只是布局容器，保持透明，把主题表面交给空状态和表格。 */
+:is(
+    :root:is(
+        [data-preset="glassmorphism"],
+        [data-preset="neumorphism"],
+        [data-preset="cyberpunk"],
+        [data-preset="hand-drawn"]
+      ),
+    [data-iquji-theme-scope]:is(
+        [data-preset="glassmorphism"],
+        [data-preset="neumorphism"],
+        [data-preset="cyberpunk"],
+        [data-preset="hand-drawn"]
+      )
+  )
+  .ops-plugin-records {
+  background: transparent;
+  background-image: none;
+  border-color: transparent;
+  box-shadow: none;
+}

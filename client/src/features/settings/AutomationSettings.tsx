@@ -1,35 +1,45 @@
 import {
-  IqujiBadge,
   IqujiButton,
   IqujiDiagnosticBanner,
   IqujiEmptyState,
-  IqujiIconButton,
   IqujiLoadingState,
   useIqujiNotification,
 } from "@iquji-community/web-component";
-import {
-  IqujiDataTable,
-  type IqujiDataTableColumn,
-} from "@iquji-community/web-component/data-table";
 import { IqujiConfirmDialog, IqujiSettingsContent } from "@iquji-community/web-component/patterns";
-import { IqujiIcon } from "@iquji-community/web-icons";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { errorMessage } from "@/shared/api/client";
 import { windowRequest } from "@/shared/desktop/automation-window-api";
 import { isTauriDesktop } from "@/shared/desktop/external-url";
 import { useI18n } from "@/shared/i18n";
-import { RecordSnippet } from "@/shared/ui/record-snippet";
-import {
-  type Client,
-  type Permission,
-  policyDraft,
-  type Rule,
-  type Summary,
-  summarizeDraft,
-} from "./automation-permissions";
+import { OpsIcon as IqujiIcon } from "@/shared/ui/ops-icon";
+import type { Client, Permission, Rule, Summary } from "./automation-permissions";
+import { McpClientCards } from "./McpClientCards";
 import { McpClientDrawer } from "./McpClientDrawer";
 import { McpConfigDialog } from "./McpConfigDialog";
+import { SettingsPageTitle } from "./SettingsPageTitle";
 import "./automation-settings.css";
+
+type ClientSummary = Summary & { binary?: string };
+
+export function McpClientEmptyState({ onCreate }: { onCreate: () => void }) {
+  const { t } = useI18n();
+  return (
+    <IqujiEmptyState
+      action={
+        <IqujiButton
+          iconStart={<IqujiIcon decorative name="plus" size={14} strokeWidth={2} />}
+          onClick={onCreate}
+          variant="primary"
+        >
+          {t("automation.newClient")}
+        </IqujiButton>
+      }
+      body={t("automation.emptyBody")}
+      icon={<IqujiIcon decorative name="sliders-horizontal" size={28} />}
+      title={t("automation.emptyTitle")}
+    />
+  );
+}
 
 /**
  * 设置 → MCP 设置：客户端列表主视图（配置在抽屉、令牌与撤销在弹窗中完成）
@@ -38,7 +48,7 @@ export function AutomationSettings() {
   const { t } = useI18n();
   const notification = useIqujiNotification();
   const desktop = isTauriDesktop();
-  const [data, setData] = useState<Summary>();
+  const [data, setData] = useState<ClientSummary>();
   const [loading, setLoading] = useState(desktop);
   const [loadError, setLoadError] = useState("");
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -54,7 +64,7 @@ export function AutomationSettings() {
   const loadClients = useCallback((signal?: AbortSignal) => {
     setLoading(true);
     setLoadError("");
-    return windowRequest<Summary>("clients", {}, signal)
+    return windowRequest<ClientSummary>("clients", {}, signal)
       .then((summary) => {
         setData(summary);
       })
@@ -79,11 +89,11 @@ export function AutomationSettings() {
     setDrawerOpen(true);
   };
 
-  const openEdit = useCallback((client: Client) => {
+  const openEdit = (client: Client) => {
     setEditingClient(client);
     setSaveError("");
     setDrawerOpen(true);
-  }, []);
+  };
 
   const handleSave = async (payload: {
     id?: string;
@@ -149,74 +159,20 @@ export function AutomationSettings() {
   const commands = data?.commands ?? [];
   const clients = data?.clients ?? [];
 
-  const columns = useMemo<IqujiDataTableColumn<Client>[]>(
-    () => [
-      {
-        accessorKey: "name",
-        header: t("automation.colClient"),
-        cell: ({ row }) => (
-          <div className="ops-mcp-client-cell">
-            <span className="ops-table-primary-cell">{row.original.name}</span>
-            <RecordSnippet label="ID" value={row.original.id} />
-          </div>
-        ),
-      },
-      {
-        id: "permissions",
-        header: t("automation.colPermissions"),
-        cell: ({ row }) => {
-          const summary = summarizeDraft(policyDraft(row.original), commands);
-          return (
-            <div className="ops-mcp-perm-summary">
-              <IqujiBadge tone={summary.granted > 0 ? "info" : "neutral"}>
-                {t("automation.grantedRatio", {
-                  granted: summary.granted,
-                  total: summary.total,
-                })}
-              </IqujiBadge>
-              {summary.granted > 0 ? (
-                <span className="ops-muted ops-text-caption">
-                  {t("automation.summaryBreakdown", {
-                    direct: summary.direct,
-                    guide: summary.guide,
-                  })}
-                </span>
-              ) : (
-                <span className="ops-muted ops-text-caption">{t("automation.noPermissions")}</span>
-              )}
-            </div>
-          );
-        },
-      },
-      {
-        id: "actions",
-        header: t("automation.colActions"),
-        cell: ({ row }) => (
-          <div className="ops-mcp-table-actions" data-no-row-click>
-            <IqujiIconButton
-              compact
-              icon={<IqujiIcon decorative name="pencil" size={14} />}
-              label={t("common.edit")}
-              onClick={() => openEdit(row.original)}
-              variant="ghost"
-            />
-            <IqujiIconButton
-              compact
-              icon={<IqujiIcon decorative name="trash" size={14} />}
-              label={t("automation.revoke")}
-              onClick={() => setPendingRevoke(row.original)}
-              variant="ghost"
-            />
-          </div>
-        ),
-      },
-    ],
-    [commands, openEdit, t],
-  );
-
   if (!desktop) {
     return (
-      <IqujiSettingsContent description={t("automation.intro")} title={t("automation.title")}>
+      <IqujiSettingsContent
+        className="ops-settings-reference ops-mcp-settings"
+        description={t("automation.intro")}
+        title={
+          <SettingsPageTitle
+            root={t("settings.breadcrumbRoot")}
+            group={t("settings.breadcrumbIntegrations")}
+            page={t("settings.breadcrumbMcp")}
+            title={t("automation.title")}
+          />
+        }
+      >
         <IqujiEmptyState
           body={t("automation.desktop")}
           icon={<IqujiIcon decorative name="monitor" size={28} />}
@@ -228,19 +184,29 @@ export function AutomationSettings() {
 
   return (
     <IqujiSettingsContent
+      className="ops-settings-reference ops-mcp-settings"
       actions={
-        <IqujiButton
-          compact
-          disabled={!data || loading}
-          iconStart={<IqujiIcon decorative name="plus" size={14} />}
-          onClick={openCreate}
-          variant="primary"
-        >
-          {t("automation.newClient")}
-        </IqujiButton>
+        clients.length > 0 ? (
+          <IqujiButton
+            compact
+            disabled={!data || loading}
+            iconStart={<IqujiIcon decorative name="plus" size={14} strokeWidth={2} />}
+            onClick={openCreate}
+            variant="primary"
+          >
+            {t("automation.newClient")}
+          </IqujiButton>
+        ) : undefined
       }
-      description={t("automation.intro")}
-      title={t("automation.title")}
+      description={clients.length > 0 ? t("automation.intro") : undefined}
+      title={
+        <SettingsPageTitle
+          root={t("settings.breadcrumbRoot")}
+          group={t("settings.breadcrumbIntegrations")}
+          page={t("settings.breadcrumbMcp")}
+          title={t("automation.title")}
+        />
+      }
     >
       {loadError ? (
         <IqujiDiagnosticBanner
@@ -257,30 +223,16 @@ export function AutomationSettings() {
       {loading && !data ? (
         <IqujiLoadingState label={t("common.loading")} />
       ) : clients.length === 0 && !loadError ? (
-        <IqujiEmptyState
-          action={
-            <IqujiButton
-              iconStart={<IqujiIcon decorative name="plus" size={14} />}
-              onClick={openCreate}
-              variant="primary"
-            >
-              {t("automation.newClient")}
-            </IqujiButton>
-          }
-          body={t("automation.emptyBody")}
-          icon={<IqujiIcon decorative name="sliders-horizontal" size={28} />}
-          title={t("automation.emptyTitle")}
+        <McpClientEmptyState onCreate={openCreate} />
+      ) : data ? (
+        <McpClientCards
+          clients={clients}
+          commands={commands}
+          binary={data.binary}
+          onEdit={openEdit}
+          onRevoke={setPendingRevoke}
         />
-      ) : (
-        <IqujiDataTable
-          columns={columns}
-          data={clients}
-          label={t("automation.externalAccess")}
-          onRowClick={openEdit}
-          pinLastColumn
-          rowKey={(row) => row.id}
-        />
-      )}
+      ) : null}
 
       <McpClientDrawer
         busy={saving}

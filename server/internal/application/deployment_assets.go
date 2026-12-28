@@ -8,27 +8,18 @@ import (
 	"github.com/haydardsx/iquji-community-ops/server/internal/domain"
 )
 
-// applicationAssetView 只公开资产资料及部署摘要，运行配置仍由部署独立维护。
-func applicationAssetView(state domain.State, asset domain.Object) domain.Object {
-	result := cloneObject(asset)
-	deployments := []domain.Object{}
-	for _, item := range state.Applications {
-		if item["parentApplicationId"] == asset["id"] {
-			deployments = append(deployments, deploymentView(state, item))
-		}
-	}
-	result["deployments"] = deployments
-	result["deploymentCount"] = len(deployments)
-	return result
+func applicationAssetView(asset domain.Object) domain.Object {
+	return pickDeploymentFields(asset, "id", "projectId", "name", "description", "tags", "slug", "createdAt", "updatedAt")
 }
 
 func deploymentView(state domain.State, deployment domain.Object) domain.Object {
 	asset := findObject(state.ApplicationAssets, stringValue(deployment["parentApplicationId"]))
+	config := findObjectBy(state.ApplicationDeploymentConfigs, "applicationId", stringValue(deployment["id"]))
 	return domain.Object{
 		"id": deployment["id"], "deploymentId": deployment["id"],
 		"applicationId": deployment["parentApplicationId"], "projectId": deployment["projectId"],
 		"applicationName": asset["name"], "name": deployment["deploymentName"],
-		"status": deployment["status"], "sourceKind": deployment["sourceKind"],
+		"status": deployment["status"], "sourceKind": config["sourceKind"], "runtimeKind": config["runtimeKind"], "deploymentManagerServerId": config["deploymentManagerServerId"], "services": config["services"],
 		"createdAt": deployment["createdAt"], "updatedAt": deployment["updatedAt"],
 	}
 }
@@ -42,7 +33,7 @@ func (r *Runtime) ApplicationAsset(ctx context.Context, id string) (domain.Objec
 	if asset == nil {
 		return nil, errors.New("APPLICATION_NOT_FOUND")
 	}
-	return applicationAssetView(state, asset), nil
+	return applicationAssetView(asset), nil
 }
 
 func (r *Runtime) SaveApplicationAsset(ctx context.Context, id string, input domain.Object) (domain.Object, error) {
@@ -67,6 +58,11 @@ func (r *Runtime) SaveApplicationAsset(ctx context.Context, id string, input dom
 		} else if asset == nil {
 			return errors.New("APPLICATION_NOT_FOUND")
 		}
+		if project, ok := input["projectId"]; ok && project != asset["projectId"] && id != "" {
+			if err := checkAssetReferences(*state, "application", id); err != nil {
+				return err
+			}
+		}
 		if value, ok := input["name"]; ok {
 			name := strings.TrimSpace(stringValue(value))
 			if name == "" || len(name) > 240 {
@@ -83,15 +79,10 @@ func (r *Runtime) SaveApplicationAsset(ctx context.Context, id string, input dom
 			}
 		}
 		asset["updatedAt"] = domain.Now()
-		for _, deployment := range state.Applications {
-			if deployment["parentApplicationId"] == asset["id"] {
-				if deployment["projectId"] != asset["projectId"] {
-					return errors.New("APPLICATION_PROJECT_CHANGE_REQUIRES_NO_DEPLOYMENTS")
-				}
-				deployment["name"] = asset["name"]
-			}
+		if err := notifyAssetName(*state, asset); err != nil {
+			return err
 		}
-		result = applicationAssetView(*state, asset)
+		result = applicationAssetView(asset)
 		return nil
 	})
 	return result, err
@@ -105,10 +96,8 @@ func (r *Runtime) DeleteApplicationAsset(ctx context.Context, id string) error {
 		if findObject(state.ApplicationAssets, id) == nil {
 			return errors.New("APPLICATION_NOT_FOUND")
 		}
-		for _, deployment := range state.Applications {
-			if deployment["parentApplicationId"] == id {
-				return errors.New("APPLICATION_HAS_DEPLOYMENTS")
-			}
+		if err := checkAssetReferences(*state, "application", id); err != nil {
+			return err
 		}
 		state.ApplicationAssets = domain.DeleteObjectByID(state.ApplicationAssets, id)
 		return nil

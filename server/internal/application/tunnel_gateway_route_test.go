@@ -10,44 +10,20 @@ import (
 	"github.com/haydardsx/iquji-community-ops/server/internal/gateway"
 )
 
-func TestFrpGatewayDiscoversTasksAtFRPSAndWritesOnlySelectedGateway(t *testing.T) {
-	swarm := `{"LocalNodeState":"active","ControlAvailable":true,"NodeID":"node-example","Cluster":{"ID":"cluster-example"}}`
+func TestManagedFrpGatewayUsesReachableHostTargetWithoutSwarm(t *testing.T) {
 	frps, server, _ := runtimeProbeSSH(t, func(command string) (string, uint32) {
 		switch {
-		case strings.Contains(command, "{{json .Swarm}}"):
-			return swarm, 0
-		case strings.Contains(command, ".Swarm.LocalNodeState}}|"):
-			return "active|true|node-example", 0
-		case strings.HasPrefix(command, "docker node inspect"):
-			return "203.0.113.10:2377", 0
-		case strings.Contains(command, "{{.Id}}|{{.Driver}}|{{.Scope}}"):
-			return "network-example|overlay|swarm", 0
-		case strings.HasPrefix(command, "docker service ls"):
-			return "service-example|iquops-frps-node-node-example", 0
-		case strings.HasPrefix(command, "docker service inspect --format"):
-			return `{"iquops.owner":"iquops","iquops.component":"frps","iquops.nodeId":"node-example","iquops.lifecycle":"persistent","iquops.tunnelRunId":"run-example","iquops.tunnelId":"tunnel-example"}` + "\n" + `["node.id==node-example"]` + "\n" + `{"Replicas":1}` + "\n" + "example/frps:pinned", 0
-		case strings.HasPrefix(command, "docker service ps"):
-			return "task-example", 0
-		case strings.HasPrefix(command, "docker inspect --type task"):
-			return `[{"ID":"task-example","ServiceID":"service-example","Status":{"State":"running"},"NetworksAttachments":[{"Network":{"ID":"network-example"},"Addresses":["198.51.100.5/24"]}]}]`, 0
-		case strings.HasPrefix(command, "docker service inspect"):
-			return `[{"ID":"service-example","Spec":{"Mode":{"Replicated":{"Replicas":1}}}}]`, 0
-		case strings.HasPrefix(command, "docker network inspect"):
-			return "network-example", 0
+		case strings.HasPrefix(command, "docker container ls "):
+			return "container-example|iquops-frps-node-frps", 0
+		case strings.HasPrefix(command, "docker container inspect --format "):
+			return `{"iquops.owner":"iquops","iquops.component":"frps","iquops.serverId":"frps","iquops.lifecycle":"persistent","iquops.tunnelRunId":"run-example","iquops.tunnelId":"tunnel-example"}` + "\nrunning\nregistry.example.test/frps:v1", 0
 		}
-		t.Error("FRPS 服务器不应接收网关写入", command)
+		t.Error("FRPS 服务器不应使用 Swarm 或写入网关", command)
 		return "", 1
 	})
 	synced := []gateway.RouteSpec{}
 	_, selected, key := runtimeProbeSSHWithInput(t, func(command string, input io.Reader) (string, uint32) {
-		switch {
-		case strings.Contains(command, "{{json .Swarm}}"):
-			return swarm, 0
-		case strings.HasPrefix(command, "docker node inspect"):
-			return "203.0.113.11:2377", 0
-		case strings.Contains(command, "{{.Id}}|{{.Driver}}|{{.Scope}}"):
-			return "network-example|overlay|swarm", 0
-		case strings.HasPrefix(command, "curl "):
+		if strings.HasPrefix(command, "curl ") {
 			body, _ := io.ReadAll(input)
 			var request struct {
 				Method string
@@ -67,21 +43,22 @@ func TestFrpGatewayDiscoversTasksAtFRPSAndWritesOnlySelectedGateway(t *testing.T
 				synced = append(synced, spec)
 				return `{"jsonrpc":"2.0","id":1,"result":{}}` + "\n200", 0
 			}
+			return "", 1
 		}
-		t.Error("网关不应承担 FRPS 任务发现", command)
+		t.Error("网关不应承担 FRPS Swarm 任务发现", command)
 		return "", 1
 	})
 	server["id"], selected["id"], selected["tinyslbSocket"] = "frps", "gateway", "/run/example.sock"
-	input := FrpTunnelExecutionInput{Server: server, GatewayServer: selected, GatewaySSHKey: key, TraefikNetwork: "example-overlay", Run: domain.FrpTunnelRun{ID: "run-example", TunnelID: "tunnel-example", ServerID: "frps", GatewayServerID: "gateway", FrpsBindPort: 7000, Mappings: []domain.FrpTunnelMapping{{Name: "http", PublicDomain: "app.example.test", PublicPathPrefix: "/", PublicScheme: "http", FrpsProxyPort: 8080}}}}
-	if err := syncFRPGateway(t.Context(), frps, input, "unused", false); err != nil {
+	input := FrpTunnelExecutionInput{Server: server, GatewayServer: selected, GatewaySSHKey: key, Run: domain.FrpTunnelRun{ID: "run-example", TunnelID: "tunnel-example", ServerID: "frps", GatewayServerID: "gateway", FrpsBindPort: 7000, Mappings: []domain.FrpTunnelMapping{{Name: "http", PublicDomain: "app.example.test", PublicPathPrefix: "/", PublicScheme: "http", FrpsProxyPort: 8080}}}}
+	if err := syncFRPGateway(t.Context(), frps, input, false); err != nil {
 		t.Fatal(err)
 	}
 	if len(synced) != 2 {
 		t.Fatal("未同步控制入口和业务入口", len(synced))
 	}
 	for _, spec := range synced {
-		if spec.ApplicationID != "frp:run-example" || len(spec.Targets) != 1 || spec.Targets[0].ID != "task-example" || spec.Targets[0].Address != "198.51.100.5" || len(spec.Sources) != 1 || spec.Sources[0].NetworkID != "network-example" || spec.Sources[0].ServiceID != "service-example" {
-			t.Fatal("未使用 FRPS manager 的真实 task 地址与固定服务归属", spec)
+		if spec.ApplicationID != "frp:run-example" || len(spec.Targets) != 1 || spec.Targets[0].ID != "container-example" || spec.Targets[0].Address != "127.0.0.1" || len(spec.Sources) != 0 {
+			t.Fatal("未使用 FRPS 服务器 publicHost 的独立容器目标", spec)
 		}
 	}
 }

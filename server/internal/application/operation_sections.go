@@ -14,7 +14,7 @@ func IsOperationSection(section string) bool {
 
 func operationSection(targetKind, action string) string {
 	switch targetKind {
-	case "route":
+	case "gateway_route":
 		return "application-routes"
 	case "server":
 		switch domain.TaskAction(action) {
@@ -30,14 +30,17 @@ func operationSection(targetKind, action string) string {
 
 // 可达性只决定导航提示；历史与跟踪仍保留资源删除前的真实运行记录。
 func operationScopeReachable(state domain.State, scope OperationScope, action string) bool {
+	if scope.TargetKind == "plugin_package" {
+		return true
+	}
+	if scope.PluginID != "" && !operationPluginSelectable(state, scope.PluginID) {
+		return false
+	}
 	if scope.TargetKind == "certificate_account" {
 		return findObject(state.CertificateAccounts, scope.TargetID) != nil
 	}
 	if action == templateInstallAction {
 		return findObject(state.ApplicationAssets, scope.TargetID) != nil
-	}
-	if scope.Category == "plugins" {
-		return true
 	}
 	if scope.CertificateID != "" {
 		return findObject(state.Certificates, scope.CertificateID) != nil
@@ -54,9 +57,6 @@ func operationScopeReachable(state domain.State, scope OperationScope, action st
 		}
 		if scope.TargetKind == "resolver" || scope.TargetKind == "ingress" {
 			// 旧独立编辑页已移除，不能把共享账户/入口的历史分配给任意关联证书。
-			return false
-		}
-		if !operationPluginSelectable(state, scope.PluginID) {
 			return false
 		}
 		for _, id := range scope.ServerIDs {
@@ -77,8 +77,7 @@ func operationScopeReachable(state domain.State, scope OperationScope, action st
 			}
 		}
 		return false
-	case "application-routes":
-		return scope.ApplicationID != "" && findObject(state.Applications, scope.ApplicationID) != nil
+
 	}
 	if scope.ApplicationID != "" {
 		return findObject(state.Applications, scope.ApplicationID) != nil
@@ -90,11 +89,12 @@ func operationScopeReachable(state domain.State, scope OperationScope, action st
 }
 
 func operationPluginSelectable(state domain.State, pluginID string) bool {
-	for _, packages := range [][]domain.Object{builtinPackages(), state.PluginPackages} {
-		for _, pkg := range packages {
-			if objectMapFromAny(pkg["manifest"])["id"] == pluginID {
-				return true
-			}
+	if bundledPluginIDs[pluginID] {
+		return state.PluginChoices[pluginID] == ""
+	}
+	for _, pkg := range state.PluginPackages {
+		if objectMapFromAny(pkg["manifest"])["id"] == pluginID && state.PluginChoices[packageChoiceKey(pkg)] == "" {
+			return true
 		}
 	}
 	return false

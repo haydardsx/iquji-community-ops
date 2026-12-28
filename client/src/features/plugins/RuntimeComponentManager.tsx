@@ -1,6 +1,5 @@
 import { IqujiBadge, IqujiButton, useIqujiNotification } from "@iquji-community/web-component";
 import { IqujiConfirmDialog } from "@iquji-community/web-component/patterns";
-import { IqujiIcon } from "@iquji-community/web-icons";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import type { OperationRun, Page, Server, ServerRuntimeMetrics } from "@/contracts/types";
@@ -8,6 +7,7 @@ import { errorMessage, fetchJson } from "@/shared/api/client";
 import { useI18n } from "@/shared/i18n";
 import { useConfirmedOperation } from "@/shared/operations/use-confirmed-operation";
 import { operationActionLabel } from "@/shared/ui/operation-history";
+import { OpsIcon as IqujiIcon } from "@/shared/ui/ops-icon";
 import { RequestErrorNotice } from "@/shared/ui/request-error-notice";
 import "@/features/servers/tabs/ServerRuntimeDialog.css";
 import {
@@ -282,7 +282,9 @@ export function RuntimeComponentManager({
             : t("servers.joinCluster")
         : pending?.kind === "uninstall"
           ? t("servers.confirmUninstall")
-          : t("servers.confirmInstall");
+          : pending?.component === "agent"
+            ? t("pluginPurpose.enableMonitoring")
+            : t("servers.confirmInstall");
 
   if (!components.length) return null;
   return (
@@ -441,7 +443,11 @@ export function RuntimeComponentManager({
                           });
                         }}
                       >
-                        {ready ? t("servers.uninstallComponent") : t("servers.installComponent")}
+                        {ready
+                          ? t("servers.uninstallComponent")
+                          : item.key === "agent"
+                            ? t("pluginPurpose.enableMonitoring")
+                            : t("servers.installComponent")}
                       </IqujiButton>
                     )}
                   </div>
@@ -488,9 +494,11 @@ export function RuntimeComponentManager({
                 : t("servers.joinWorkerDesc", { name: server.name })
             : leavingSwarm
               ? swarmLeave.description
-              : pending
-                ? t(`servers.componentEffect.${pending.kind}.${pending.component}`)
-                : undefined
+              : pending?.component === "agent" && pending.kind === "install"
+                ? t("pluginPurpose.monitoringSetup")
+                : pending
+                  ? t(`servers.componentEffect.${pending.kind}.${pending.component}`)
+                  : undefined
         }
         confirmText={confirmText}
         isConfirmDisabled={isConfirmDisabled}

@@ -4,37 +4,25 @@ import {
   IqujiInput,
   IqujiLoadingState,
 } from "@iquji-community/web-component";
-import { IqujiIcon } from "@iquji-community/web-icons";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
-import { fetchServers } from "@/features/servers/api";
+import { useEffect, useState } from "react";
+import { fetchServerAssets } from "@/features/servers/api";
 import { errorMessage } from "@/shared/api/client";
 import { useI18n } from "@/shared/i18n";
 import { OperationActivityDot } from "@/shared/operations/activity";
+import { OpsIcon as IqujiIcon } from "@/shared/ui/ops-icon";
 import { RequestErrorNotice } from "@/shared/ui/request-error-notice";
 import { ScopeMasterPanel } from "@/shared/ui/ScopeMasterPanel";
-import { PluginDomainResources } from "./PluginDomainResources";
-import { PluginProjectResources } from "./PluginProjectResources";
 
 export function PluginResources({
   pluginId,
-  projectId,
-  applicationId,
-  deploymentId,
-  routeId,
-  serviceSlotKey,
   serverId,
-  domainId,
+  autoSelect,
   onSelect,
 }: {
   pluginId: string;
-  projectId?: string;
-  applicationId?: string;
-  deploymentId?: string;
-  routeId?: string;
-  serviceSlotKey?: string;
   serverId?: string;
-  domainId?: string;
+  autoSelect: boolean;
   onSelect: (target: {
     projectId?: string;
     applicationId?: string;
@@ -48,33 +36,17 @@ export function PluginResources({
 }) {
   const { t } = useI18n();
   const [search, setSearch] = useState("");
-  const projectList = pluginId === "iquops-tinyslb" || pluginId === "iquops-deploy";
-  const domains = pluginId === "iquops-cert";
-  const servers = useQuery({
-    queryKey: ["servers"],
-    queryFn: fetchServers,
-    enabled: !projectList && !domains,
+  const source = useQuery({
+    queryKey: ["servers", "assets"],
+    queryFn: fetchServerAssets,
   });
-  if (projectList)
-    return (
-      <PluginProjectResources
-        pluginId={pluginId}
-        projectId={projectId}
-        applicationId={applicationId}
-        deploymentId={deploymentId}
-        routeId={routeId}
-        serviceSlotKey={serviceSlotKey}
-        onSelect={onSelect}
-      />
-    );
-  if (domains)
-    return (
-      <PluginDomainResources selectedId={domainId} onSelect={(id) => onSelect({ domainId: id })} />
-    );
-  const source = servers;
   const rows = (source.data?.items ?? []).filter((item) =>
     item.name.toLowerCase().includes(search.trim().toLowerCase()),
   );
+  const first = source.data?.items[0]?.id;
+  useEffect(() => {
+    if (autoSelect && !serverId && !source.error && first) onSelect({ serverId: first });
+  }, [autoSelect, onSelect, first, serverId, source.error]);
   const selectedId = serverId;
   return (
     <ScopeMasterPanel

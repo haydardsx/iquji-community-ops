@@ -11,133 +11,19 @@ import type { Certificate, Domain, Server } from "@/contracts/types";
 import { fetchPluginInstances, pluginQueryKey } from "@/features/plugins/api";
 import { useI18n } from "@/shared/i18n";
 import { ExpandableFormDialog } from "@/shared/ui/expandable-form-dialog";
-import { FieldHelp, FieldWithHelp } from "@/shared/ui/field-help";
+import { FieldHelp } from "@/shared/ui/field-help";
+import { OpsIcon } from "@/shared/ui/ops-icon";
 import { useOperationError, useOperationNotice } from "@/shared/ui/use-operation-feedback";
-import {
-  type CertificateInput,
-  createCertificate,
-  createDomain,
-  updateCertificate,
-  updateDomain,
-} from "./api";
+import { type CertificateInput, createCertificate, updateCertificate } from "./api";
 import { useEntityEditorGuard } from "./use-entity-editor-guard";
-
-export function DomainDialog({
-  open,
-  domain,
-  domains,
-  onOpenChange,
-  onSaved,
-}: {
-  open: boolean;
-  domain?: Domain | null;
-  domains: Domain[];
-  onOpenChange: (open: boolean) => void;
-  onSaved: () => void;
-}) {
-  const [name, setName] = useState("");
-  const [parentDomainId, setParentDomainId] = useState("");
-  const [original, setOriginal] = useState({ name: "", parentDomainId: "" });
-  const initialized = useRef<string | null>(null);
-  const notify = useOperationNotice();
-  const { t } = useI18n();
-
-  useEffect(() => {
-    if (!open) {
-      initialized.current = null;
-      return;
-    }
-    const identity = domain?.id ?? "new";
-    if (initialized.current === identity) return;
-    initialized.current = identity;
-    const draft = { name: domain?.name ?? "", parentDomainId: domain?.parentDomainId ?? "" };
-    setName(draft.name);
-    setParentDomainId(draft.parentDomainId);
-    setOriginal(draft);
-  }, [open, domain]);
-
-  const mutation = useMutation({
-    mutationFn: () => {
-      const input = {
-        name: name.trim().toLowerCase(),
-        parentDomainId,
-      };
-      return domain ? updateDomain(domain.id, input) : createDomain(input);
-    },
-    onSuccess: () => {
-      notify(t("domains.saved"));
-      onSaved();
-      onOpenChange(false);
-    },
-  });
-  useOperationError(mutation.error, t("domains.saveFailed"));
-  const guard = useEntityEditorGuard({
-    open,
-    pending: mutation.isPending,
-    dirty: name !== original.name || parentDomainId !== original.parentDomainId,
-    onClose: () => onOpenChange(false),
-  });
-  const parentOptions = domains
-    .filter((item) => item.id !== domain?.id)
-    .map((item) => ({ label: item.name, value: item.id }));
-
-  return (
-    <>
-      <ExpandableFormDialog
-        guide
-        description={t("certificateWorkspace.domainsDescription")}
-        actions={
-          <>
-            <IqujiButton disabled={mutation.isPending} onClick={guard.close} variant="secondary">
-              {t("common.cancel")}
-            </IqujiButton>
-            <IqujiButton
-              disabled={name.trim().length === 0 || mutation.isPending}
-              loading={mutation.isPending}
-              onClick={() => mutation.mutate()}
-            >
-              {t("common.save")}
-            </IqujiButton>
-          </>
-        }
-        onOpenChange={(next) => {
-          if (!next) guard.close();
-        }}
-        open={open}
-        width="500px"
-        title={domain ? t("domains.editDomain") : t("domains.createDomain")}
-      >
-        <div className="ops-form-stack ops-form-reading">
-          <IqujiField label={t("domains.fieldDomain")} required>
-            <IqujiInput
-              autoFocus
-              onChange={(event) => setName(event.currentTarget.value)}
-              placeholder="app.example.com"
-              value={name}
-            />
-          </IqujiField>
-          {parentOptions.length > 0 ? (
-            <FieldWithHelp label={t("domains.fieldParent")} help={t("domains.fieldParentDesc")}>
-              <IqujiSelect
-                onValueChange={(value) => setParentDomainId(value === "none" ? "" : (value ?? ""))}
-                options={[{ label: t("domains.parentNone"), value: "none" }, ...parentOptions]}
-                value={parentDomainId || "none"}
-              />
-            </FieldWithHelp>
-          ) : null}
-        </div>
-      </ExpandableFormDialog>
-      {guard.confirmation}
-    </>
-  );
-}
+import "@/features/plugins/certificate-forms.css";
 
 export function CertificateDialog({
   open,
   certificate,
   domains,
   servers,
-  ownerServers = servers,
+  gatewayReady,
   initialDomainId,
   initialInstanceId,
   initialServerId,
@@ -148,7 +34,7 @@ export function CertificateDialog({
   certificate?: Certificate | null;
   domains: Domain[];
   servers: Server[];
-  ownerServers?: Server[];
+  gatewayReady?: boolean;
   initialDomainId?: string;
   initialInstanceId?: string;
   initialServerId?: string;
@@ -157,7 +43,7 @@ export function CertificateDialog({
 }) {
   const [name, setName] = useState("");
   const [domainIds, setDomainIds] = useState<string[]>([]);
-  const [serverIds, setServerIds] = useState<string[]>([]);
+  const server = servers.find((item) => item.id === initialServerId);
   const [signingPluginInstanceId, setSigningPluginInstanceId] = useState("");
   const [original, setOriginal] = useState("");
   const initialized = useRef<string | null>(null);
@@ -189,30 +75,26 @@ export function CertificateDialog({
     setName(nextName);
     setSigningPluginInstanceId(nextOwner);
     setDomainIds(nextDomains);
-    const nextServers =
-      initialServerId && servers.some((item) => item.id === initialServerId)
-        ? [initialServerId]
-        : [];
-    setServerIds(nextServers);
-    setOriginal(JSON.stringify([nextName, nextDomains, nextServers, nextOwner]));
-  }, [open, certificate, domains, initialDomainId, initialInstanceId, initialServerId, servers]);
+    setOriginal(JSON.stringify([nextName, nextDomains, initialServerId, nextOwner]));
+  }, [open, certificate, domains, initialDomainId, initialInstanceId, initialServerId]);
 
+  const outsideScope = (certificate?.domains ?? []).filter(
+    (host) => !domains.some((item) => item.name === host),
+  );
   const mutation = useMutation({
     mutationFn: () => {
       const hosts = domainIds
         .map((id) => domains.find((item) => item.id === id)?.name)
         .filter((host): host is string => Boolean(host));
+      if (hosts.length !== domainIds.length) throw Error("DOMAIN_NOT_FOUND");
       const input: CertificateInput = {
         name: name.trim() || (hosts[0] ?? t("domains.fieldCert")),
-        domains: hosts,
-        issuer:
-          certificate?.issuer === "acme" || (!certificate && signingPluginInstanceId)
-            ? "acme"
-            : "lets_encrypt",
+        domains: outsideScope.length && certificate?.domains ? certificate.domains : hosts,
+        issuer: "acme",
         challengeType: "http-01",
         signingPluginInstanceId,
-        // 编辑时不改网关：签发入口由后端按现有网关集合派生并复用。
-        ...(certificate ? {} : { serverIds }),
+        // 编辑证书时保留创建时选择的 HTTP-01 验证入口。
+        ...(certificate ? {} : { serverIds: server ? [server.id] : [] }),
       };
       return certificate
         ? updateCertificate(certificate.id, input).then((value) => ({ certificate: value }))
@@ -230,24 +112,32 @@ export function CertificateDialog({
     pending: mutation.isPending,
     dirty:
       original !== "" &&
-      JSON.stringify([name, domainIds, serverIds, signingPluginInstanceId]) !== original,
+      JSON.stringify([name, domainIds, initialServerId, signingPluginInstanceId]) !== original,
     onClose: () => onOpenChange(false),
   });
   const owners = (plugins.data?.items ?? []).filter(
     (item) =>
       item.pluginId === "iquops-cert" &&
-      (item.status === "running" || item.id === signingPluginInstanceId),
+      item.serverId === initialServerId &&
+      ((item.status === "running" && !item.requiresReauthorization) ||
+        item.id === signingPluginInstanceId),
   );
   const canSubmit =
     domainIds.length > 0 &&
     !mutation.isPending &&
     (Boolean(certificate) ||
-      (serverIds.length > 0 &&
-        owners.some((item) => item.id === signingPluginInstanceId && item.status === "running")));
+      (Boolean(server) &&
+        owners.some(
+          (item) =>
+            item.id === signingPluginInstanceId &&
+            item.status === "running" &&
+            !item.requiresReauthorization,
+        )));
 
   return (
     <>
       <ExpandableFormDialog
+        className="ops-certificate-editor-dialog"
         guide
         description={t("certificateWorkspace.editorDescription")}
         headerActions={
@@ -279,7 +169,7 @@ export function CertificateDialog({
         width="560px"
         title={certificate ? t("domains.editCert") : t("domains.applyCert")}
       >
-        <div className="ops-form-stack ops-form-reading">
+        <div className="ops-form-stack ops-certificate-editor">
           <IqujiField label={t("domains.certNameField")}>
             <IqujiInput
               autoFocus
@@ -289,14 +179,20 @@ export function CertificateDialog({
             />
           </IqujiField>
           <IqujiMultiSelect
+            emptyLabel={t("common.noOptions")}
             clearLabel={t("domains.clear")}
             label={t("domains.domainsForHttps")}
+            disabled={outsideScope.length > 0 || Boolean(certificate?.signingOwnerId)}
             onChange={setDomainIds}
             options={domains.map((item) => ({ label: item.name, value: item.id }))}
             placeholder={t("domains.selectDomains")}
             searchable
+            searchLabel={t("common.search")}
             value={domainIds}
           />
+          {outsideScope.length ? (
+            <p className="ops-muted">{t("certificateWorkspace.otherDomains")}</p>
+          ) : null}
           {domains.length === 0 ? (
             <p className="ops-muted" role="status">
               {t("certificateWorkspace.noDomains")}
@@ -305,12 +201,15 @@ export function CertificateDialog({
           <IqujiField label={t("domains.signingOwner")}>
             <IqujiSelect
               data-control-id="certificate-signing-owner"
-              disabled={Boolean(certificate?.signingOwnerId || certificate?.signingReleasedAt)}
-              value={signingPluginInstanceId || (certificate ? "legacy" : null)}
+              disabled={Boolean(
+                certificate?.signingOwnerId ||
+                  certificate?.signingReleasedAt ||
+                  (certificate &&
+                    !owners.some((owner) => owner.id === certificate.signingPluginInstanceId)),
+              )}
+              value={signingPluginInstanceId || null}
               placeholder={t("certificateWorkspace.selectOwner")}
-              onValueChange={(value) =>
-                setSigningPluginInstanceId(value === "legacy" ? "" : (value ?? ""))
-              }
+              onValueChange={(value) => setSigningPluginInstanceId(value ?? "")}
               options={[
                 ...(signingPluginInstanceId &&
                 !owners.some((item) => item.id === signingPluginInstanceId)
@@ -321,36 +220,28 @@ export function CertificateDialog({
                       },
                     ]
                   : []),
-                ...(certificate && !certificate.signingPluginInstanceId
-                  ? [{ label: t("domains.signingOwnerLegacy"), value: "legacy" }]
-                  : []),
                 ...owners.map((item) => ({
-                  label: `${ownerServers.find((server) => server.id === item.serverId)?.name ?? item.serverId} · ${item.version}`,
+                  label: `${servers.find((server) => server.id === item.serverId)?.name ?? item.serverId} · ${item.version}`,
                   value: item.id,
                 })),
               ]}
             />
           </IqujiField>
-          <p className="ops-muted">
-            {t(certificate ? "domains.signingOwnerHint" : "certificateWorkspace.ownerHint")}
-          </p>
+          <div className="ops-certificate-form-notice">
+            <OpsIcon name="circle-alert" size={14} decorative />
+            <p>{t(certificate ? "domains.signingOwnerHint" : "certificateWorkspace.ownerHint")}</p>
+          </div>
           {!certificate && !plugins.isPending && owners.length === 0 ? (
             <p className="ops-muted" role="status">
               {t("certificateWorkspace.noOwner")}
             </p>
           ) : null}
-          {!certificate && (
-            <IqujiMultiSelect
-              clearLabel={t("domains.clear")}
-              label={t("domains.validateGateway")}
-              onChange={setServerIds}
-              options={servers.map((item) => ({ label: item.name, value: item.id }))}
-              placeholder={t("certificateWorkspace.gatewayPlaceholder")}
-              searchable
-              value={serverIds}
-            />
-          )}
-          {!certificate && servers.length === 0 ? (
+          {!certificate && server ? (
+            <IqujiField label={t("domains.validateGateway")}>
+              <strong>{server.name}</strong>
+            </IqujiField>
+          ) : null}
+          {!certificate && (!server || gatewayReady === false) ? (
             <p className="ops-muted" role="status">
               {t("certificateWorkspace.noGateway")}
             </p>

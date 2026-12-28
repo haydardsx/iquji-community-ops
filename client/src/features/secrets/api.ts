@@ -1,6 +1,7 @@
 import type { OperationRun, SecretAsset, SecretTag } from "@/contracts/types";
 import type { SecretDeletePreview } from "@/features/secrets/secrets-model";
 import { fetchJson } from "@/shared/api/client";
+import { isDevSecretPreviewId, updateDevSecretPreview } from "./secret-detail-dev-preview";
 
 export const SECRET_ASSETS_QUERY_KEY = ["secrets", "assets"] as const;
 
@@ -33,6 +34,10 @@ export function updateSecretAsset(
   assetId: string,
   input: { name?: string; description?: string; tagIds?: string[] },
 ) {
+  if (isDevSecretPreviewId(assetId)) {
+    const asset = updateDevSecretPreview(input);
+    if (asset) return Promise.resolve(asset);
+  }
   return fetchJson<SecretAsset>(`secrets/assets/${assetId}`, { method: "PUT", body: input });
 }
 

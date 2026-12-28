@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { GatewayHealth } from "@/contracts/gateway";
 import type { PluginInstance } from "@/contracts/plugins";
 import type { RuntimeCheck } from "@/features/servers/api";
+import { pluginInstancePresentation } from "./plugin-instance-presentation";
 import {
   aggregatePurposeState,
   pluginProbeChecks,
@@ -337,6 +338,18 @@ describe("插件详情目标", () => {
     }
   });
 
+  it("相同插件在一台主机有多条记录时必须指定实例", () => {
+    const second = { ...runtime, id: "another-instance" };
+    const all = [...instances, second];
+    expect(resolvePluginTarget(all, runtime.pluginId, runtime.serverId)).toEqual({
+      instance: undefined,
+      mismatch: true,
+    });
+    expect(resolvePluginTarget(all, runtime.pluginId, runtime.serverId, second.id).instance).toBe(
+      second,
+    );
+  });
+
   it("只有实例目标时定位其服务器，主动选择新服务器后按该服务器查找", () => {
     expect(resolvePluginTarget(instances, runtime.pluginId, undefined, otherServer.id)).toEqual({
       instance: otherServer,
@@ -349,5 +362,18 @@ describe("插件详情目标", () => {
     expect(resolvePluginTarget(instances, runtime.pluginId, "empty-server")).toMatchObject({
       mismatch: false,
     });
+  });
+});
+
+describe("FRPS 实例与隧道分开展示", () => {
+  it("待命时不会误报隧道运行，服务器探测结果优先于实例快照", () => {
+    const frps = instance("iquops-frps", { health: { status: "healthy", idle: true } });
+    expect(pluginInstancePresentation(frps).label).toBe("pluginPurpose.state.idle");
+    expect(pluginInstancePresentation(frps, { frpsStatus: "running" }).label).toBe(
+      "plugins.status.running",
+    );
+    expect(pluginInstancePresentation({ ...frps, requiresReauthorization: true }).label).toBe(
+      "pluginWorkspace.reauthorize",
+    );
   });
 });

@@ -1,295 +1,134 @@
 import { IqujiNotificationProvider, IqujiOverlayProvider } from "@iquji-community/web-component";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import {
-  type DependencyList,
-  type EffectCallback,
-  isValidElement,
-  type ReactElement,
-  type ReactNode,
-} from "react";
 import { describe, expect, it, vi } from "vitest";
-import type { Domain } from "@/contracts/types";
-import { DomainRedirectDrawer } from "@/features/domains/DomainRedirectDrawer";
-import { isEntityEditorLogNavigation } from "@/features/domains/use-entity-editor-guard";
+import type { GatewayRouteConfig } from "@/contracts/gateway";
 import { renderToStaticMarkup } from "@/test/render";
-import { pluginDeploymentEntries } from "./PluginDeploymentResources";
-import { TinySLBRedirects } from "./TinySLBManagedAccess";
-import { gatewaySectionSearch, TinySLBWorkspace } from "./TinySLBWorkspace";
+import { GatewayConsumerRoutes } from "./GatewayConsumerRoutes";
+import { GatewayRoutes } from "./GatewayRoutes";
+import { parseGatewayPrefill } from "./TinySLBWorkspace";
 
-const redirects = vi.hoisted(() => ({
-  active: false,
-  selected: null as Domain | null,
-  items: [] as Domain[],
-  effects: [] as (() => unknown)[],
-}));
+describe("网关部署地址预填", () => {
+  it("完整接收部署插件提供的多个运行地址", () => {
+    const result = parseGatewayPrefill(
+      JSON.stringify({
+        applicationId: "app_web",
+        applicationName: "静态网站",
+        name: "web",
+        upstreams: [
+          {
+            id: "web-a",
+            name: "web · http",
+            protocol: "http",
+            address: "192.0.2.10",
+            port: 8080,
+            weight: 2,
+          },
+          {
+            id: "web-b",
+            name: "web · http",
+            protocol: "http",
+            address: "192.0.2.11",
+            port: 8080,
+            weight: 1,
+          },
+        ],
+      }),
+    );
+    expect(result?.applicationId).toBe("app_web");
+    expect(result?.upstreams).toHaveLength(2);
+    expect(result?.upstreams[1]?.address).toBe("192.0.2.11");
+  });
 
-vi.mock("react", async (original) => {
-  const actual = await original<typeof import("react")>();
-  const { useState: readState, useRef: readRef, useEffect: runEffect } = actual;
-  return {
-    ...actual,
-    useState: (initial: unknown) =>
-      redirects.active
-        ? [
-            redirects.selected,
-            (next: Domain | null) => {
-              redirects.selected = next;
-            },
-          ]
-        : readState(initial),
-    useRef: (initial: unknown) => (redirects.active ? { current: initial } : readRef(initial)),
-    useEffect: (effect: EffectCallback, deps: DependencyList) =>
-      redirects.active ? redirects.effects.push(effect) : runEffect(effect, deps),
-  };
-});
-
-vi.mock("@tanstack/react-query", async (original) => {
-  const actual = await original<typeof import("@tanstack/react-query")>();
-  const query = actual.useQuery;
-  return {
-    ...actual,
-    useQuery: (options: Parameters<typeof actual.useQuery>[0]) =>
-      redirects.active ? { data: { items: redirects.items }, refetch: vi.fn() } : query(options),
-  };
-});
-
-vi.mock("@/shared/i18n", async (original) => {
-  const actual = await original<typeof import("@/shared/i18n")>();
-  const readLocale = actual.useI18n;
-  return {
-    ...actual,
-    useI18n: () => (redirects.active ? { t: (key: string) => key } : readLocale()),
-  };
+  it.each([
+    undefined,
+    "",
+    "not json",
+    "[]",
+    '{"applicationId":"app"}',
+  ])("忽略无效预填数据 %s", (value) => expect(parseGatewayPrefill(value)).toBeUndefined());
 });
 
 vi.mock("@tanstack/react-router", () => ({
-  useBlocker: () => ({ status: "idle", proceed: vi.fn(), reset: vi.fn() }),
   useNavigate: () => vi.fn(),
-  useRouter: () => ({ navigate: vi.fn() }),
+  useRouter: () => undefined,
 }));
-
-vi.mock("@/shared/operations/use-confirmed-operation", () => ({
-  useConfirmedOperation: () => ({
-    isPending: false,
-    submit: vi.fn(),
-    cancelPending: vi.fn(),
-    reset: vi.fn(),
-  }),
-}));
-
 vi.mock("@/shared/operations/operation-tracker", () => ({
   useOperationTracker: () => vi.fn(),
 }));
 
-const timestamp = "2026-01-01T00:00:00Z";
-
-function redirectView(domainId?: string) {
-  redirects.active = true;
-  try {
-    const view = TinySLBRedirects({ gateways: [], domainId });
-    for (const effect of redirects.effects.splice(0)) effect();
-    return view;
-  } finally {
-    redirects.active = false;
-  }
-}
-
-function elements(node: ReactNode): ReactElement<Record<string, unknown>>[] {
-  if (Array.isArray(node)) return node.flatMap(elements);
-  if (!isValidElement<Record<string, unknown>>(node)) return [];
-  return [node, ...elements(node.props.children as ReactNode)];
-}
-
-describe("TinySLBWorkspace 网关工作区布局", () => {
-  it("域名深链和记忆定位只标记列表，配置按钮独立打开编辑且刷新不重新打开", () => {
-    const domain = { id: "domain_example", name: "example.com" } as Domain;
-    redirects.items = [domain];
-    redirects.selected = null;
-    const initial = redirectView(domain.id);
-    expect(redirects.selected).toBeNull();
-    const row = elements(initial).find((item) => item.props["data-ops-guide-domain"] === domain.id);
-    expect(row?.props["data-selected"]).toBe(true);
-    expect(elements(initial).some((item) => item.type === DomainRedirectDrawer)).toBe(false);
-    const configure = elements(initial).find(
-      (item) => item.props.children === "slb.configureRedirect",
-    );
-    (configure?.props.onClick as () => void)();
-    const editing = elements(redirectView(domain.id)).find(
-      (item) => item.type === DomainRedirectDrawer,
-    );
-    expect(editing?.props.source).toBe(domain);
-    (editing?.props.onClose as () => void)();
-    redirects.items = [{ ...domain }];
-    redirectView(domain.id);
-    expect(redirects.selected).toBeNull();
-    redirectView("domain_missing");
-    expect(redirects.selected).toBeNull();
+it("按应用和消费方展示入口卡片，保留转发权重、操作引导与归属导航", () => {
+  const client = new QueryClient();
+  const server = {
+    id: "edge",
+    name: "网关",
+    publicHost: "192.0.2.1",
+    createdAt: "",
+    updatedAt: "",
+  };
+  const route: GatewayRouteConfig = {
+    id: "entry",
+    name: "站点入口",
+    applicationId: "site",
+    applicationName: "站点",
+    status: "active",
+    domainIds: ["domain"],
+    rules: [{ path: "/api", pathHandling: "preserve" }],
+    upstreams: [
+      { id: "one", name: "主服务", protocol: "http", address: "192.0.2.10", port: 80, weight: 3 },
+      { id: "two", name: "灰度", protocol: "https", address: "2001:db8::2", port: 443, weight: 1 },
+    ],
+  };
+  client.setQueryData(["gateway-routes", server.id], { items: [route] });
+  client.setQueryData(["projects"], { items: [{ id: "project", name: "示例项目" }] });
+  client.setQueryData(["project-applications", "project"], {
+    items: [{ id: "site", name: "站点", description: "站点前端", projectId: "project" }],
   });
-
-  it.each(["applications", "redirects"])("切换到 %s 关闭旧抽屉并保留日志和业务定位", (section) => {
-    const context = {
-      operationId: "run_example",
-      projectId: "project_example",
-      applicationId: "app_example",
-      deploymentId: "dep_example",
-      routeId: "route_example",
-      domainId: "domain_example",
-      serverId: "server_example",
-      instanceId: "instance_example",
-    };
-    expect(
-      gatewaySectionSearch(
-        { ...context, tab: "instances", section: "gateway", drawer: "install" },
-        section,
-      ),
-    ).toEqual({
-      ...context,
-      pluginId: "iquops-tinyslb",
-      tab: "access",
-      section,
-      drawer: undefined,
-    });
+  client.setQueryData(["domains"], {
+    items: [{ id: "domain", name: "demo.example.com", serverIds: [server.id] }],
   });
-
-  it("编辑跳转时允许同一上下文查看和关闭日志，切换页面或业务对象仍保护草稿", () => {
-    const current = {
-      pathname: "/plugins",
-      search: { pluginId: "iquops-tinyslb", section: "redirects", domainId: "domain_example" },
-    };
-    const logs = { ...current, search: { ...current.search, operationId: "run_example" } };
-    expect(isEntityEditorLogNavigation(current, logs)).toBe(true);
-    expect(isEntityEditorLogNavigation(logs, current)).toBe(true);
-    expect(isEntityEditorLogNavigation(current, { ...logs, pathname: "/domains" })).toBe(false);
-    expect(
-      isEntityEditorLogNavigation(current, {
-        ...logs,
-        search: { ...logs.search, domainId: "other_domain" },
-      }),
-    ).toBe(false);
-    expect(
-      isEntityEditorLogNavigation(current, {
-        ...logs,
-        search: { ...logs.search, section: "applications" },
-      }),
-    ).toBe(false);
-  });
-
-  it("将选中应用标题与描述区置于应用入口/域名跳转页签之上", () => {
-    const client = new QueryClient();
-    client.setQueryData(["servers"], { items: [] });
-    client.setQueryData(["plugins", "instances"], { items: [] });
-    client.setQueryData(["deployments", "project_1"], {
-      items: [
-        {
-          id: "dep_default",
-          deploymentId: "dep_default",
-          applicationId: "app_1",
-          projectId: "project_1",
-          name: "default",
-          createdAt: timestamp,
-          updatedAt: timestamp,
+  const external = {
+    id: "unknown",
+    applicationId: "proxy",
+    domains: [{ name: "build.example.com", tls: true }],
+    rules: [{ path: "/build" }],
+    targets: [],
+  };
+  client.setQueryData(["plugins", "gateway", server.id], {
+    status: {
+      routes: {
+        external,
+        build: {
+          ...external,
+          id: "build",
+          consumer: { pluginId: "iquops-deploy", kind: "jenkins-access", resourceId: "server" },
         },
-      ],
-    });
-    client.setQueryData(["project-applications", "project_1"], {
-      items: [
-        {
-          id: "app_1",
-          projectId: "project_1",
-          name: "demo-app",
-          createdAt: timestamp,
-          updatedAt: timestamp,
-        },
-      ],
-    });
-    client.setQueryData(["deployment-workspace", "dep_default"], {
-      project: {
-        id: "project_1",
-        name: "示例项目",
-        createdAt: timestamp,
-        updatedAt: timestamp,
       },
-      applications: [
-        {
-          id: "dep_default",
-          projectId: "project_1",
-          name: "default",
-          createdAt: timestamp,
-          updatedAt: timestamp,
-        },
-      ],
-      servers: [],
-      routes: [],
-      applicationDeploymentConfigs: [],
-    });
-    client.setQueryData(["domains"], { items: [] });
-
-    const html = renderToStaticMarkup(
-      <QueryClientProvider client={client}>
-        <IqujiOverlayProvider>
-          <IqujiNotificationProvider closeLabel="关闭">
-            <TinySLBWorkspace
-              applicationId="app_1"
-              deploymentId="dep_default"
-              projectId="project_1"
-              section="applications"
-            />
-          </IqujiNotificationProvider>
-        </IqujiOverlayProvider>
-      </QueryClientProvider>,
-    );
-
-    const headerIndex = html.indexOf("ops-plugin-application-context");
-    const tabsIndex = html.indexOf('data-ops-guide-tab="applications"');
-    const titleMatches = html.match(/class="ops-plugin-application-context"/g) ?? [];
-
-    expect(headerIndex).toBeGreaterThan(-1);
-    expect(tabsIndex).toBeGreaterThan(headerIndex);
-    expect(titleMatches).toHaveLength(1);
-    expect(html).toContain("<h2>default</h2>");
-    expect(html).toContain("管理此应用各部署的访问入口与直连端口。");
-    expect(html).toContain("ops-routes-panel__gateway-bar");
-    expect(html).toContain("ops-routes-panel__gateway-copy");
-    expect(html).toContain("ops-field-help-trigger");
-    expect(html).toContain("ops-slb-binding__select");
-    expect(html).not.toContain("绑定只保存入口配置，发布路由后才会更改远端转发。");
+    },
   });
-
-  it("路由入口树在仅含根路径时不展示冗余的 / 副文本，仅在子路径时保留展示", () => {
-    const deployment = {
-      id: "dep_default",
-      deploymentId: "dep_default",
-      applicationId: "app_1",
-      projectId: "project_1",
-      name: "default",
-      createdAt: timestamp,
-      updatedAt: timestamp,
-    };
-    const workspace = {
-      project: { id: "project_1", name: "示例项目", createdAt: timestamp, updatedAt: timestamp },
-      applications: [],
-      servers: [],
-      routes: [
-        {
-          id: "route_root",
-          applicationId: "dep_default",
-          domains: [{ name: "mail.example.invalid", tls: true }],
-          rules: [{ path: "/", pathHandling: "prefix" }],
-        },
-        {
-          id: "route_sub",
-          applicationId: "dep_default",
-          domains: [{ name: "api.example.invalid", tls: true }],
-          rules: [{ path: "/v1", pathHandling: "prefix" }],
-        },
-      ],
-      applicationDeploymentConfigs: [],
-    } as unknown as Parameters<typeof pluginDeploymentEntries>[2];
-
-    const entries = pluginDeploymentEntries("iquops-tinyslb", deployment, workspace, "未命名域名");
-    expect(entries).toEqual([
-      { id: "route_root", label: "mail.example.invalid", detail: "" },
-      { id: "route_sub", label: "api.example.invalid", detail: "/v1" },
-    ]);
-  });
+  const html = renderToStaticMarkup(
+    <QueryClientProvider client={client}>
+      <IqujiOverlayProvider>
+        <IqujiNotificationProvider closeLabel="关闭通知">
+          <GatewayRoutes server={server} />
+          <GatewayConsumerRoutes serverId={server.id} />
+        </IqujiNotificationProvider>
+      </IqujiOverlayProvider>
+    </QueryClientProvider>,
+  );
+  expect(html.match(/<article class="ops-gateway-route-card"/g)).toHaveLength(3);
+  expect(html).toContain("站点前端");
+  expect(html).toContain("站点入口");
+  expect(html).toContain("demo.example.com");
+  expect(html).toContain("/api");
+  expect(html).toContain("http://192.0.2.10:80 75%");
+  expect(html).toContain("https://[2001:db8::2]:443 25%");
+  for (const action of ["edit", "publish", "delete"]) {
+    expect(html).toContain(`data-ops-guide-action="gateway.route.${action}"`);
+  }
+  expect(html).toContain("https://build.example.com");
+  expect(html).toContain("无接流后端");
+  expect(html).toContain("未识别来源");
+  expect(html).toContain("技术信息");
+  expect(html).toContain("Jenkins 访问入口");
+  expect(html).toContain("前往所属插件");
 });

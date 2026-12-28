@@ -3,7 +3,6 @@ import { fetchJson } from "@/shared/api/client";
 import {
   bindJenkinsAccess,
   fetchJenkinsAccess,
-  isLegacyJenkinsGateway,
   unbindJenkinsAccess,
   validViewerPassword,
   verifiedJenkinsURL,
@@ -25,19 +24,6 @@ describe("Jenkins 访问入口", () => {
     expect(
       verifiedJenkinsURL({ ...state, status: "pending", url: "https://jenkins.example.org" }),
     ).toBe("");
-  });
-  it("既有跨机入口保留已核验地址，并识别为只读绑定", () => {
-    const access = {
-      status: "active" as const,
-      ready: true,
-      gatewayAvailable: true,
-      gatewayServerId: "old-gateway",
-      url: "https://jenkins.example.org/",
-    };
-    expect(isLegacyJenkinsGateway("build-server", access)).toBe(true);
-    expect(verifiedJenkinsURL(access)).toBe(access.url);
-    expect(isLegacyJenkinsGateway("old-gateway", access)).toBe(false);
-    expect(isLegacyJenkinsGateway("build-server", { ...access, status: "unbound" })).toBe(false);
   });
   it("按字符和 UTF-8 字节校验密码", () => {
     expect(validViewerPassword("示".repeat(12))).toBe(true);

@@ -1,34 +1,26 @@
-import {
-  IqujiButton,
-  IqujiInput,
-  IqujiSelect,
-  useIqujiNotification,
-} from "@iquji-community/web-component";
+import { useIqujiNotification } from "@iquji-community/web-component";
 import { IqujiSettingsLayout } from "@iquji-community/web-component/layouts";
 import {
-  IqujiSettingsContent,
   IqujiSettingsNav,
   type IqujiSettingsNavGroup,
 } from "@iquji-community/web-component/patterns";
-import { IqujiIcon, type IqujiIconName } from "@iquji-community/web-icons";
 import { useLocation, useNavigate } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { AppearanceSettingsSection } from "@/features/settings/AppearanceSettingsSection";
 import { AutomationSettings } from "@/features/settings/AutomationSettings";
 import { BackupMaintenanceSection } from "@/features/settings/BackupMaintenanceSection";
 import { GeneralSettingsSection } from "@/features/settings/GeneralSettingsSection";
+import { NetworkProxySection } from "@/features/settings/NetworkProxySection";
 import {
   desktopProxySettingsAvailable,
-  type NetworkCredentialAction,
-  type NetworkProxyMode,
-  type NetworkProxySettings,
+  proxyDraft,
+  proxySaveInput,
   readNetworkProxySettings,
   saveNetworkProxySettings,
 } from "@/features/settings/network-proxy";
 import { useAutomationScope } from "@/shared/desktop/automation-controls";
 import { type OpsMessageKey, useI18n } from "@/shared/i18n";
-import { SettingFieldLabel } from "@/shared/ui/field-help";
-import { RequestErrorNotice } from "@/shared/ui/request-error-notice";
+import { OpsIcon as IqujiIcon, type IqujiIconName } from "@/shared/ui/ops-icon";
 
 type SettingsCategory = "automation" | "appearance" | "general" | "network" | "backup";
 
@@ -57,6 +49,15 @@ const CATEGORY_DEFS: SettingsCategoryConfig[] = [
   },
 ];
 
+function proxyErrorMessage(error: unknown, fallback: string) {
+  return error &&
+    typeof error === "object" &&
+    "message" in error &&
+    typeof error.message === "string"
+    ? error.message
+    : fallback;
+}
+
 export function SettingsPage() {
   const notification = useIqujiNotification();
   const { t } = useI18n();
@@ -69,65 +70,50 @@ export function SettingsPage() {
 
   useAutomationScope("settings", "", activeCategory);
   const [searchQuery, setSearchQuery] = useState("");
-  const [proxyMode, setProxyMode] = useState<NetworkProxyMode>("direct");
-  const [proxyUrl, setProxyUrl] = useState("");
-  const [proxyUsername, setProxyUsername] = useState("");
-  const [proxyPassword, setProxyPassword] = useState("");
-  const [credentialAction, setCredentialAction] = useState<NetworkCredentialAction>("keep");
-  const [hasCredentials, setHasCredentials] = useState(false);
-  const [proxyAvailable, setProxyAvailable] = useState(false);
+  const [proxy, setProxy] = useState(() => proxyDraft());
+  const proxyAvailable = desktopProxySettingsAvailable();
   const [proxyLoading, setProxyLoading] = useState(true);
   const [proxySaving, setProxySaving] = useState(false);
   const [proxyError, setProxyError] = useState<string | null>(null);
   const [proxySaved, setProxySaved] = useState(false);
-
-  const applyProxySettings = useCallback((settings: NetworkProxySettings) => {
-    setProxyMode(settings.mode);
-    setProxyUrl(settings.url ?? "");
-    setHasCredentials(settings.hasCredentials);
-    setCredentialAction("keep");
-    setProxyUsername("");
-    setProxyPassword("");
-  }, []);
+  const onReadFailed = useEffectEvent((error: unknown) => {
+    setProxyError(proxyErrorMessage(error, t("network.proxyUnavailable")));
+  });
 
   useEffect(() => {
-    const available = desktopProxySettingsAvailable();
-    setProxyAvailable(available);
-    if (!available) {
+    if (!proxyAvailable) {
       setProxyLoading(false);
       return;
     }
+    let active = true;
     readNetworkProxySettings()
-      .then(applyProxySettings)
-      .catch((error: unknown) =>
-        setProxyError(error instanceof Error ? error.message : t("network.readFailed")),
-      )
-      .finally(() => setProxyLoading(false));
-  }, [applyProxySettings, t]);
+      .then((settings) => {
+        if (active) setProxy(proxyDraft(settings));
+      })
+      .catch((error: unknown) => {
+        if (active) onReadFailed(error);
+      })
+      .finally(() => {
+        if (active) setProxyLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [proxyAvailable]);
 
   const saveProxy = async () => {
-    if (!proxyAvailable || proxySaving) return;
+    if (!proxyAvailable || proxyLoading || proxySaving || proxyError) return;
     setProxySaving(true);
-    setProxyError(null);
     setProxySaved(false);
     try {
-      const settings = await saveNetworkProxySettings({
-        mode: proxyMode,
-        url: proxyMode === "manual" ? proxyUrl.trim() : null,
-        credentials: {
-          action: credentialAction,
-          ...(credentialAction === "replace"
-            ? { username: proxyUsername, password: proxyPassword }
-            : {}),
-        },
-      });
-      applyProxySettings(settings);
+      const settings = await saveNetworkProxySettings(proxySaveInput(proxy));
+      setProxy(proxyDraft(settings));
       setProxySaved(true);
       notification.open({ title: t("network.proxySaved"), tone: "success" });
     } catch (error) {
       notification.open({
         title: t("network.saveFailed"),
-        description: error instanceof Error ? error.message : t("common.opFailed"),
+        description: proxyErrorMessage(error, t("common.opFailed")),
         tone: "danger",
         duration: 0,
       });
@@ -195,151 +181,19 @@ export function SettingsPage() {
         {activeCategory === "general" ? <GeneralSettingsSection /> : null}
 
         {activeCategory === "network" ? (
-          <IqujiSettingsContent description={t("network.desc")} title={t("network.proxyTitle")}>
-            <div className="ops-settings-group">
-              <h3 className="ops-settings-group__title">{t("network.outboundPref")}</h3>
-              <div className="ops-settings-card">
-                <div className="ops-setting-row">
-                  <div className="ops-setting-row__meta">
-                    <SettingFieldLabel
-                      label={t("network.proxyMode")}
-                      help={t("network.proxyModeDesc")}
-                    />
-                  </div>
-                  <div className="ops-setting-row__control">
-                    <IqujiSelect
-                      aria-label={t("network.proxyMode")}
-                      disabled={!proxyAvailable || proxyLoading || proxySaving}
-                      onValueChange={(value) => {
-                        if (value) {
-                          const nextMode = value as NetworkProxyMode;
-                          setProxyMode(nextMode);
-                          if (nextMode !== "manual" && credentialAction === "replace") {
-                            setCredentialAction("keep");
-                          }
-                        }
-                      }}
-                      options={[
-                        { label: t("network.proxyDirect"), value: "direct" },
-                        { label: t("network.proxySystem"), value: "system" },
-                        { label: `${t("network.proxyManual")} (HTTP/SOCKS5)`, value: "manual" },
-                      ]}
-                      value={proxyMode}
-                    />
-                  </div>
-                </div>
-
-                {proxyMode === "manual" ? (
-                  <>
-                    <div className="ops-setting-row">
-                      <div className="ops-setting-row__meta">
-                        <span className="ops-setting-row__label">{t("network.proxyServer")}</span>
-                      </div>
-                      <div className="ops-setting-row__control">
-                        <IqujiInput
-                          aria-label={t("network.proxyServer")}
-                          disabled={!proxyAvailable || proxyLoading || proxySaving}
-                          onChange={(event) => setProxyUrl(event.target.value)}
-                          placeholder="http://127.0.0.1:7890"
-                          value={proxyUrl}
-                        />
-                      </div>
-                    </div>
-                    <div className="ops-setting-row">
-                      <div className="ops-setting-row__meta">
-                        <SettingFieldLabel
-                          label={t("network.proxyAuth")}
-                          help={t("network.proxyAuthDesc")}
-                        />
-                      </div>
-                      <div className="ops-setting-row__control">
-                        <IqujiSelect
-                          aria-label={t("network.proxyAuth")}
-                          disabled={!proxyAvailable || proxyLoading || proxySaving}
-                          onValueChange={(value) => {
-                            if (value) {
-                              setCredentialAction(value as NetworkCredentialAction);
-                              setProxySaved(false);
-                            }
-                          }}
-                          options={[
-                            {
-                              label: hasCredentials
-                                ? t("network.proxyAuthKeep")
-                                : t("network.proxyAuthKeep"),
-                              value: "keep",
-                            },
-                            { label: t("network.proxyAuthReplace"), value: "replace" },
-                            { label: t("network.proxyAuthClear"), value: "clear" },
-                          ]}
-                          value={credentialAction}
-                        />
-                      </div>
-                    </div>
-                    {credentialAction === "replace" ? (
-                      <>
-                        <div className="ops-setting-row">
-                          <div className="ops-setting-row__meta">
-                            <span className="ops-setting-row__label">{t("network.username")}</span>
-                          </div>
-                          <div className="ops-setting-row__control">
-                            <IqujiInput
-                              aria-label={t("network.username")}
-                              autoComplete="username"
-                              disabled={!proxyAvailable || proxyLoading || proxySaving}
-                              onChange={(event) => setProxyUsername(event.target.value)}
-                              value={proxyUsername}
-                            />
-                          </div>
-                        </div>
-                        <div className="ops-setting-row">
-                          <div className="ops-setting-row__meta">
-                            <span className="ops-setting-row__label">{t("network.password")}</span>
-                          </div>
-                          <div className="ops-setting-row__control">
-                            <IqujiInput
-                              aria-label={t("network.password")}
-                              autoComplete="new-password"
-                              disabled={!proxyAvailable || proxyLoading || proxySaving}
-                              onChange={(event) => setProxyPassword(event.target.value)}
-                              type="password"
-                              value={proxyPassword}
-                            />
-                          </div>
-                        </div>
-                      </>
-                    ) : null}
-                  </>
-                ) : null}
-
-                <div className="ops-setting-row">
-                  <div className="ops-setting-row__meta">
-                    <span className="ops-setting-row__label">{t("common.save")}</span>
-                    <span className="ops-setting-row__description">
-                      {proxyAvailable ? t("network.proxySaved") : t("network.proxyUnavailable")}
-                    </span>
-                  </div>
-                  <div className="ops-setting-row__control">
-                    <IqujiButton
-                      compact
-                      disabled={!proxyAvailable || proxyLoading || proxySaving}
-                      onClick={saveProxy}
-                      variant="primary"
-                    >
-                      {proxySaving
-                        ? t("common.saving")
-                        : proxySaved
-                          ? t("common.opCompleted")
-                          : t("network.saveProxy")}
-                    </IqujiButton>
-                  </div>
-                </div>
-              </div>
-            </div>
-            {proxyError ? (
-              <RequestErrorNotice title={t("common.opFailed")} message={proxyError} />
-            ) : null}
-          </IqujiSettingsContent>
+          <NetworkProxySection
+            draft={proxy}
+            available={proxyAvailable}
+            loading={proxyLoading}
+            saving={proxySaving}
+            saved={proxySaved}
+            error={proxyError}
+            onChange={(patch) => {
+              setProxySaved(false);
+              setProxy((current) => ({ ...current, ...patch }));
+            }}
+            onSave={saveProxy}
+          />
         ) : null}
 
         {activeCategory === "backup" ? <BackupMaintenanceSection /> : null}

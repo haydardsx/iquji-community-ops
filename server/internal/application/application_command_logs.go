@@ -29,7 +29,7 @@ func (r *Runtime) ApplicationCommandLogs(ctx context.Context, applicationID, slo
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		result.UnavailableReason = "APPLICATION_LOG_COMMAND_TIMEOUT"
 	}
-	if err.Error() == "APPLICATION_DEPLOYMENT_MANAGER_REQUIRED" || err.Error() == "APPLICATION_NOT_DEPLOYED" {
+	if applicationNotDeployed(err) {
 		result.Availability = "not_deployed"
 	}
 	return result, nil
@@ -45,11 +45,11 @@ func (r *Runtime) readApplicationCommandLogs(ctx context.Context, applicationID,
 		return errors.New("APPLICATION_NOT_FOUND")
 	}
 	config := findObjectBy(state.ApplicationDeploymentConfigs, "applicationId", applicationID)
-	command, ok := stringArguments(objectMapFromAny(config["swarmRuntime"])["logCommand"])
+	command, ok := stringArguments(objectMapFromAny(config["containerConfig"])["logCommand"])
 	if !ok {
 		return errors.New("APPLICATION_LOG_COMMAND_MISSING")
 	}
-	input, err := r.applicationServiceInput(ctx, applicationID, config)
+	input, err := r.applicationServiceInput(ctx, applicationID, activeGenerationConfig(app, config))
 	if err != nil {
 		return err
 	}
@@ -98,7 +98,14 @@ func applicationLogTarget(snapshot ApplicationRuntimeSnapshot, applicationID, sl
 				continue
 			}
 			running = true
-			if task.ID == taskID && task.NodeID != "" && task.ServerID != "" {
+			if task.ID != taskID || task.ServerID == "" {
+				continue
+			}
+			if snapshot.RuntimeKind == runtimeKindDocker {
+				if task.ServerID == snapshot.DeploymentManagerServerID && task.ID == service.ServiceID && containerIdentity.MatchString(task.ID) {
+					return TerminalTarget{ServerID: task.ServerID, ApplicationID: applicationID, ServiceID: service.ServiceID, TaskID: task.ID}, nil
+				}
+			} else if task.NodeID != "" {
 				return TerminalTarget{ServerID: task.ServerID, ApplicationID: applicationID, ServiceID: service.ServiceID, TaskID: task.ID, NodeID: task.NodeID}, nil
 			}
 		}
@@ -115,12 +122,18 @@ func applicationLogTarget(snapshot ApplicationRuntimeSnapshot, applicationID, sl
 
 // 限时器在容器内运行，用户关闭窗口或 SSH 连接中断时仍能回收查询进程。
 func runApplicationLogCommand(ctx context.Context, remote applicationServiceRemote, target TerminalTarget, slot string, argv, secrets []string, result *ApplicationServiceLogs) error {
-	id, err := resolveSwarmContainerID(ctx, remote, target)
-	if err != nil {
+	id := target.TaskID
+	if target.NodeID != "" {
+		resolved, err := resolveSwarmContainerID(ctx, remote, target)
+		if err != nil {
+			return errors.New("APPLICATION_LOG_REPLICA_CHANGED")
+		}
+		id = resolved
+	} else if id != target.ServiceID || !containerIdentity.MatchString(id) {
 		return errors.New("APPLICATION_LOG_REPLICA_CHANGED")
 	}
 	prefix := "docker exec " + id + " timeout "
-	if _, _, err = remote.Run(ctx, prefix+"--help", 8192); err != nil {
+	if _, _, err := remote.Run(ctx, prefix+"--help", 8192); err != nil {
 		return errors.New("APPLICATION_LOG_TIMEOUT_UNAVAILABLE")
 	}
 	deadline, _ := ctx.Deadline()

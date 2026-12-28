@@ -102,10 +102,13 @@ func validateRedirectDefinition(state domain.State, id string, draft domain.Obje
 func validateRedirectHostAvailable(state domain.State, source, draft domain.Object) error {
 	id, host := stringValue(source["id"]), stringValue(source["name"])
 	upgrade := draft["targetDomainId"] == id
-	for _, route := range state.Routes {
-		for _, snapshot := range possibleRouteSnapshots(route) {
-			for _, bound := range objectSlice(snapshot["domains"]) {
-				if (bound["id"] == id || bound["name"] == host) && (!upgrade || bound["tls"] != true) {
+	for _, route := range state.GatewayRoutes {
+		if route.ServerID != draft["gatewayServerId"] {
+			continue
+		}
+		for _, snapshot := range []domain.GatewayRouteRevision{route.Applied, route.Pending} {
+			for _, bound := range snapshot.Domains {
+				if (bound["id"] == id || bound["name"] == host) && (!upgrade || stringValue(bound["certificateId"]) == "") {
 					return errors.New("DOMAIN_REDIRECT_HOST_IN_USE")
 				}
 			}

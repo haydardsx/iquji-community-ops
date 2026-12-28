@@ -1,0 +1,398 @@
+/*
+ * Ops 全局视觉基线。
+ * 页面通过共享组件和页面类名统一使用同一套留白、层级、状态与交互反馈。
+ */
+
+/* 画布和三栏骨架 */
+.iquji-workbench-shell {
+  background: var(--iquji-color-canvas);
+  background-image: none;
+}
+
+.iquji-split-view__pane[data-pane="navigation"] {
+  background: var(--ops-color-sidebar);
+  border-inline-end-color: var(--ops-color-line);
+}
+
+.iquji-split-view__pane[data-pane="primary"] {
+  background: var(--iquji-appearance-surface, var(--iquji-color-surface));
+  backdrop-filter: var(--iquji-surface-backdrop-filter, none);
+}
+
+.iquji-navigation-rail {
+  background: var(--ops-color-rail);
+  border-inline-end-color: var(--ops-color-line);
+  padding-block: 16px;
+}
+
+.iquji-navigation-rail__item {
+  border-radius: var(--iquji-radius-md);
+  color: var(--iquji-color-muted);
+  transition:
+    background-color var(--iquji-motion-control) var(--iquji-ease-standard),
+    color var(--iquji-motion-control) var(--iquji-ease-standard);
+}
+
+.iquji-navigation-rail__item:hover:not(:disabled):not([data-active="true"]),
+.iquji-navigation-rail__item:focus-visible:not([data-active="true"]) {
+  background: color-mix(in srgb, var(--iquji-color-text) 5%, transparent);
+  color: var(--iquji-color-text);
+}
+
+.iquji-navigation-rail__item[data-active="true"] {
+  background: var(--iquji-color-accent-soft);
+  color: var(--iquji-color-accent);
+}
+
+/* 侧栏内容保留树状层级，不使用厚边框卡片。 */
+.ops-workspace-sidebar,
+.ops-master-sidebar,
+.ops-plugin-navigation {
+  background: transparent;
+}
+
+.ops-master-sidebar {
+  gap: 20px;
+  padding: 20px 16px;
+}
+
+.ops-master-sidebar__list {
+  gap: 3px;
+  padding: 0;
+}
+
+.ops-selection-card {
+  background: transparent;
+  border-color: transparent;
+  padding: 10px 12px;
+}
+
+.ops-selection-card:hover {
+  background: color-mix(in srgb, var(--iquji-color-text) 4%, transparent);
+  border-color: transparent;
+}
+
+.ops-selection-card[data-active="true"],
+.ops-workspace-sidebar .iquji-tree__row[aria-level="2"][aria-selected="true"] {
+  background: var(--iquji-color-accent-soft);
+  color: var(--iquji-color-accent-strong);
+  border-color: transparent;
+}
+
+/* 顶部栏与命令胶囊由 ops-appearance.css 统一定义。 */
+.ops-control-plane-status {
+  background: color-mix(in srgb, var(--iquji-color-surface) 82%, transparent);
+  border: 1px solid var(--ops-color-line);
+  border-radius: var(--iquji-radius-pill);
+  min-height: 32px;
+  padding-inline: 12px;
+}
+
+/* 所有页面统一标题层级和呼吸感 */
+.ops-page {
+  gap: var(--ops-section-gap);
+  padding-block: clamp(32px, 5vw, 56px);
+}
+
+.ops-workbench-scroll {
+  box-sizing: border-box;
+  margin-inline: auto;
+  max-width: 100%;
+  width: min(100%, var(--ops-content-max));
+}
+
+.iquji-page-header {
+  gap: 24px 48px;
+}
+
+.iquji-page-header h1 {
+  letter-spacing: -0.035em;
+}
+
+.iquji-page-header__description {
+  color: var(--iquji-color-muted);
+  line-height: 1.65;
+}
+
+/* 面板只保留一条发丝线，避免框中框和立体感。 */
+.iquji-panel,
+.iquji-surface,
+.iquji-table-frame,
+.ops-section-panel,
+.ops-config-card,
+.ops-workbench-box,
+.ops-project-group-card,
+.ops-template-card,
+.ops-plugin-catalog-card,
+.ops-asset-card {
+  background: var(--iquji-appearance-surface, var(--iquji-color-surface));
+  background-image: none;
+  backdrop-filter: var(--iquji-surface-backdrop-filter, none);
+  border-color: var(--ops-color-line);
+  border-radius: var(--iquji-radius-panel);
+  box-shadow: none;
+}
+
+.ops-section-panel,
+.ops-config-card {
+  padding: 0;
+}
+
+.ops-section-panel__body {
+  padding: 24px 28px;
+}
+
+/* 表格与属性区使用行分隔，扩大点击区域，机器值保持等宽。 */
+.iquji-table-frame th,
+.iquji-table-frame td,
+.ops-data-table th,
+.ops-data-table td {
+  border-bottom-color: var(--ops-color-line);
+  padding-block: 15px;
+}
+
+.iquji-table-frame th,
+.ops-data-table th {
+  background: var(--ops-color-sidebar);
+  color: var(--iquji-color-muted);
+  font-weight: 600;
+}
+
+.iquji-table-frame tbody tr:hover,
+.ops-data-table tr[data-clickable="true"]:hover {
+  background: color-mix(in srgb, var(--iquji-color-text) 2.5%, transparent);
+}
+
+.ops-property-row {
+  min-height: 72px;
+  padding: 18px 26px;
+}
+
+/* 分段导航与筛选器共享外框和选项的圆角。 */
+.iquji-tabs,
+.iquji-segmented {
+  border-radius: var(--iquji-radius-lg);
+}
+
+.iquji-tabs button,
+.iquji-segmented button {
+  border-radius: var(--iquji-radius-control);
+}
+
+.iquji-tabs:not(.iquji-tabs--segmented) {
+  background: var(--ops-color-rail);
+  border: 1px solid var(--ops-color-line);
+  gap: 4px;
+  padding: 4px;
+}
+
+.iquji-tabs:not(.iquji-tabs--segmented) button {
+  border: 0;
+  padding-inline: 18px;
+}
+
+.iquji-tabs:not(.iquji-tabs--segmented) button[aria-selected="true"] {
+  background: var(--iquji-appearance-surface, var(--iquji-color-surface));
+  box-shadow: var(--iquji-shadow-control);
+  color: var(--iquji-color-text);
+}
+
+.iquji-tabs--segmented {
+  padding: 4px;
+}
+
+.iquji-tabs.iquji-tabs--segmented button {
+  padding-inline: 18px;
+}
+
+/* 仅调整控件自身，保留状态徽章、搜索胶囊与圆形指示点。 */
+.iquji-icon-button {
+  --iquji-radius-control: var(--iquji-radius-sm);
+  --iquji-control-outline-radius: var(--iquji-radius-control);
+}
+
+.iquji-button--primary,
+.iquji-button-link--primary {
+  --iquji-control-outline-radius: calc(var(--iquji-radius-control) + var(--iquji-space-0-5));
+}
+
+/* 表单字段采用宽松属性行，输入控件去除默认立体效果。 */
+.iquji-input,
+.iquji-textarea,
+.iquji-select,
+.iquji-date-picker {
+  box-shadow: none;
+}
+
+.ops-form-section {
+  border-top-color: var(--ops-color-line);
+  padding-block: 24px;
+}
+
+.ops-form-section + .ops-form-section {
+  margin-top: 8px;
+}
+
+/* 监控指标按参考页的浅底和细分隔呈现。 */
+.iquji-button.ops-stat-modern {
+  background: var(--iquji-appearance-surface, var(--iquji-color-surface));
+  border-color: var(--ops-color-line);
+  box-shadow: none;
+}
+
+.iquji-button.ops-stat-modern:hover {
+  background: var(--iquji-color-surface-hover);
+  border-color: var(--ops-color-line-strong);
+}
+
+.ops-stat-modern[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--iquji-color-accent) 7%, var(--iquji-color-surface));
+  border-color: color-mix(in srgb, var(--iquji-color-accent) 18%, var(--ops-color-line));
+}
+
+.ops-project-group-card {
+  background: var(--iquji-appearance-surface, var(--iquji-color-surface));
+  border-color: var(--ops-color-line);
+  box-shadow: none;
+}
+
+.ops-project-group-card__header {
+  background: var(--iquji-appearance-surface, var(--iquji-color-surface));
+  border-bottom-color: var(--ops-color-line);
+  padding: 16px 20px;
+}
+
+/* 编辑区使用配置面板的分组样式。 */
+.ops-tunnel-config-editor {
+  background: var(--iquji-appearance-surface, var(--iquji-color-surface));
+  border-color: var(--ops-color-line);
+  box-shadow: none;
+}
+
+/* 侧栏只纵向滚动，滚动条显示规则由 ops-shell.css 统一维护。 */
+.ops-master-sidebar__list,
+.ops-workspace-sidebar,
+.iquji-split-view__pane[data-pane="navigation"] {
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+@media (max-width: 900px) {
+  .ops-home-card,
+  .ops-home-card--small,
+  .ops-home-card--large {
+    grid-column: span 12;
+  }
+}
+
+@media (max-width: 760px) {
+  .ops-page {
+    padding-block: 28px;
+  }
+
+  .ops-home-card,
+  .ops-home-card--small,
+  .ops-home-card--large {
+    padding: 22px 20px;
+  }
+}
+
+/* 插件工作区与设置页使用相同的居中阅读宽度。 */
+.ops-plugin-workspace__body > .ops-page,
+.ops-plugin-workspace__body > .ops-stack,
+.ops-plugin-workspace__body > .ops-plugin-extension-page,
+.ops-workbench__center > .ops-stack {
+  box-sizing: border-box;
+  margin-inline: auto;
+  max-width: min(100%, var(--ops-content-max));
+  width: 100%;
+}
+
+.iquji-settings__navigation {
+  background: var(--ops-color-sidebar);
+  border-inline-end: 1px solid var(--ops-color-line);
+}
+
+.iquji-settings__content {
+  background: var(--iquji-appearance-surface, var(--iquji-color-surface));
+  backdrop-filter: var(--iquji-surface-backdrop-filter, none);
+  overflow-x: hidden;
+}
+
+.iquji-settings-content {
+  margin-inline: auto;
+  max-width: min(100%, var(--ops-content-max));
+  width: 100%;
+}
+
+/* 分段筛选控件与页面标签使用同一胶囊形态。 */
+.iquji-segmented {
+  background: var(--ops-color-rail);
+  border-color: var(--ops-color-line);
+  gap: 4px;
+  padding: 4px;
+}
+
+.iquji-segmented.iquji-segmented button {
+  padding-inline: 14px;
+}
+
+.iquji-segmented button[aria-pressed="true"] {
+  background: var(--iquji-appearance-surface, var(--iquji-color-surface));
+  box-shadow: var(--iquji-shadow-control);
+  color: var(--iquji-color-text);
+}
+
+/* 弱化设置分组中重复嵌套的边框层次。 */
+.iquji-settings-section__rows {
+  background: var(--iquji-appearance-surface, var(--iquji-color-surface));
+  background-image: none;
+  border-color: var(--ops-color-line);
+  box-shadow: none;
+}
+
+.iquji-settings-row + .iquji-settings-row {
+  border-top-color: var(--ops-color-line);
+}
+
+/* 插件、域名和凭据行使用与项目树一致的浅色 hover。 */
+.ops-plugin-server-resource__button,
+.ops-plugin-resource-row,
+.ops-domain-tree-toggle {
+  transition:
+    background-color var(--iquji-motion-control) var(--iquji-ease-standard),
+    color var(--iquji-motion-control) var(--iquji-ease-standard);
+}
+
+.ops-plugin-server-resource__button:hover {
+  background: color-mix(in srgb, var(--iquji-color-text) 4%, transparent);
+}
+
+.ops-plugin-server-resource__button[aria-pressed="true"] {
+  background: var(--iquji-color-accent-soft);
+  color: var(--iquji-color-accent-strong);
+}
+
+/* 页面内容采用一致的字体抗锯齿与数字对齐。 */
+body {
+  -webkit-font-smoothing: antialiased;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 横向滚动仅留给明确需要展示宽表格的内部容器。 */
+.ops-workbench-fill,
+.ops-workspace-sidebar,
+.ops-plugin-navigation,
+.ops-plugin-workspace__body,
+.iquji-settings__navigation,
+.iquji-settings__content {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.ops-workspace-sidebar,
+.ops-plugin-navigation,
+.iquji-settings__navigation {
+  overflow-x: hidden;
+}

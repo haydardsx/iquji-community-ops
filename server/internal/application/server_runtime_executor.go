@@ -211,11 +211,14 @@ func (e *SystemServerRuntimeExecutor) InstallDockerEngine(ctx context.Context, i
 		// 插件首次安装不覆盖已有或失联的 Docker，也不删除其它容器运行时的软件包。
 		script = dockerInitializationScript(script)
 	}
+	// 安装命令也能修复已有引擎，只有执行前明确缺失才能认定为新装。
+	presence, presenceErr := remoteOutput(ctx, client, dockerPresenceCommand)
 	version, err := remoteOutput(ctx, client, script)
 	if err != nil {
 		return nil, fmt.Errorf("REMOTE_DOCKER_INSTALL_FAILED: %w", err)
 	}
 	version = lastNonEmptyLine(version)
+	newInstallation := presenceErr == nil && presence == "missing" && version != ""
 	if version == "" {
 		version = "installed"
 	}
@@ -223,6 +226,7 @@ func (e *SystemServerRuntimeExecutor) InstallDockerEngine(ctx context.Context, i
 		return nil, err
 	}
 	return domain.Object{
+		"dockerNewInstallation": newInstallation,
 		"metrics": domain.Object{
 			"ssh":                       true,
 			"docker":                    true,
@@ -497,7 +501,6 @@ func dockerRepoBaseURLs(server domain.Object) []string {
 }
 
 func (e *SystemServerRuntimeExecutor) UninstallDockerEngine(ctx context.Context, input ServerRuntimeExecutionInput) (domain.Object, error) {
-	startedAt := domain.Now()
 	input = withServerRuntimeLogStep(input)
 	client, err := sshClient(ctx, input.Server, input.SSHKey)
 	if err != nil {
@@ -513,11 +516,13 @@ func (e *SystemServerRuntimeExecutor) UninstallDockerEngine(ctx context.Context,
 	if _, err := remoteOutput(ctx, client, dockerUninstallScript()); err != nil {
 		return nil, fmt.Errorf("REMOTE_DOCKER_UNINSTALL_FAILED: %w", err)
 	}
+	// 以卸载后的核验时间排序，避免卸载期间的旧探测遮住最终缺失事实。
+	checkedAt := domain.Now()
 	presence, err := remoteOutput(ctx, client, dockerPresenceCommand)
 	if err != nil || presence != "missing" {
 		return nil, errors.New("REMOTE_DOCKER_POST_UNINSTALL_UNVERIFIED")
 	}
-	return domain.Object{"checkedAt": startedAt,
+	return domain.Object{"checkedAt": checkedAt,
 		"metrics": domain.Object{
 			"ssh":          true,
 			"docker":       false,

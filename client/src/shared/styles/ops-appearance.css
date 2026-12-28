@@ -1,0 +1,317 @@
+/*
+ * Ops 应用外观覆写：毛玻璃顶栏、命令胶囊、导航轨与项目树、
+ * 胶囊分段导航和设置导航层级。
+ * 这里只选择应用实际使用的公开组件类，不修改共享包；能用 token 表达的部分一律回到 theme-override.css。
+ */
+
+/* --------------------------------------------------------------------------
+   顶部栏：半透明底 + 细磨砂，边界交给一条发丝线。
+   -------------------------------------------------------------------------- */
+.iquji-window-title-bar,
+.iquji-split-view__toolbar {
+  background: color-mix(in srgb, var(--iquji-color-surface) 76%, transparent);
+  border-bottom: 1px solid var(--iquji-color-border);
+  -webkit-backdrop-filter: blur(var(--iquji-blur-md)) saturate(140%);
+  backdrop-filter: blur(var(--iquji-blur-md)) saturate(140%);
+}
+
+/* macOS 原生标题栏将品牌、搜索和状态固定在同一条 56px 横栏中。 */
+.iquji-window-title-bar {
+  /* 在左列内为原生三键留出边距，保留三键和品牌之间的可拖动区域。 */
+  --ops-titlebar-group-gap: var(--iquji-space-4);
+  --ops-window-controls-space: calc(var(--iquji-space-5) + 60px + var(--ops-titlebar-group-gap));
+  align-items: center;
+  display: grid;
+  gap: var(--iquji-space-3);
+  grid-template-columns: minmax(0, 1fr) min(360px, 34vw) minmax(0, 1fr);
+  height: 56px;
+  min-height: 56px;
+  padding-inline: 0;
+  /* 补齐下边框占用的高度，使内容与原生按钮的中心都在 28px。 */
+  padding-block-start: 1px;
+}
+
+.iquji-window-title-bar__leading,
+.iquji-window-title-bar__actions {
+  min-width: 0;
+}
+
+.iquji-window-title-bar__leading {
+  gap: var(--ops-titlebar-group-gap);
+  justify-self: start;
+  margin-inline-start: var(--ops-window-controls-space);
+}
+
+.ops-titlebar-history {
+  align-items: center;
+  display: inline-flex;
+  flex: none;
+  gap: var(--iquji-space-2);
+}
+
+.iquji-window-title-bar__actions {
+  justify-content: flex-end;
+  justify-self: end;
+  margin-inline-end: var(--iquji-space-2);
+  overflow: visible;
+}
+
+.iquji-window-title-bar__center {
+  justify-content: center;
+  overflow: hidden;
+  padding-block: 0;
+}
+
+.ops-titlebar-brand {
+  color: var(--iquji-color-text);
+  flex: none;
+  font-size: var(--iquji-font-size-body-md);
+  font-weight: var(--iquji-font-weight-semibold);
+  letter-spacing: -0.015em;
+  white-space: nowrap;
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .iquji-window-title-bar,
+  .iquji-split-view__toolbar {
+    background: var(--iquji-color-surface);
+  }
+}
+
+/* 原生标题栏接管分栏按钮，其他平台继续使用工作台工具栏。 */
+.iquji-window-title-bar + .iquji-workbench-shell__body
+  > .iquji-workbench-shell__content
+  > .iquji-split-view
+  > .iquji-split-view__toolbar {
+  display: none;
+}
+
+@media (max-width: 1060px) {
+  .iquji-window-title-bar__leading,
+  .ops-titlebar-history {
+    gap: var(--iquji-space-1);
+  }
+}
+
+.iquji-split-view__toolbar {
+  position: relative;
+  z-index: var(--iquji-z-sticky);
+  /* 顶栏操作收缩到可用宽度，禁止把整个工作区带出横向滚动。 */
+  overflow-x: hidden;
+}
+
+.iquji-split-view__toolbar .iquji-split-view__actions {
+  align-items: center;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: visible;
+  padding: 0;
+}
+
+/* 左：历史与标题；中：命令胶囊；右：教程、状态与页面动作。 */
+.ops-topbar {
+  align-items: center;
+  box-sizing: border-box;
+  display: grid;
+  gap: var(--iquji-space-3);
+  grid-template-columns: minmax(0, 1fr) min(360px, 34vw) minmax(0, 1fr);
+  min-width: 0;
+  padding-inline: var(--iquji-space-1);
+  width: 100%;
+}
+
+.ops-topbar__leading,
+.ops-topbar__trailing {
+  align-items: center;
+  display: flex;
+  gap: var(--iquji-space-1);
+  min-width: 0;
+}
+
+.ops-topbar__trailing {
+  justify-content: flex-end;
+}
+
+.ops-topbar__center {
+  display: flex;
+  justify-content: center;
+  min-width: 0;
+}
+
+/* 居中命令胶囊：保持输入框的克制外观，不做重投影。 */
+.ops-command-trigger.iquji-button {
+  background: var(--iquji-color-surface);
+  border: 1px solid var(--iquji-color-border);
+  border-radius: var(--iquji-radius-pill);
+  box-shadow: none;
+  color: var(--iquji-color-muted);
+  font-size: var(--iquji-font-size-body-sm);
+  font-weight: var(--iquji-font-weight-regular);
+  gap: var(--iquji-space-2);
+  height: 34px;
+  justify-content: flex-start;
+  max-width: 360px;
+  min-height: 34px;
+  padding: 0 var(--iquji-space-2) 0 var(--iquji-space-3);
+  width: min(100%, 34vw);
+}
+
+.ops-command-trigger.iquji-button:hover {
+  background: var(--iquji-color-surface-muted);
+  border-color: var(--iquji-color-border-strong);
+  color: var(--iquji-color-text);
+}
+
+.ops-command-trigger__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ops-command-kbd {
+  background: var(--iquji-color-surface-muted);
+  border: 1px solid var(--iquji-color-border);
+  border-radius: var(--iquji-radius-xs);
+  color: var(--iquji-color-subtle);
+  flex: none;
+  font-family: var(--iquji-font-mono);
+  font-size: var(--iquji-font-size-micro);
+  line-height: 1.4;
+  margin-inline-start: auto;
+  padding: 0 var(--iquji-space-1-5);
+}
+
+/* --------------------------------------------------------------------------
+   导航轨：极浅灰底，选中态只用柔和色块和图标颜色表达。
+   -------------------------------------------------------------------------- */
+.iquji-navigation-rail {
+  background: var(--iquji-color-surface-muted);
+}
+
+.iquji-navigation-rail__item[data-active="true"] {
+  background: var(--iquji-color-accent-soft);
+  color: var(--iquji-color-accent-strong);
+}
+
+/* 导航轨与主画布之间保留一条发丝分隔，避免灰底直接贴到白色内容。 */
+.iquji-split-view__pane[data-pane="navigation"] {
+  border-inline-end: 1px solid var(--iquji-color-border);
+}
+
+/* --------------------------------------------------------------------------
+   项目树：二级应用用发丝引导线表达层级，最终可进入的叶子行保留克制选中态。
+   -------------------------------------------------------------------------- */
+.ops-workspace-sidebar .iquji-tree__row[aria-level="2"] {
+  position: relative;
+}
+
+.ops-workspace-sidebar .iquji-tree__row[aria-level="2"]::before {
+  background: var(--iquji-color-border);
+  content: "";
+  inset-block: 0;
+  inset-inline-start: calc(var(--iquji-space-2) + 12px);
+  pointer-events: none;
+  position: absolute;
+  width: 1px;
+}
+
+.ops-workspace-sidebar .iquji-tree__row[aria-level="2"]::after {
+  background: var(--iquji-color-border);
+  bottom: 50%;
+  content: "";
+  height: 1px;
+  inset-inline-start: calc(var(--iquji-space-2) + 12px);
+  pointer-events: none;
+  position: absolute;
+  width: 8px;
+}
+
+.ops-workspace-sidebar .iquji-tree__row[aria-level="1"] {
+  background: transparent;
+  box-shadow: none;
+}
+
+/* --------------------------------------------------------------------------
+   胶囊分段导航：激活项白底凸起，替换传统下划线 Tab。
+   -------------------------------------------------------------------------- */
+.iquji-tabs--segmented {
+  background: var(--iquji-color-surface-muted);
+  border: 1px solid var(--iquji-color-border);
+  padding: 3px;
+}
+
+.iquji-tabs--segmented button {
+  padding-inline: var(--iquji-space-3-5);
+}
+
+.iquji-tabs--segmented button[aria-selected="true"] {
+  background: var(--iquji-color-surface-raised);
+  box-shadow: var(--iquji-shadow-control);
+  color: var(--iquji-color-text);
+}
+
+/* --------------------------------------------------------------------------
+   设置导航：与工作区侧栏同层级的浅灰底和细指示条。
+   -------------------------------------------------------------------------- */
+.iquji-settings__navigation {
+  background: var(--iquji-color-canvas);
+}
+
+.iquji-settings-nav__item[data-active="true"] {
+  position: relative;
+}
+
+.iquji-settings-nav__item[data-active="true"]::before {
+  background: var(--iquji-color-accent);
+  border-radius: var(--iquji-radius-pill);
+  content: "";
+  height: 14px;
+  inset-block: 0;
+  inset-inline-start: 0;
+  margin-block: auto;
+  position: absolute;
+  width: 2px;
+}
+
+/* 窄屏：命令胶囊收成图标，避免挤压标题与动作。 */
+@media (max-width: 900px) {
+  .iquji-window-title-bar,
+  .ops-topbar {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  }
+  .ops-command-trigger.iquji-button {
+    justify-content: center;
+    max-width: none;
+    padding: 0;
+    width: var(--iquji-density-control-height-compact);
+  }
+
+  .ops-command-trigger__label,
+  .ops-command-kbd {
+    display: none;
+  }
+
+  .iquji-tabs--segmented button {
+    padding-inline: var(--iquji-space-2);
+  }
+}
+
+@media (max-width: 760px) {
+  .ops-topbar {
+    gap: var(--iquji-space-1);
+  }
+
+  .iquji-window-title-bar {
+    gap: var(--iquji-space-1);
+  }
+
+  .ops-titlebar-brand {
+    display: none;
+  }
+}
+
+@media (max-width: 460px) {
+  .iquji-window-title-bar {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+}

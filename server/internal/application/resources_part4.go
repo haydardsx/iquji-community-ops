@@ -14,15 +14,13 @@ func findDeleteTarget(state domain.State, targetKind string, targetID string) do
 	case "project":
 		return findObject(state.Projects, targetID)
 	case "application":
-		return findObject(state.Applications, targetID)
+		return findObject(state.ApplicationAssets, targetID)
 	case "release_plan":
 		return findObject(state.ReleasePlans, targetID)
 	case "server":
 		return findObject(state.Servers, targetID)
 	case "secret_asset":
 		return findObject(state.SecretAssets, targetID)
-	case "route":
-		return findObject(state.Routes, targetID)
 	case "domain":
 		return findObject(state.Domains, targetID)
 	case "certificate":
@@ -54,8 +52,6 @@ func deleteImpactKey(targetKind string) string {
 		return "servers"
 	case "secret_asset":
 		return "secretAssets"
-	case "route":
-		return "routes"
 	case "domain":
 		return "domains"
 	case "certificate":
@@ -240,108 +236,28 @@ func applicationDetailFromState(state domain.State, applicationID string) domain
 	result["project"] = findObject(state.Projects, projectID)
 	config := findObjectBy(state.ApplicationDeploymentConfigs, "applicationId", applicationID)
 	if config == nil {
-		config = defaultDeploymentConfig(applicationID, projectID, []string{})
+		config = defaultDeploymentConfig(applicationID)
 	}
 	result["deploymentConfig"] = config
 	result["applicationInstances"] = filterObjectsBy(state.ApplicationInstances, "applicationId", applicationID)
-	routes := filterObjectsBy(state.Routes, "applicationId", applicationID)
-	result["routes"] = routes
-	result["certificates"] = certificatesForRoutes(state, routes)
-	result["domains"] = domainsForRoutes(routes)
-	result["deploymentNodes"] = placementServerIDs(config)
+	result["deploymentNodes"] = serviceServerIDs(config)
 	return result
 }
 
-func domainsForRoutes(routes []domain.Object) []domain.Object {
-	seen := map[string]bool{}
-	result := []domain.Object{}
-	for _, route := range routes {
-		for _, domainItem := range objectSlice(route["domains"]) {
-			id := stringValue(domainItem["id"])
-			if id == "" || seen[id] {
-				continue
-			}
-			seen[id] = true
-			result = append(result, domainItem)
-		}
-	}
-	return result
-}
-
-func certificatesForRoutes(state domain.State, routes []domain.Object) []domain.Object {
-	seen := map[string]bool{}
-	result := []domain.Object{}
-	for _, domainItem := range domainsForRoutes(routes) {
-		certificateID := stringValue(domainItem["certificateId"])
-		if certificateID == "" || seen[certificateID] {
-			continue
-		}
-		if certificate := findObject(state.Certificates, certificateID); certificate != nil {
-			seen[certificateID] = true
-			result = append(result, certificate)
-		}
-	}
-	return result
-}
-
-func normalizeRouteObject(item domain.Object, state *domain.State) domain.Object {
-	application := findObject(state.Applications, stringValue(item["applicationId"]))
-	item["projectId"] = application["projectId"]
-	domains := []domain.Object{}
-	for _, bound := range objectSlice(item["domains"]) {
-		if asset := findObject(state.Domains, stringValue(bound["id"])); asset != nil {
-			domains = append(domains, cloneObject(asset))
-		}
-	}
-	item["domains"] = domains
-	item["services"] = objectSlice(item["services"])
-	item["rules"] = objectSlice(item["rules"])
-	item["status"] = firstNonEmptyString(stringValue(item["status"]), "pending")
-	item["accessibleUrls"] = routeAccessibleURLs(domains, objectSlice(item["rules"]))
-	for _, key := range []string{"domainIds", "pathPrefix", "serviceName", "protocol", "service", "traefikLocator"} {
-		delete(item, key)
-	}
-	return item
-}
-
-func routeAccessibleURLs(domains []domain.Object, rules []domain.Object) []string {
-	result := []string{}
-	for _, domainItem := range domains {
-		host := stringValue(domainItem["name"])
-		if host == "" {
-			continue
-		}
-		for _, rule := range rules {
-			path := firstNonEmptyString(stringValue(rule["path"]), "/")
-			if !strings.HasPrefix(path, "/") {
-				path = "/" + path
-			}
-			scheme := "http"
-			if stringValue(domainItem["certificateId"]) != "" {
-				scheme = "https"
-			}
-			result = append(result, scheme+"://"+host+path)
-		}
-	}
-	return result
-}
-
-func defaultDeploymentConfig(applicationID string, projectID string, serverIDs []string) domain.Object {
+func defaultDeploymentConfig(applicationID string) domain.Object {
 	return domain.Object{
 		"id":                        domain.NewID("depconf"),
 		"applicationId":             applicationID,
 		"buildServerId":             "",
 		"deploymentManagerServerId": "",
-		"placement": domain.Object{
-			"eligibleServerIds": append([]string{}, serverIDs...),
-		},
-		"environmentVariables": []domain.Object{},
-		"deliveryConfig":       defaultDeliveryConfig(applicationID),
-		"swarmRuntime":         defaultSwarmRuntime(applicationID, serverIDs),
-		"buildConfig":          defaultBuildConfig(),
-		"imageRetentionPolicy": domain.Object{"minRetainedImages": 2},
-		"createdAt":            domain.Now(),
-		"updatedAt":            domain.Now(),
+		"services":                  []domain.Object{},
+		"environmentVariables":      []domain.Object{},
+		"deliveryConfig":            defaultDeliveryConfig(applicationID),
+		"containerConfig":           defaultContainerConfig(),
+		"buildConfig":               defaultBuildConfig(),
+		"imageRetentionPolicy":      domain.Object{"minRetainedImages": 2},
+		"createdAt":                 domain.Now(),
+		"updatedAt":                 domain.Now(),
 	}
 }
 
@@ -359,21 +275,10 @@ func defaultDeliveryConfig(applicationID string) domain.Object {
 	}
 }
 
-func defaultSwarmRuntime(applicationID string, serverIDs []string) domain.Object {
-	serverID := firstString(serverIDs)
-	serviceName := safeName(applicationID)
+func defaultContainerConfig() domain.Object {
 	return domain.Object{
-		"ports":          []domain.Object{{"name": "web", "protocol": "http", "targetPort": 80}},
-		"overlayNetwork": "iquops-public",
-		"volumes":        []string{},
-		"services": []domain.Object{{
-			"slotKey":     "web",
-			"serverId":    serverID,
-			"serviceName": serviceName,
-			"replicas":    1,
-		}},
-		"updateConfig":   domain.Object{"parallelism": 1, "order": "start-first", "failureAction": "rollback"},
-		"rollbackConfig": domain.Object{"parallelism": 1, "order": "stop-first"},
+		"ports":   []domain.Object{{"name": "web", "protocol": "http", "targetPort": 80}},
+		"volumes": []domain.Object{},
 	}
 }
 
@@ -389,19 +294,16 @@ func defaultBuildConfig() domain.Object {
 }
 
 func releasePlanBuildSnapshot(application domain.Object, config domain.Object) domain.Object {
-	if isContainerSource(objectMapFromAny(config["sourceConfig"])) {
-		return containerBuildSnapshot(config)
+	snapshot := containerBuildSnapshot(config)
+	if !isContainerSource(objectMapFromAny(config["sourceConfig"])) {
+		snapshot["executor"], snapshot["builder"] = "jenkins", "jenkins"
+		snapshot["buildServerId"] = stringValue(config["buildServerId"])
+		snapshot["deliveryConfig"] = firstNonNil(config["deliveryConfig"], defaultDeliveryConfig(stringValue(application["id"])))
+		snapshot["buildConfig"] = firstNonNil(config["buildConfig"], defaultBuildConfig())
+		snapshot["sourceSnapshot"] = releaseSourceSnapshot(objectMapFromAny(config["sourceConfig"]))
+		snapshot["imageRetentionPolicy"] = firstNonNil(config["imageRetentionPolicy"], domain.Object{"minRetainedImages": 2})
 	}
-	return domain.Object{
-		"executor":             "jenkins",
-		"builder":              "jenkins",
-		"buildServerId":        stringValue(config["buildServerId"]),
-		"deliveryConfig":       firstNonNil(config["deliveryConfig"], defaultDeliveryConfig(stringValue(application["id"]))),
-		"swarmRuntime":         firstNonNil(config["swarmRuntime"], defaultSwarmRuntime(stringValue(application["id"]), placementServerIDs(config))),
-		"buildConfig":          firstNonNil(config["buildConfig"], defaultBuildConfig()),
-		"sourceSnapshot":       releaseSourceSnapshot(objectMapFromAny(config["sourceConfig"])),
-		"imageRetentionPolicy": firstNonNil(config["imageRetentionPolicy"], domain.Object{"minRetainedImages": 2}),
-	}
+	return snapshot
 }
 
 func releaseSourceSnapshot(source domain.Object) domain.Object {

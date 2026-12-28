@@ -1,4 +1,4 @@
-import { IqujiButton, IqujiDialog, IqujiField, IqujiInput } from "@iquji-community/web-component";
+import { IqujiButton, IqujiField, IqujiInput } from "@iquji-community/web-component";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { z } from "zod";
@@ -10,8 +10,11 @@ import { useEntityEditorGuard } from "@/features/domains/use-entity-editor-guard
 import { useAutomationForm } from "@/shared/desktop/automation-controls";
 import { useI18n } from "@/shared/i18n";
 import { useConfirmedOperation } from "@/shared/operations/use-confirmed-operation";
+import { FormDialog } from "@/shared/ui/form-dialog";
+import { OpsIcon } from "@/shared/ui/ops-icon";
 import { CertificatePluginConfig } from "./CertificatePluginConfig";
 import { certificateAccountsQueryKey, saveCertificateAccount } from "./certificate-accounts-api";
+import "./certificate-forms.css";
 
 const defaultConfig = {
   provider: "letsencrypt",
@@ -93,7 +96,8 @@ export function CertificateAccountDialog({
   );
   return (
     <>
-      <IqujiDialog
+      <FormDialog
+        className="ops-certificate-account-dialog"
         open
         title={t(account ? "certificateAccount.edit" : "certificateAccount.create")}
         description={t("certificateAccount.formHint")}
@@ -120,7 +124,11 @@ export function CertificateAccountDialog({
           </div>
         }
       >
-        <div className="ops-form-stack" data-ops-guide-dialog data-ops-guide-account={account?.id}>
+        <div
+          className="ops-form-stack ops-certificate-account-editor"
+          data-ops-guide-dialog
+          data-ops-guide-account={account?.id}
+        >
           <IqujiField label={t("certificateAccount.name")}>
             <IqujiInput
               value={name}
@@ -131,7 +139,12 @@ export function CertificateAccountDialog({
               data-ops-guide-field="name"
             />
           </IqujiField>
-          {account?.inUse ? <p className="ops-muted">{t("certificateAccount.inUseHint")}</p> : null}
+          {account?.inUse ? (
+            <div className="ops-certificate-form-notice">
+              <OpsIcon decorative name="circle-alert" size={14} />
+              <p>{t("certificateAccount.inUseHint")}</p>
+            </div>
+          ) : null}
           <fieldset
             className="ops-plugin-instance-config"
             data-ops-guide-field="config"
@@ -145,7 +158,7 @@ export function CertificateAccountDialog({
             />
           </fieldset>
         </div>
-      </IqujiDialog>
+      </FormDialog>
       {guard.confirmation}
     </>
   );

@@ -1,27 +1,17 @@
-import { IqujiBadge, IqujiButton, IqujiIconButton } from "@iquji-community/web-component";
-import {
-  IqujiDataTable,
-  type IqujiDataTableColumn,
-} from "@iquji-community/web-component/data-table";
+import { IqujiButton, IqujiIconButton } from "@iquji-community/web-component";
 import { IqujiConfirmDialog } from "@iquji-community/web-component/patterns";
-import { IqujiIcon } from "@iquji-community/web-icons";
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
-import type { Deployment } from "@/contracts/deployments";
 import type { Application } from "@/contracts/types";
-import { fetchDeployments } from "@/features/deployments/api";
 import { useAutomationOpener, useAutomationScope } from "@/shared/desktop/automation-controls";
 import { useI18n } from "@/shared/i18n";
+import { OpsIcon as IqujiIcon } from "@/shared/ui/ops-icon";
+import { RecordSnippet } from "@/shared/ui/record-snippet";
 import { useOperationError } from "@/shared/ui/use-operation-feedback";
 import { ApplicationDialog } from "./ApplicationDialog";
-import {
-  AssetFactsCard,
-  AssetOverviewSection,
-  AssetOverviewTableSlot,
-} from "./AssetOverviewSection";
+import { AssetFactsCard, AssetOverviewSection } from "./AssetOverviewSection";
 import { deleteApplication } from "./api";
-import { assetDate, assetDeploymentSource, assetDeploymentStatus } from "./asset-display";
+import { assetDate } from "./asset-display";
 import "./asset-overview.css";
 
 export function ApplicationAssetDetail({
@@ -37,14 +27,9 @@ export function ApplicationAssetDetail({
 }) {
   const { t, locale } = useI18n();
   useAutomationScope("application-asset", application.id, "applications");
-  const navigate = useNavigate();
   const [edit, setEdit] = useState(false);
   const [remove, setRemove] = useState(false);
   useAutomationOpener("application.edit", () => setEdit(true));
-  const deployments = useQuery({
-    queryKey: ["deployments", "asset", application.id],
-    queryFn: () => fetchDeployments({ applicationId: application.id }),
-  });
   const mutation = useMutation({
     mutationFn: () => deleteApplication(application.id),
     onSuccess: () => {
@@ -53,58 +38,7 @@ export function ApplicationAssetDetail({
       onChanged();
     },
   });
-  useOperationError(mutation.error ?? deployments.error, t("common.opFailed"));
-  const open = (deploymentId: string) =>
-    void navigate({
-      to: "/plugins",
-      search: {
-        pluginId: "iquops-deploy",
-        projectId: application.projectId,
-        applicationId: application.id,
-        deploymentId,
-      },
-    });
-  const rows = deployments.data?.items ?? [];
-  const columns: IqujiDataTableColumn<Deployment>[] = [
-    {
-      accessorKey: "name",
-      header: t("deployments.name"),
-      cell: ({ row }) => <strong>{row.original.name}</strong>,
-    },
-    {
-      id: "status",
-      header: t("domains.colStatus"),
-      cell: ({ row }) => {
-        const status = assetDeploymentStatus(row.original.status);
-        return <IqujiBadge tone={status.tone}>{t(status.label)}</IqujiBadge>;
-      },
-    },
-    {
-      id: "source",
-      header: t("assetOverview.source"),
-      cell: ({ row }) => t(assetDeploymentSource(row.original.sourceKind)),
-    },
-    {
-      id: "updated",
-      header: t("assetOverview.updatedAt"),
-      cell: ({ row }) => assetDate(row.original.updatedAt, locale),
-    },
-    {
-      id: "action",
-      header: "",
-      cell: ({ row }) => (
-        <div className="ops-asset-table-action" data-no-row-click>
-          <IqujiIconButton
-            compact
-            variant="ghost"
-            label={t("assetOverview.viewDeployment")}
-            icon={<IqujiIcon decorative name="arrow-right" size={16} />}
-            onClick={() => open(row.original.id)}
-          />
-        </div>
-      ),
-    },
-  ];
+  useOperationError(mutation.error, t("common.opFailed"));
   return (
     <section className="ops-asset-overview" data-ops-guide-object={application.id}>
       <header className="ops-asset-overview__header">
@@ -135,8 +69,15 @@ export function ApplicationAssetDetail({
       <AssetOverviewSection title={t("assetOverview.details")}>
         <AssetFactsCard>
           <div>
-            <dt>{t("projects.dialogAppName")}</dt>
-            <dd>{application.name}</dd>
+            <dt>{t("assetOverview.applicationId")}</dt>
+            <dd>
+              <RecordSnippet
+                inline
+                alwaysCopy
+                label={t("assetOverview.applicationId")}
+                value={application.id}
+              />
+            </dd>
           </div>
           <div>
             <dt>{t("assetOverview.belongsTo")}</dt>
@@ -150,35 +91,7 @@ export function ApplicationAssetDetail({
             <dt>{t("assetOverview.updatedAt")}</dt>
             <dd>{assetDate(application.updatedAt, locale)}</dd>
           </div>
-          <div className="ops-asset-facts__wide">
-            <dt>{t("common.description")}</dt>
-            <dd className="ops-asset-description">
-              {application.description || t("assetOverview.noDescription")}
-            </dd>
-          </div>
         </AssetFactsCard>
-      </AssetOverviewSection>
-      <AssetOverviewSection
-        title={t("assetOverview.deploymentSummary")}
-        count={rows.length}
-        description={t("assetOverview.deploymentSummaryHint")}
-      >
-        <AssetOverviewTableSlot
-          loading={deployments.isPending}
-          loadingLabel={t("common.loading")}
-          empty={rows.length === 0}
-          emptyTitle={t("assetOverview.noDeployments")}
-          emptyBody={t("assetOverview.noDeploymentsHint")}
-        >
-          <IqujiDataTable
-            columns={columns}
-            data={rows}
-            busy={deployments.isPending}
-            label={t("assetOverview.deploymentSummary")}
-            rowKey={(row) => row.id}
-            onRowClick={(row) => open(row.id)}
-          />
-        </AssetOverviewTableSlot>
       </AssetOverviewSection>
       <ApplicationDialog
         application={application}
@@ -190,8 +103,8 @@ export function ApplicationAssetDetail({
       <IqujiConfirmDialog
         open={remove}
         onOpenChange={setRemove}
-        title={t("apps.deleteTitle")}
-        description={t("deployments.deleteAsset")}
+        title={t("assetOverview.deleteTitle")}
+        description={t("assetOverview.deleteAsset")}
         closeLabel={t("common.close")}
         cancelLabel={t("common.cancel")}
         confirmLabel={t("common.delete")}

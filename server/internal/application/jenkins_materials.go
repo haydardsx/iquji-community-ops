@@ -21,17 +21,18 @@ func (r *Runtime) trustedJenkinsMaterials(ctx context.Context, state domain.Stat
 	if build == nil || manager == nil {
 		return nil, errors.New("JENKINS_DEPLOYMENT_SERVER_REQUIRED")
 	}
-	if jenkinsRuntimeBundleRevision(build) < 17 {
+	if jenkinsRuntimeBundleRevision(build) < releaseBundleRevision(snapshot) {
 		return nil, errors.New("JENKINS_APPLICATION_BUNDLE_UPDATE_REQUIRED")
 	}
 	if stringValue(source["registryMirrorUrl"]) != "" && jenkinsRuntimeBundleRevision(build) < 13 {
 		return nil, errors.New("JENKINS_MIRROR_BUNDLE_REQUIRED")
 	}
 	cluster := stringValue(plan["deploymentClusterId"])
-	if cluster == "" || cluster != stringValue(serverRuntimeMetrics(manager)["swarmClusterId"]) {
+	single := configuredRuntimeKind(plan) == runtimeKindDocker
+	if cluster == "" || cluster != deploymentIdentity(state, plan) {
 		return nil, errors.New("APPLICATION_SWARM_CLUSTER_MISMATCH")
 	}
-	if err := validateDeploymentLocation(findObject(state.Applications, stringValue(plan["applicationId"])), plan, cluster, false); err != nil {
+	if err := validateDeploymentLocation(findObject(state.Applications, stringValue(plan["applicationId"])), plan, cluster); err != nil {
 		return nil, err
 	}
 	token, err := r.readGitSourceToken(ctx, state, source)
@@ -44,7 +45,7 @@ func (r *Runtime) trustedJenkinsMaterials(ctx context.Context, state domain.Stat
 		source["gitToken"] = token
 	}
 	delete(source, "authSecretRef")
-	swarm := objectMapFromAny(snapshot["swarmRuntime"])
+	swarm := deploymentRuntime(snapshot)
 	if err := validateContainerRuntime(swarm); err != nil {
 		return nil, err
 	}
@@ -62,8 +63,14 @@ func (r *Runtime) trustedJenkinsMaterials(ctx context.Context, state domain.Stat
 	for _, configured := range objectSlice(swarm["services"]) {
 		serverID := stringValue(configured["serverId"])
 		server := findObject(state.Servers, serverID)
-		nodeID := stringValue(serverRuntimeMetrics(server)["swarmNodeId"])
-		if server == nil || nodeID == "" {
+		nodeID := ""
+		if !single {
+			nodeID = stringValue(serverRuntimeMetrics(server)["swarmNodeId"])
+		}
+		if single && (managerID != serverID || numberOrDefault(configured["replicas"], 1) != 1) {
+			return nil, errors.New("APPLICATION_DOCKER_SINGLE_SERVER_REQUIRED")
+		}
+		if server == nil || (!single && nodeID == "") {
 			return nil, errors.New("JENKINS_DEPLOYMENT_NODE_REQUIRED")
 		}
 		servers[serverID] = true
@@ -75,10 +82,6 @@ func (r *Runtime) trustedJenkinsMaterials(ctx context.Context, state domain.Stat
 		if err != nil {
 			return nil, err
 		}
-		published := int(numberValue(configured["publishedPort"]))
-		if published == 0 {
-			published = int(numberValue(swarm["publishedPort"]))
-		}
 		serviceEnv := domain.Object{}
 		for k, v := range environment {
 			serviceEnv[k] = v
@@ -87,10 +90,26 @@ func (r *Runtime) trustedJenkinsMaterials(ctx context.Context, state domain.Stat
 		if frozen, ok := snapshot["slotPlatforms"]; ok && objectMapFromAny(frozen)[stringValue(configured["slotKey"])] != platform {
 			return nil, errors.New("JENKINS_IMAGE_PLATFORM_MISMATCH")
 		}
-		services = append(services, domain.Object{"slotKey": configured["slotKey"], "serviceName": configured["serviceName"], "serverId": serverID, "remoteServerId": remoteDeploymentServerID(server), "nodeId": nodeID, "replicas": max(1, int(numberValue(configured["replicas"]))), "publishedPort": published, "ports": configuredServicePorts(swarm, configured), "platform": platform, "environment": serviceEnv, "buildValues": slotBuildValues, "buildSecrets": slotBuildSecrets})
+		services = append(services, domain.Object{"slotKey": configured["slotKey"], "serviceName": configured["serviceName"], "serverId": serverID, "remoteServerId": remoteDeploymentServerID(server), "nodeId": nodeID, "replicas": max(1, int(numberValue(configured["replicas"]))), "ports": configuredServicePorts(swarm), "platform": platform, "environment": serviceEnv, "buildValues": slotBuildValues, "buildSecrets": slotBuildSecrets})
 	}
 	// broker 使用 Docker Engine 的版本参数更新已有服务，与成品镜像发布共用同一份服务合同。
-	if deploymentPlanLabel(plan) != "" {
+	if single {
+		for _, svc := range services {
+			configured := findObjectBy(objectSlice(swarm["services"]), "slotKey", stringValue(svc["slotKey"]))
+			env := map[string]string{}
+			for k, v := range objectMapFromAny(svc["environment"]) {
+				env[k] = stringValue(v)
+			}
+			appID, planID := stringValue(plan["applicationId"]), stringValue(plan["id"])
+			body, err := dockerApplicationContainerSpec(dockerReleaseService{config: configured, runtime: swarm, env: env}, appID, planID, dockerApplicationNetworkName(appID))
+			if err != nil {
+				return nil, err
+			}
+			svc["containerSpec"] = body
+			svc["containerName"] = dockerApplicationContainerName(appID, configured)
+			svc["dockerGeneration"] = configured["dockerGeneration"]
+		}
+	} else if deploymentPlanLabel(plan) != "" {
 		for _, svc := range services {
 			configured := findObjectBy(objectSlice(swarm["services"]), "slotKey", stringValue(svc["slotKey"]))
 			env := map[string]string{}
@@ -144,7 +163,11 @@ func (r *Runtime) trustedJenkinsMaterials(ctx context.Context, state domain.Stat
 			sensitiveValues = append(sensitiveValues, material)
 		}
 	}
-	return domain.Object{"claimedServiceVersions": plan["claimedServiceVersions"], "deploymentManifest": deploymentPlanLabel(plan), "deploymentPredecessor": stringValue(plan["deploymentPredecessor"]), "registrySync": registry, "sensitiveValues": sensitiveValues, "volumes": swarm["volumes"], "command": swarm["command"], "shellEntrypoint": swarm["shellEntrypoint"], "initializeCommand": swarm["initializeCommand"], "healthCommand": swarm["healthCommand"], "buildOutputKeys": plan["buildOutputKeys"], "buildValues": buildValues, "buildSecrets": buildSecrets, "version": 1, "applicationId": plan["applicationId"], "releasePlanId": plan["id"], "source": source, "buildServerId": plan["buildServerId"], "buildHost": serverPublicHost(build), "registryMirrors": pull["mirrors"], "serverRegistryMirrors": pull["trustedMirrors"], "buildPull": pull, "gatewayPull": gatewayPull, "deploymentManagerServerId": managerID, "clusterId": cluster, "network": firstNonEmptyString(stringValue(swarm["overlayNetwork"]), "iquops-public"), "containerPort": int(numberOrDefault(swarm["containerPort"], 80)), "services": services, "targets": targets}, nil
+	network := firstNonEmptyString(stringValue(swarm["overlayNetwork"]), "iquops-public")
+	if single {
+		network = dockerApplicationNetworkName(stringValue(plan["applicationId"]))
+	}
+	return domain.Object{"readiness": swarm["readiness"], "releaseStrategy": swarm["releaseStrategy"], "runtimeKind": configuredRuntimeKind(plan), "claimedServiceVersions": plan["claimedServiceVersions"], "deploymentManifest": deploymentPlanLabel(plan), "deploymentPredecessor": stringValue(plan["deploymentPredecessor"]), "registrySync": registry, "sensitiveValues": sensitiveValues, "volumes": swarm["volumes"], "command": swarm["command"], "shellEntrypoint": swarm["shellEntrypoint"], "initializeCommand": swarm["initializeCommand"], "healthCommand": swarm["healthCommand"], "buildOutputKeys": plan["buildOutputKeys"], "buildValues": buildValues, "buildSecrets": buildSecrets, "version": 1, "applicationId": plan["applicationId"], "releasePlanId": plan["id"], "source": source, "buildServerId": plan["buildServerId"], "buildHost": serverPublicHost(build), "registryMirrors": pull["mirrors"], "serverRegistryMirrors": pull["trustedMirrors"], "buildPull": pull, "gatewayPull": gatewayPull, "deploymentManagerServerId": managerID, "clusterId": cluster, "network": network, "services": services, "targets": targets}, nil
 }
 
 // 槽位覆盖可以改变同名输入的保密性，两张材料表必须采用相同的优先顺序。

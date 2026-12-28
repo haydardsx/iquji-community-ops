@@ -1,0 +1,368 @@
+/* 仅项目部署详情使用单层日志面板，保留查看器的筛选、复制和折行行为。 */
+.ops-section-panel.ops-application-logs-panel {
+  --logs-muted-bg: color-mix(
+    in srgb,
+    var(--iquji-color-surface-muted) 60%,
+    var(--iquji-color-surface)
+  );
+  container: application-logs / inline-size;
+  border-color: var(--ops-color-line);
+  border-radius: var(--iquji-radius-panel);
+  overflow: clip;
+}
+
+.ops-application-logs-panel .ops-section-panel__header {
+  padding: 18px 24px;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.ops-application-logs-panel .ops-section-panel__title-group {
+  flex: none;
+  gap: 10px;
+}
+
+.ops-application-logs-panel .ops-section-panel__icon {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--iquji-radius-md);
+}
+
+.ops-application-logs-panel .ops-section-panel__icon > svg {
+  max-width: 14px;
+  max-height: 14px;
+  stroke-width: 2;
+}
+
+.ops-application-logs-panel .ops-section-panel__title {
+  font-size: 14.5px;
+  letter-spacing: normal;
+}
+
+.ops-application-logs-panel .ops-section-panel__actions,
+.ops-application-logs__actions {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.ops-application-logs-panel
+  :is(.ops-application-logs__actions, .ops-application-logs__query)
+  .iquji-select {
+  width: auto;
+  max-width: min(320px, 100%);
+  height: 32px;
+  padding-inline: 12px;
+  background: var(--logs-muted-bg);
+  border-color: var(--ops-color-line);
+  border-radius: var(--iquji-radius-control);
+  box-shadow: none;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.ops-application-logs-panel .ops-section-panel__body {
+  padding: 0;
+  border-color: var(--ops-color-line);
+}
+
+.ops-application-logs-panel .ops-application-logs {
+  --logs-inset: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  min-width: 0;
+}
+
+.ops-application-logs__actions,
+.ops-application-logs__query {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  min-width: 0;
+  gap: 8px;
+}
+
+.ops-application-logs__actions {
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+.ops-application-logs-panel .ops-section-panel__actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.ops-application-logs__query {
+  justify-content: flex-end;
+  padding: 12px var(--logs-inset);
+  border-bottom: 1px solid var(--ops-color-line);
+}
+
+.ops-application-logs__query--notice {
+  justify-content: flex-start;
+}
+
+.ops-application-logs-panel .iquji-tabs--segmented {
+  gap: 2px;
+  flex-wrap: wrap;
+  min-height: 0;
+  background: var(--logs-muted-bg);
+  border-color: var(--ops-color-line);
+  border-radius: var(--iquji-radius-control);
+  padding: 3px;
+}
+
+.ops-application-logs-panel .iquji-tabs--segmented button {
+  padding: 5px 12px;
+  min-height: 0;
+  border-radius: var(--iquji-radius-control);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.35;
+  white-space: normal;
+}
+
+.ops-application-logs-panel .iquji-tabs--segmented button[aria-selected="true"] {
+  background: var(--iquji-color-surface);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--iquji-color-text) 4%, transparent);
+  font-weight: 500;
+}
+
+.ops-application-logs > :not(.ops-application-logs__actions, .iquji-async-state-frame) {
+  margin: 16px var(--logs-inset);
+}
+
+.ops-application-logs .iquji-log-viewer {
+  --iquji-log-header-bg: var(--logs-muted-bg);
+  --iquji-log-hover: var(--logs-muted-bg);
+  --iquji-log-border: var(--ops-color-line);
+  --iquji-log-tag-bg: var(--logs-muted-bg);
+  --iquji-log-tag-border: var(--ops-color-line);
+  --iquji-log-level-info-text: var(--iquji-color-accent);
+  --iquji-log-level-info-bg: var(--iquji-color-accent-soft);
+  --iquji-log-control-active-bg: var(--iquji-color-surface);
+  font-size: 12.5px;
+}
+
+.ops-application-logs-panel .ops-application-logs__viewer-wrapper,
+.ops-application-logs .ops-application-logs__viewer-wrapper .iquji-log-viewer {
+  min-height: 0;
+  height: auto;
+  border: none;
+  border-radius: 0;
+}
+
+.ops-application-logs .iquji-log-viewer__toolbar {
+  padding: 12px var(--logs-inset);
+  gap: 12px;
+}
+
+.ops-application-logs .iquji-log-viewer__toolbar-left,
+.ops-application-logs .iquji-log-viewer__toolbar-right {
+  flex: 0 1 auto;
+  max-width: 100%;
+  gap: 8px;
+}
+
+.ops-application-logs .iquji-log-viewer__search {
+  height: 30px;
+  min-height: 0;
+  padding: 0 10px;
+  gap: 7px;
+  border-radius: var(--iquji-radius-control);
+}
+
+.ops-application-logs .iquji-log-viewer__search-input {
+  width: 140px;
+  font-size: 12.5px;
+}
+
+.ops-application-logs .iquji-log-viewer__filters {
+  gap: 2px;
+}
+
+.ops-application-logs .iquji-log-viewer__filters button {
+  padding: 5px 9px;
+  min-height: 0;
+  border-radius: var(--iquji-radius-control);
+  font-size: 12.5px;
+  font-weight: 400;
+}
+
+.ops-application-logs .iquji-log-viewer__filters button[data-active="true"] {
+  font-weight: 500;
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--iquji-color-text) 3%, transparent);
+}
+
+.ops-application-logs .ops-application-logs__page-size {
+  width: auto;
+  max-width: 100%;
+}
+
+.ops-application-logs .iquji-log-viewer__tool-btn,
+.ops-application-logs .ops-application-logs__page-size .iquji-select {
+  height: 28px;
+  min-height: 0;
+  gap: 5px;
+  padding: 0 9px;
+  border-radius: var(--iquji-radius-control);
+  border-color: var(--ops-color-line);
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--iquji-color-muted);
+  box-shadow: none;
+}
+
+.ops-application-logs .iquji-log-viewer__scroll,
+.ops-application-logs .iquji-log-viewer__empty {
+  min-height: 280px;
+}
+
+.ops-application-logs .iquji-log-viewer__lines {
+  padding: 10px 0;
+}
+
+.ops-application-logs .iquji-log-viewer__line {
+  display: grid;
+  grid-template-areas: "num time level scope message";
+  grid-template-columns: 30px 176px 48px 142px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 11px var(--logs-inset);
+}
+
+.ops-application-logs .iquji-log-viewer__num,
+.ops-application-logs .iquji-log-viewer__time,
+.ops-application-logs .iquji-log-viewer__tag-slot,
+.ops-application-logs .iquji-log-viewer__level {
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+  font-size: inherit;
+}
+
+.ops-application-logs .iquji-log-viewer__num {
+  grid-area: num;
+}
+
+.ops-application-logs .iquji-log-viewer__time {
+  grid-area: time;
+  text-overflow: ellipsis;
+}
+
+.ops-application-logs .iquji-log-viewer__level {
+  grid-area: level;
+  justify-self: start;
+  border-radius: var(--iquji-radius-xs);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 6px;
+}
+
+.ops-application-logs .iquji-log-viewer__tag-slot {
+  grid-area: scope;
+}
+
+.ops-application-logs .iquji-log-viewer__tag {
+  padding: 1px 7px;
+  border-radius: var(--iquji-radius-xs);
+  color: var(--iquji-color-muted);
+  font-size: 11.5px;
+}
+
+.ops-application-logs .iquji-log-viewer__msg {
+  grid-area: message;
+}
+
+.ops-application-logs .iquji-log-viewer__status {
+  padding: 11px var(--logs-inset);
+  color: var(--iquji-color-subtle);
+  font: 12px / 1.4 var(--iquji-font-sans);
+}
+
+.ops-application-logs .iquji-log-viewer__status button {
+  padding: 0;
+  min-height: 0;
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.ops-application-logs .ops-application-logs__pagination-bar {
+  padding: 12px var(--logs-inset);
+  border-top: 1px solid var(--ops-color-line);
+  display: flex;
+  justify-content: flex-end;
+}
+
+.ops-application-logs .iquji-pagination,
+.ops-application-logs .iquji-pagination__controls {
+  gap: 12px;
+  justify-content: flex-end;
+}
+
+.ops-application-logs .ops-application-logs__summary {
+  color: var(--iquji-color-subtle);
+  font-size: 12.5px;
+}
+
+.ops-application-logs .iquji-button.iquji-pagination__btn {
+  min-height: 28px;
+  padding-inline: 10px;
+  border-radius: var(--iquji-radius-control);
+  font-size: 12px;
+  font-weight: 400;
+  box-shadow: none;
+}
+
+.ops-application-logs .iquji-button.iquji-pagination__btn:disabled {
+  background: var(--logs-muted-bg);
+  border-color: var(--ops-color-line);
+  color: var(--iquji-color-subtle);
+}
+
+.ops-application-logs .iquji-pagination__indicator {
+  min-width: 0;
+  padding: 0;
+  font: 500 12px / 1.4 var(--iquji-font-mono);
+  color: var(--iquji-color-text);
+}
+
+.ops-application-logs .iquji-pagination__indicator > span {
+  color: inherit;
+  font-weight: inherit;
+}
+
+@container application-logs (max-width: 780px) {
+  .ops-application-logs .iquji-log-viewer__line {
+    grid-template-areas: "time level message";
+    grid-template-columns: 176px 48px minmax(0, 1fr);
+  }
+
+  .ops-application-logs .iquji-log-viewer__num,
+  .ops-application-logs .iquji-log-viewer__tag-slot {
+    display: none;
+  }
+}
+
+@container application-logs (max-width: 520px) {
+  .ops-application-logs-panel .ops-section-panel__header {
+    padding: 14px 16px;
+    gap: 8px;
+  }
+  .ops-application-logs-panel .ops-section-panel__actions {
+    justify-content: flex-start;
+  }
+
+  .ops-application-logs-panel .ops-application-logs {
+    --logs-inset: 16px;
+  }
+
+  .ops-application-logs .iquji-log-viewer__line {
+    grid-template-areas: "time level" "message message";
+    grid-template-columns: minmax(0, 1fr) 48px;
+    row-gap: 4px;
+  }
+}

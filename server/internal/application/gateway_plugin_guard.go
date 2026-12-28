@@ -14,36 +14,12 @@ import (
 
 // 业务引用以当前声明和仍可能生效的快照为准，不扫描已清理的发布历史。
 func tinySLBBusinessReference(state domain.State, serverID string) bool {
+	for _, route := range state.GatewayRoutes {
+		if route.ServerID == serverID {
+			return true
+		}
+	}
 	uses := func(snapshot domain.Object) bool { return snapshot["gatewayServerId"] == serverID }
-	for _, route := range state.Routes {
-		for _, snapshot := range possibleRouteSnapshots(route) {
-			if uses(snapshot) {
-				return true
-			}
-		}
-	}
-	for _, app := range state.Applications {
-		for _, snapshot := range []domain.Object{deployedLocation(app), objectMapFromAny(app["runtimeSnapshot"])} {
-			if uses(snapshot) || uses(objectMapFromAny(snapshot["config"])) {
-				return true
-			}
-		}
-		generations := objectMapFromAny(app["deploymentGenerations"])
-		for _, field := range []string{"current", "previous", "pending"} {
-			generation := objectMapFromAny(generations[field])
-			if uses(generation) {
-				return true
-			}
-			for _, snapshot := range objectMapFromAny(generation["routeRevisions"]) {
-				if uses(objectMapFromAny(snapshot)) {
-					return true
-				}
-			}
-			if id := stringValue(generation["id"]); id != "" && uses(findObject(state.ReleasePlans, id)) {
-				return true
-			}
-		}
-	}
 	for _, server := range state.Servers {
 		for _, binding := range domain.JenkinsAccessSnapshots(server) {
 			if uses(binding) {
@@ -87,11 +63,11 @@ func guardRemoteTinySLBRemoval(ctx context.Context, client *ssh.Client, in Plugi
 		return nil
 	}
 	if exists {
-		replicas, err := remotePluginReplicas(ctx, client, pluginServiceName(in.Instance))
+		running, err := remoteContainerRunning(ctx, client, pluginServiceName(in.Instance))
 		if err != nil {
 			return err
 		}
-		if replicas > 0 {
+		if running {
 			result, err := pluginRPC(ctx, client, in, "gateway.status", domain.Object{})
 			if err != nil {
 				return err

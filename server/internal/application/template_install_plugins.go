@@ -8,6 +8,25 @@ import (
 	"github.com/haydardsx/iquji-community-ops/server/internal/plugins"
 )
 
+func templateManagerAvailable(metrics domain.Object) bool {
+	return metrics["swarmRole"] == "manager" && metrics["swarmControlAvailable"] == true && pluginSwarmManagerAvailable(metrics)
+}
+
+func templatePluginEnvironment(metrics domain.Object, manifest plugins.Manifest) error {
+	if err := pluginEnvironmentVersionGuard(metrics, manifest); err != nil {
+		return err
+	}
+	for _, req := range pluginEnvironmentRequirements(manifest) {
+		if req.Capability == "container.runtime" && metrics["docker"] != true {
+			return errors.New("SERVER_DOCKER_REQUIRED")
+		}
+		if req.Capability == "container.orchestration" && !templateManagerAvailable(metrics) {
+			return errors.New("PLUGIN_SWARM_MANAGER_REQUIRED")
+		}
+	}
+	return nil
+}
+
 func templatePluginSteps(state domain.State, template domain.Object, input TemplateInstallInput) ([]domain.Object, error) {
 	requested, declarations, err := templatePluginDeclarations(template, input)
 	if err != nil {
@@ -60,22 +79,21 @@ func templatePluginSteps(state domain.State, template domain.Object, input Templ
 					return errors.New("APPLICATION_TEMPLATE_BINDING_INVALID")
 				}
 				config = objectMapFromAny(b["config"])
+				for _, p := range objectStringSlice(b["permissions"]) {
+					if !slices.Contains(permissions, p) {
+						return errors.New("PLUGIN_PERMISSION_INVALID")
+					}
+				}
+				for _, p := range permissions {
+					if !slices.Contains(objectStringSlice(b["permissions"]), p) {
+						return errors.New("PLUGIN_PERMISSION_REQUIRED")
+					}
+				}
 				permissions = objectStringSlice(b["permissions"])
 				bindings = pluginBindings(b["hostBindings"])
 				usedBindings[i] = true
 				bound = true
 			}
-		}
-		if id == "iquops-cert" {
-			input := PluginOperationInput{Config: config, HostBindings: bindings}
-			snapshot := domain.Task{Payload: domain.Object{}}
-			if err := resolveCertificateAccount(state, &input, &snapshot); err != nil {
-				return err
-			}
-			config, bindings = input.Config, input.HostBindings
-		}
-		if id == "iquops-deploy" && requested["requiresBuild"] == true && deploymentPluginRole(config) != "build" {
-			return errors.New("DEPLOYMENT_PLUGIN_BUILD_ROLE_REQUIRED")
 		}
 		var existing domain.Object
 		for _, instance := range state.PluginInstances {
@@ -84,8 +102,26 @@ func templatePluginSteps(state domain.State, template domain.Object, input Templ
 				break
 			}
 		}
+		certificateAccount := pkg["builtin"] == true && slices.Contains(manifest.Capabilities, "certificate-http01")
+		if certificateAccount {
+			if existing != nil && !bound && len(config) == 0 {
+				config = objectMapFromAny(existing["config"])
+			}
+			input := PluginOperationInput{Config: config, HostBindings: bindings}
+			snapshot := domain.Task{Payload: domain.Object{}}
+			if err := resolveCertificateAccount(state, &input, &snapshot); err != nil {
+				return err
+			}
+			config, bindings = input.Config, input.HostBindings
+		}
+		if requested["requiresBuild"] == true && deploymentPluginRole(config) != "build" {
+			return errors.New("DEPLOYMENT_PLUGIN_BUILD_ROLE_REQUIRED")
+		}
 		status := "install"
 		if existing != nil {
+			if pluginRequiresApproval(existing) {
+				return errors.New("PLUGIN_PERMISSION_REQUIRED")
+			}
 			if existing["packageId"] != pkg["id"] {
 				return errors.New("APPLICATION_TEMPLATE_INSTANCE_NOT_READY")
 			}
@@ -137,15 +173,25 @@ func templatePluginSteps(state domain.State, template domain.Object, input Templ
 		if err := validatePluginHostBindings(state, manifest, bindings, permissions); err != nil {
 			return err
 		}
-		if id == "iquops-cert" {
+		if certificateAccount {
 			if err := validateCertificateAuthorityConfig(config, bindings, permissions); err != nil {
 				return err
 			}
 		}
-		if manifest.ID != "iquops-deploy" && manifest.ID != "iquops-health" && serverRuntimeMetrics(findObject(state.Servers, server))["swarmControlAvailable"] != true {
-			return errors.New("PLUGIN_SWARM_MANAGER_REQUIRED")
+		metrics := serverRuntimeMetrics(findObject(state.Servers, server))
+		if err := templatePluginEnvironment(metrics, manifest); err != nil {
+			return err
 		}
-		step := domain.Object{"serverId": server, "pluginId": id, "packageSnapshot": pkg, "config": config, "permissions": permissions, "hostBindings": templateHostBindings(bindings), "status": status}
+		step := domain.Object{"capabilities": manifest.Capabilities, "role": requested["role"], "serverId": server, "pluginId": id, "packageSnapshot": pkg, "config": config, "permissions": permissions, "hostBindings": templateHostBindings(bindings), "status": status}
+		if action := stringValue(requested["action"]); action != "" {
+			if action != manifest.TemplateAction || !slices.Contains(manifest.Capabilities, "application-deployment") {
+				return errors.New("PLUGIN_ACTION_UNDECLARED")
+			}
+			if err := validateProviderGrant(manifest, action, objectStringSlice(requested["permissions"]), bindings, input.ApplicationID); err != nil {
+				return err
+			}
+			step["action"] = action
+		}
 		if existing != nil {
 			step["instanceId"] = existing["id"]
 		}
@@ -167,7 +213,7 @@ func templatePluginSteps(state domain.State, template domain.Object, input Templ
 
 func templateInstallsBuild(steps []domain.Object, serverID string) bool {
 	for _, s := range steps {
-		if s["serverId"] == serverID && s["pluginId"] == "iquops-deploy" && s["status"] == "install" && objectMapFromAny(s["config"])["role"] == "build" {
+		if s["serverId"] == serverID && slices.Contains(objectStringSlice(s["capabilities"]), "jenkins-build") && s["status"] == "install" && objectMapFromAny(s["config"])["role"] == "build" {
 			return true
 		}
 	}
@@ -177,7 +223,7 @@ func templateInstallsBuild(steps []domain.Object, serverID string) bool {
 func templateHostBindings(bindings []plugins.HostBinding) []domain.Object {
 	result := []domain.Object{}
 	for _, b := range bindings {
-		result = append(result, domain.Object{"name": b.Name, "secretRef": b.SecretRef})
+		result = append(result, pluginObject(b))
 	}
 	return result
 }

@@ -7,7 +7,6 @@ import {
 } from "@iquji-community/web-component";
 import { IqujiWindowTitleBar } from "@iquji-community/web-component/window";
 import { IqujiWorkbench, type IqujiWorkbenchState } from "@iquji-community/web-component/workbench";
-import { IqujiIcon, type IqujiIconName } from "@iquji-community/web-icons";
 import { useQuery } from "@tanstack/react-query";
 import { Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
@@ -19,27 +18,22 @@ import {
   useSyncExternalStore,
 } from "react";
 import { createPortal } from "react-dom";
-import { type PageID, workspacePageOrder, workspacePages } from "@/contracts/pages";
+import { workspacePageOrder, workspacePages } from "@/contracts/pages";
 import { fetchJson } from "@/shared/api/client";
+import { useAutomationScope } from "@/shared/desktop/automation-controls";
 import { isTauriDesktop } from "@/shared/desktop/external-url";
 import { saveDesktopPreference } from "@/shared/desktop/preferences";
-import { type OpsMessageKey, useI18n } from "@/shared/i18n";
+import { useI18n } from "@/shared/i18n";
 import { OperationActivityDot } from "@/shared/operations/activity";
 import { ActionGuideOverlay } from "@/shared/tutorial/ActionGuideOverlay";
 import { TutorialMenu, TutorialOverlay } from "@/shared/tutorial/Tutorial";
 import { OperationLogHost } from "@/shared/ui/operation-log-drawer";
+import { OpsIcon as IqujiIcon } from "@/shared/ui/ops-icon";
 import { AutomationWindow } from "./AutomationWindow";
-
-const pagePresentation = {
-  home: { labelKey: "nav.home", icon: "home" },
-  projects: { labelKey: "nav.projects", icon: "folder" },
-  servers: { labelKey: "nav.servers", icon: "server" },
-  plugins: { labelKey: "pluginWorkspace.title", icon: "boxes" },
-  domains: { labelKey: "certificateWorkspace.domainsTitle", icon: "globe" },
-  secrets: { labelKey: "settings.secrets", icon: "key-round" },
-  "application-templates": { labelKey: "templates.title", icon: "layout-dashboard" },
-  settings: { labelKey: "nav.settings", icon: "settings" },
-} as const satisfies Record<PageID, { labelKey: OpsMessageKey; icon: IqujiIconName }>;
+import { CommandPalette, CommandTrigger } from "./command-palette";
+import { isCommandShortcut } from "./command-shortcut";
+import { pagePresentation } from "./page-presentation";
+import { shellControls } from "./shell-controls";
 
 const COLLAPSE_KEY = "iquops.sidebarCollapsed";
 const compactQuery = "(max-width: 760px)";
@@ -70,10 +64,18 @@ export function ShellLayout() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const [sidebarHost, setSidebarHost] = useState<HTMLDivElement | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(readCollapsed);
+  const [navigationWidth, setNavigationWidth] = useState<number>();
+  const [focusedPage, setFocusedPage] = useState<string | null>(null);
   const [compactSidebarPage, setCompactSidebarPage] = useState<string | null>(null);
   const [tourExpanded, setTourExpanded] = useState(false);
-  const [widths, setWidths] = useState<Partial<Record<PageID, number>>>({});
-  const [focusedPage, setFocusedPage] = useState<PageID | null>(null);
+  const [commandOpen, setCommandOpen] = useState(false);
+  useAutomationScope(
+    "shell",
+    "",
+    pathname,
+    undefined,
+    shellControls(commandOpen, () => setCommandOpen(true)),
+  );
   const compact = useSyncExternalStore(
     subscribeWidth,
     () => window.matchMedia(compactQuery).matches,
@@ -89,24 +91,34 @@ export function ShellLayout() {
     activePage === "plugins" ||
     activePage === "secrets";
   const compactSidebarOpen = compactSidebarPage === pathname || tourExpanded;
-  const collapsed = compact ? !compactSidebarOpen : sidebarCollapsed && !tourExpanded;
+  const focused = hasSidebar && !compact && !tourExpanded && focusedPage === pathname;
+  const collapsed = compact ? !compactSidebarOpen : (sidebarCollapsed || focused) && !tourExpanded;
   const nativeMac = isTauriDesktop() && navigator.platform.startsWith("Mac");
   useEffect(() => {
     if (!compact) setCompactSidebarPage(null);
   }, [compact]);
-
-  function changeCollapsed(next: boolean) {
-    if (compact) {
-      setCompactSidebarPage(next ? null : pathname);
-      return;
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (!isCommandShortcut(event)) return;
+      event.preventDefault();
+      setCommandOpen(true);
     }
-    setSidebarCollapsed(next);
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  function changeLayout(next: IqujiWorkbenchState) {
+    setNavigationWidth(next.navigationWidth);
+    setFocusedPage(next.view === "focus-primary" ? pathname : null);
+    if (tourExpanded || next.navigationCollapsed === sidebarCollapsed) return;
+    const nextCollapsed = next.navigationCollapsed;
+    setSidebarCollapsed(nextCollapsed);
     try {
-      window.localStorage.setItem(COLLAPSE_KEY, String(next));
+      window.localStorage.setItem(COLLAPSE_KEY, String(nextCollapsed));
     } catch {
       // 禁用站点存储时，桌面端仍会保存偏好。
     }
-    void saveDesktopPreference(COLLAPSE_KEY, String(next));
+    void saveDesktopPreference(COLLAPSE_KEY, String(nextCollapsed));
   }
 
   const railItems: IqujiNavigationRailItem[] = workspacePageOrder.map((id) => ({
@@ -117,61 +129,36 @@ export function ShellLayout() {
     badge: id === "home" ? undefined : <OperationActivityDot scope={{ navigation: id }} />,
     onSelect: () => {
       setCompactSidebarPage(null);
-      setFocusedPage(null);
       void navigate({ to: workspacePages[id].path });
     },
   }));
 
   const sidebar = <div className="ops-workspace-sidebar" ref={setSidebarHost} />;
-  const docked = hasSidebar && !compact;
-  const projects = activePage === "projects";
-  const focused = docked && focusedPage === activePage && !tourExpanded;
-  function changeLayout(next: IqujiWorkbenchState) {
-    setFocusedPage(next.view === "focus-primary" ? activePage : null);
-    if (next.navigationCollapsed !== collapsed) changeCollapsed(next.navigationCollapsed);
-    setWidths((current) => ({ ...current, [activePage]: next.navigationWidth }));
-  }
-  const historyControls = (
+  const history = (
     <>
-      {compact && hasSidebar && (
-        <IqujiIconButton
-          label={t(collapsed ? "shell.expandSidebar" : "shell.collapseSidebar")}
-          aria-expanded={!collapsed}
-          compact
-          variant="ghost"
-          icon={<IqujiIcon decorative name="panel-left" />}
-          onClick={() => changeCollapsed(!collapsed)}
-        />
-      )}
       <IqujiIconButton
-        label={t("shell.back")}
         compact
         variant="ghost"
-        icon={<IqujiIcon decorative name="arrow-left" />}
+        label={t("shell.back")}
+        icon={<IqujiIcon decorative name="chevron-left" />}
         onClick={() => window.history.back()}
       />
       <IqujiIconButton
-        label={t("shell.forward")}
         compact
         variant="ghost"
-        icon={<IqujiIcon decorative name="arrow-right" />}
+        label={t("shell.forward")}
+        icon={<IqujiIcon decorative name="chevron-right" />}
         onClick={() => window.history.forward()}
       />
     </>
   );
-  const heading = (
-    <span className="ops-workspace-title">
-      <IqujiIcon decorative name={current.icon} size={16} />
-      <span>{title}</span>
-    </span>
-  );
   const actions = (
     <>
       <TutorialMenu path={pathname} expand={setTourExpanded} />
-      <span role="status" className="ops-control-plane-status">
+      <span className="ops-control-plane-status" role="status">
         <IqujiBadge
-          aria-hidden="true"
           variant="dot"
+          aria-hidden="true"
           tone={healthy ? "success" : health.isPending ? "neutral" : "danger"}
         />
         {t(
@@ -184,33 +171,41 @@ export function ShellLayout() {
       </span>
     </>
   );
-  const titleBar = (
-    <IqujiWindowTitleBar
-      className={docked ? "ops-inline-title-bar" : undefined}
-      windowControlsSpace={nativeMac && !docked ? 82 : 0}
-      dragRegion={nativeMac}
-      data-tauri-drag-region={nativeMac ? "deep" : undefined}
-      leading={historyControls}
-      actions={actions}
-    >
-      {heading}
-    </IqujiWindowTitleBar>
-  );
+  const sidebarLabel = t(collapsed ? "shell.expandSidebar" : "shell.collapseSidebar");
+  const layout: IqujiWorkbenchState = {
+    view: focused ? "focus-primary" : "primary",
+    navigationCollapsed: sidebarCollapsed && !tourExpanded,
+    navigationWidth: navigationWidth ?? 280,
+    secondaryWidth: 420,
+  };
+  const sidebarToggle =
+    (nativeMac || compact) && hasSidebar ? (
+      <IqujiIconButton
+        compact
+        label={sidebarLabel}
+        variant="ghost"
+        aria-expanded={!collapsed}
+        icon={<IqujiIcon decorative name="panel-left" />}
+        onClick={() => {
+          if (compact) setCompactSidebarPage(compactSidebarOpen ? null : pathname);
+          else changeLayout({ ...layout, view: "primary", navigationCollapsed: !collapsed });
+        }}
+      />
+    ) : null;
   return (
     <SidebarHost.Provider value={sidebarHost}>
       <IqujiWorkbench
         heightMode="viewport"
         labels={{
           skipToContent: t("nav.skipToContent"),
-          navigation: t(collapsed || focused ? "shell.expandSidebar" : "shell.collapseSidebar"),
+          navigation: sidebarLabel,
           primary: title,
-          resizeNavigation: t("projects.resizeLabel"),
+          resizeNavigation: t("shell.resizeSidebar"),
           focusPrimary: t("shell.focusPrimary"),
-          restore: t("shell.restoreLayout"),
+          restore: t("shell.restore"),
         }}
         rail={
           <IqujiNavigationRail
-            className={nativeMac && docked ? "ops-mac-rail" : undefined}
             label={t("nav.main")}
             items={railItems.filter(
               (item) => !["settings", "application-templates"].includes(item.id),
@@ -221,29 +216,73 @@ export function ShellLayout() {
                 items={railItems.filter((item) =>
                   ["settings", "application-templates"].includes(item.id),
                 )}
-                showDivider={false}
                 className="ops-rail-footer"
+                showDivider={false}
               />
             }
           />
         }
-        titleBar={docked ? undefined : titleBar}
-        toolbar={docked ? titleBar : undefined}
-        navigation={docked ? sidebar : undefined}
-        value={{
-          view: focused ? "focus-primary" : "primary",
-          navigationCollapsed: collapsed,
-          navigationWidth: widths[activePage] ?? (projects ? 260 : 280),
-          secondaryWidth: 420,
-        }}
-        onChange={changeLayout}
+        titleBar={
+          nativeMac ? (
+            <IqujiWindowTitleBar
+              data-tauri-drag-region="deep"
+              dragRegion
+              leading={
+                <>
+                  <span className="ops-titlebar-brand">iQuji Ops</span>
+                  <span className="ops-titlebar-history">
+                    {sidebarToggle}
+                    {history}
+                  </span>
+                </>
+              }
+              actions={
+                <>
+                  {actions}
+                  {hasSidebar && !compact && (focused || !collapsed) ? (
+                    <IqujiIconButton
+                      compact
+                      variant="ghost"
+                      label={t(focused ? "shell.restore" : "shell.focusPrimary")}
+                      icon={<IqujiIcon decorative name={focused ? "minimize" : "maximize"} />}
+                      onClick={() => setFocusedPage(focused ? null : pathname)}
+                    />
+                  ) : null}
+                </>
+              }
+            >
+              <CommandTrigger label={t("command.open")} onOpen={() => setCommandOpen(true)} />
+            </IqujiWindowTitleBar>
+          ) : undefined
+        }
+        toolbar={
+          nativeMac ? undefined : (
+            <div className="ops-topbar">
+              <div className="ops-topbar__leading">
+                {sidebarToggle}
+                {!nativeMac ? history : null}
+                <span className="ops-workspace-title">
+                  <IqujiIcon decorative name={current.icon} />
+                  <span>{title}</span>
+                </span>
+              </div>
+              <div className="ops-topbar__center">
+                <CommandTrigger label={t("command.open")} onOpen={() => setCommandOpen(true)} />
+              </div>
+              <div className="ops-topbar__trailing">{!nativeMac ? actions : null}</div>
+            </div>
+          )
+        }
+        navigation={hasSidebar && !compact ? sidebar : undefined}
         sizing={{
-          navigationMinWidth: projects ? 220 : 240,
-          navigationMaxWidth: projects ? 360 : 380,
+          navigationMinWidth: 240,
+          navigationMaxWidth: 380,
           primaryMinWidth: 420,
         }}
+        value={layout}
+        onChange={changeLayout}
         primary={
-          <main id="ops-main-content" className="ops-shell-main">
+          <main className="ops-shell-main" id="ops-main-content">
             <Outlet />
           </main>
         }
@@ -251,7 +290,7 @@ export function ShellLayout() {
       {compact && hasSidebar ? (
         <IqujiDrawer
           open={compactSidebarOpen}
-          onOpenChange={(open) => changeCollapsed(!open)}
+          onOpenChange={(open) => setCompactSidebarPage(open ? pathname : null)}
           title={title}
           closeLabel={t("common.close")}
           width="min(340px, 90vw)"
@@ -264,6 +303,7 @@ export function ShellLayout() {
       <ActionGuideOverlay />
       <AutomationWindow />
       <OperationLogHost />
+      <CommandPalette open={commandOpen} onOpenChange={setCommandOpen} />
     </SidebarHost.Provider>
   );
 }

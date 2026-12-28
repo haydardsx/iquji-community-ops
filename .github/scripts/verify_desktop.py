@@ -1,6 +1,7 @@
 """安装当前平台的候选包，验证资源、签名状态和实际运行结果，再暂存发行附件。"""
 
 import argparse
+from configparser import ConfigParser
 from contextlib import contextmanager
 import hashlib
 import json
@@ -9,7 +10,9 @@ import os
 from pathlib import Path
 import platform
 import plistlib
+import re
 import shutil
+import stat
 import subprocess
 import tarfile
 import tempfile
@@ -24,6 +27,8 @@ TARGETS = {
     "windows-x64": ("Windows", "AMD64", "nsis"),
     "linux-amd64": ("Linux", "x86_64", "deb"),
 }
+LINUX_PACKAGE = "i-quji-ops"
+LINUX_HOST = "iquops-desktop"
 
 # 仅列出实际进入客户端的直接依赖；被裁剪的未使用依赖无需随包声明。
 CLIENT_PACKAGES = (
@@ -68,6 +73,87 @@ def linux_arch(file):
     return int.from_bytes(header[18:20], "little")
 
 
+def windows_host(install_dir):
+    # NSIS 安装目录可能还包含 CEF 辅助程序。按 Cargo 声明的主程序名精确定位。
+    return exactly_one(install_dir.glob("iquops-desktop.exe"), "无法确定 Windows 桌面宿主")
+
+
+def linux_bundle_name(config_dir=Path("desktop")):
+    name = json.loads((config_dir / "tauri.linux.conf.json").read_bytes())["productName"]
+    # Chromium 调用 SUID 助手时会拆分命令中的空白，整个宿主目录必须使用单一安全路径段。
+    require(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", name), "Linux CEF 目录名称不适用于沙箱助手")
+    return name
+
+
+def verify_linux_launcher(path, product_name):
+    launcher = ConfigParser(delimiters=("=",), interpolation=None)
+    launcher.optionxform = str
+    require(path.is_file() and not path.is_symlink(), "Debian 包缺少桌面启动器")
+    with path.open(encoding="utf8") as stream:
+        launcher.read_file(stream)
+    require(launcher.has_section("Desktop Entry"), "Debian 桌面启动器缺少入口")
+    entry = launcher["Desktop Entry"]
+    expected = {"Name": product_name, "Exec": LINUX_HOST, "Icon": LINUX_HOST,
+                "StartupWMClass": LINUX_HOST, "Type": "Application", "Terminal": "false"}
+    require(all(entry.get(key) == value for key, value in expected.items()),
+            "Debian 桌面启动器的产品名称或执行入口不符")
+
+
+def verify_linux_host(host, bundle_name):
+    binary = host.resolve(strict=True)
+    expected = Path("/usr/share") / bundle_name / LINUX_HOST
+    require(host.is_symlink() and binary == expected, "Linux 桌面入口未指向已安装的 CEF 宿主")
+    library = binary.with_name("libcef.so")
+    require(library.is_file() and not library.is_symlink(), "Linux 桌面宿主缺少同目录 CEF 库")
+
+    # Debian 包必须保留原生沙箱助手的归属和执行权限。
+    helper = binary.with_name("chrome-sandbox")
+    metadata = helper.lstat() if helper.exists() else None
+    require(metadata is not None and stat.S_ISREG(metadata.st_mode)
+            and metadata.st_uid == metadata.st_gid == 0 and stat.S_IMODE(metadata.st_mode) == 0o4755,
+            "Linux CEF 沙箱助手应为 root:root 的 4755 普通文件")
+
+    result = subprocess.run(["ldd", binary], capture_output=True, text=True,
+                            env=os.environ | {"LC_ALL": "C"})
+    require(result.returncode == 0 and "=> not found" not in result.stdout,
+            "Linux 桌面宿主存在无法解析的动态库")
+    loaded = re.findall(r"^\s*libcef\.so\s+=>\s+(.+?)\s+\(0x[0-9a-f]+\)\s*$",
+                        result.stdout, re.MULTILINE)
+    require(len(loaded) == 1 and Path(loaded[0]).resolve() == library,
+            "Linux 桌面宿主未链接安装包内的 CEF 库")
+
+
+# Tauri CLI 3.0.0-alpha.7 内嵌的 Linux x64 GStreamer 插件。升级后须重新核对上游文件。
+GST_PLUGIN_SHA256 = "7e94585bd146e20022df4fee574f10967840bae9ded3b5099a13b182cdb0d2f8"
+
+
+def sanitize_linux_package(package, work):
+    extracted = work / "linux-package"
+    subprocess.run(["dpkg-deb", "--raw-extract", package, extracted], check=True)
+    library = exactly_one(extracted.glob("usr/lib/*/gstreamer-1.0/libgsttauriasset.so"),
+                          "Linux 安装包缺少唯一的 Tauri GStreamer 插件")
+    require(library.is_file() and not library.is_symlink() and sha256(library) == GST_PLUGIN_SHA256,
+            "Tauri GStreamer 插件与已核对的上游版本不符")
+    # 上游 Rust 源码路径位于只读数据段，剥离调试信息无效。等长映射保留所有字符串偏移和长度。
+    original = library.read_bytes()
+    mapped, count = re.subn(rb"/[\w.-]+/[\w.-]+(?=/\.cargo/registry/src/)", b"<build-root>", original)
+    require(count == 5 and len(original) == len(mapped), "GStreamer 路径映射不符")
+
+    # 仅同步该文件的 Debian 校验记录，其余文件及其摘要保持不变。
+    manifest = extracted / "DEBIAN/md5sums"
+    entries = manifest.read_text(encoding="utf8").splitlines(keepends=True)
+    suffix = "  " + library.relative_to(extracted).as_posix() + "\n"
+    previous = hashlib.md5(original, usedforsecurity=False).hexdigest() + suffix
+    require(entries.count(previous) == 1, "GStreamer 插件的 Debian 校验记录缺失或不符")
+    entries[entries.index(previous)] = hashlib.md5(mapped, usedforsecurity=False).hexdigest() + suffix
+    library.write_bytes(mapped)
+    manifest.write_text("".join(entries), encoding="utf8")
+    sanitized = work / package.name
+    subprocess.run(["dpkg-deb", "--root-owner-group", "-Zgzip", "--uniform-compression",
+                    "--build", extracted, sanitized], check=True)
+    os.replace(sanitized, package)
+
+
 @contextmanager
 def installed(package, work, config):
     system = platform.system()
@@ -100,25 +186,30 @@ def installed(package, work, config):
             ], env=os.environ | {"VERIFY_INSTALLER": str(package)}, capture_output=True,
                 text=True, check=True).stdout.strip()
             require(signature == "NotSigned", "Windows 签名状态与发布说明不符")
-            host = exactly_one((p for p in install_dir.glob("*.exe")
-                                if "uninstall" not in p.name.lower()), "无法唯一确定 Windows 桌面宿主")
+            host = windows_host(install_dir)
             yield host, install_dir
         finally:
             uninstaller = install_dir / "uninstall.exe"
             if uninstaller.is_file():
                 subprocess.run([uninstaller, "/S", "_?=" + str(install_dir)], timeout=120, check=True)
     else:
+        bundle_name = linux_bundle_name()
         package_name = output("dpkg-deb", "--field", package, "Package")
-        require(output("dpkg-deb", "--field", package, "Architecture") == "amd64" and
+        require(package_name == LINUX_PACKAGE and
+                output("dpkg-deb", "--field", package, "Architecture") == "amd64" and
                 output("dpkg-deb", "--field", package, "Version").split("-")[0] == config["version"],
                 "Debian 包元数据不符")
         subprocess.run(["sudo", "apt-get", "install", "--yes", package], check=True)
-        entries = [Path(s) for s in output("dpkg-query", "-L", package_name).splitlines()]
-        host = exactly_one((p for p in entries if p.parent == Path("/usr/bin") and p.is_file()),
-                           "无法唯一确定 Linux 桌面宿主")
-        contract = exactly_one((p for p in entries if p.parts[-3:] == ("config", "app", "app.json")),
-                               "无法确定 Linux 资源目录")
-        yield host, contract.parents[2]
+        entries = {Path(s) for s in output("dpkg-query", "-L", package_name).splitlines()}
+        host = Path("/usr/bin") / LINUX_HOST
+        require(host in entries, "Debian 包缺少约定的 Linux 桌面入口")
+        verify_linux_host(host, bundle_name)
+        launcher = Path("/usr/share/applications") / (bundle_name + ".desktop")
+        require(launcher in entries, "Debian 包缺少约定的桌面启动器路径")
+        verify_linux_launcher(launcher, config["productName"])
+        resources = Path("/usr/lib") / bundle_name
+        require(resources / "config/app/app.json" in entries, "Debian 包缺少约定的 Linux 资源目录")
+        yield host, resources
 
 
 def verify_plugins(resources, notices):
@@ -247,9 +338,11 @@ def main():
     package = package.resolve(strict=True)
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory).resolve()
+        if system == "Linux":
+            sanitize_linux_package(package, work)
         with installed(package, work, config) as (host, resources):
             verify_resources(host, resources, config)
-            smoke(host, resources, work)
+            smoke(host, resources, work, config["identifier"])
     destination = Path("dist-release")
     require(not destination.is_symlink() and destination.is_dir() and not any(destination.iterdir()),
             "暂存目录必须是本次作业准备的空目录")

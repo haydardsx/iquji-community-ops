@@ -15,26 +15,42 @@ import (
 func tunnelGatewayState() domain.State {
 	state := domain.EmptyState()
 	for _, id := range []string{"frps", "gateway"} {
-		state.Servers = append(state.Servers, domain.Object{"id": id, "publicHost": "203.0.113.10", "tinyslbSocket": "/run/example.sock", "health": domain.Object{"metrics": domain.Object{"swarmRole": "manager", "swarmVerificationStatus": "verified", "swarmClusterId": "cluster-example"}}})
+		state.Servers = append(state.Servers, domain.Object{"id": id, "publicHost": "203.0.113.10", "health": domain.Object{"metrics": domain.Object{"ssh": true, "docker": true, "swarm": false}}})
 	}
+	installTunnelTestGateway(&state, "gateway")
 	return state
 }
 
-func TestFrpGatewayBindingDefaultsAndClusterScope(t *testing.T) {
+func installTunnelTestGateway(state *domain.State, id string) {
+	instance := domain.Object{"id": "gateway_" + id, "serverId": id, "pluginId": "iquops-tinyslb", "packageId": "iquops-tinyslb@1.0.0", "status": "running", "health": domain.Object{"status": "healthy"}, "permissions": []string{}}
+	state.PluginInstances = append(state.PluginInstances, instance)
+	server := findObject(state.Servers, id)
+	server["tinyslbSocket"] = pluginRemoteRoot(instance) + "/rpc/plugin.sock"
+	server["health"] = domain.Object{"metrics": domain.Object{"ssh": true, "docker": true, "swarm": false}}
+}
+
+func TestFrpGatewayBindingDoesNotDependOnSwarmCluster(t *testing.T) {
 	mappings := []domain.FrpTunnelMapping{{PublicDomain: "app.example.test", PublicScheme: "http"}}
 	if domain.FrpGatewayServerID("frps", "", mappings) != "frps" || domain.FrpGatewayServerID("frps", "gateway", nil) != "" {
-		t.Fatal("旧域名映射或直连映射的网关归属改变")
+		t.Fatal("域名映射默认使用同机网关，直连映射无需网关")
 	}
 	state := tunnelGatewayState()
+	if err := validateFrpGatewayBinding(state, "frps", "", mappings); err == nil || err.Error() != "GATEWAY_NOT_INSTALLED" {
+		t.Fatal("缺少同机网关时不能接受域名映射", err)
+	}
+	installTunnelTestGateway(&state, "frps")
+	if err := validateFrpGatewayBinding(state, "frps", "", mappings); err != nil {
+		t.Fatal("未指定网关应使用已安装的同机网关", err)
+	}
 	if err := validateFrpGatewayBinding(state, "frps", "gateway", mappings); err != nil {
 		t.Fatal(err)
 	}
 	serverRuntimeMetrics(state.Servers[1])["swarmClusterId"] = "other"
-	if err := validateFrpGatewayBinding(state, "frps", "gateway", mappings); err == nil || err.Error() != "FRP_GATEWAY_CLUSTER_MISMATCH" {
-		t.Fatal("接受了不同集群网关", err)
+	if err := validateFrpGatewayBinding(state, "frps", "gateway", mappings); err != nil {
+		t.Fatal("FRPS 与网关不应依赖同一 Swarm 集群", err)
 	}
 	if err := validateFrpGatewayTarget(state, "frps", "gateway", mappings); err != nil {
-		t.Fatal("缓存集群不一致阻止了重新探测", err)
+		t.Fatal("网关关联不应读取 Swarm 集群", err)
 	}
 	delete(state.Servers[1], "tinyslbSocket")
 	if err := validateFrpGatewayTarget(state, "frps", "gateway", mappings); err == nil {
@@ -42,42 +58,7 @@ func TestFrpGatewayBindingDefaultsAndClusterScope(t *testing.T) {
 	}
 }
 
-func TestFrpGatewayLiveNetworkVerificationAndCleanupUsePinnedGateway(t *testing.T) {
-	for _, test := range []struct{ name, cluster, network, code string }{
-		{"相同集群", "cluster-example", "network-example|overlay|swarm", ""},
-		{"错误集群", "other", "network-example|overlay|swarm", "FRP_GATEWAY_CLUSTER_MISMATCH"},
-		{"错误网络", "cluster-example", "other|overlay|swarm", "FRP_GATEWAY_NETWORK_MISMATCH"},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			probe := func(cluster, network string) func(string) (string, uint32) {
-				return func(command string) (string, uint32) {
-					switch {
-					case strings.HasPrefix(command, "docker info"):
-						return `{"LocalNodeState":"active","ControlAvailable":true,"NodeID":"node-example","Cluster":{"ID":"` + cluster + `"}}`, 0
-					case strings.HasPrefix(command, "docker node inspect"):
-						return "203.0.113.10:2377", 0
-					case strings.HasPrefix(command, "docker network inspect"):
-						return network, 0
-					}
-					t.Error("出现了核验范围以外的命令", command)
-					return "", 1
-				}
-			}
-			frps, server, _ := runtimeProbeSSH(t, probe("cluster-example", "network-example|overlay|swarm"))
-			_, gateway, key := runtimeProbeSSH(t, probe(test.cluster, test.network))
-			server["id"], gateway["id"] = "frps", "gateway"
-			_, closeGateway, err := openFrpGatewayClient(t.Context(), frps, FrpTunnelExecutionInput{Server: server, GatewayServer: gateway, GatewaySSHKey: key}, true)
-			if test.code != "" {
-				if err == nil || err.Error() != test.code {
-					t.Fatal("网关未在激活前阻断", err)
-				}
-			} else if err != nil {
-				t.Fatal(err)
-			} else {
-				closeGateway()
-			}
-		})
-	}
+func TestFrpGatewayCleanupUsesPinnedGateway(t *testing.T) {
 	frps, server, _ := runtimeProbeSSH(t, func(command string) (string, uint32) {
 		t.Error("清理错误地访问穿透服务器上的网关", command)
 		return "", 1
@@ -103,6 +84,27 @@ func TestFrpGatewayLiveNetworkVerificationAndCleanupUsePinnedGateway(t *testing.
 	if err := removeFRPGateway(t.Context(), frps, input); err == nil {
 		t.Fatal("丢失网关注册时伪报清理成功")
 	}
+}
+
+func TestManagedFrpsGatewayBindingDoesNotProbeSwarmOrOverlay(t *testing.T) {
+	frps, server, _ := runtimeProbeSSH(t, func(command string) (string, uint32) {
+		t.Errorf("独立容器网关绑定意外读取 FRPS 的 Swarm 状态: %s", command)
+		return "", 1
+	})
+	_, gateway, key := runtimeProbeSSH(t, func(command string) (string, uint32) {
+		t.Errorf("独立容器网关绑定意外读取网关的 Swarm 状态: %s", command)
+		return "", 1
+	})
+	server["id"], gateway["id"] = "frps", "gateway"
+	input := FrpTunnelExecutionInput{Server: server, GatewayServer: gateway, GatewaySSHKey: key, Run: domain.FrpTunnelRun{ID: "run-example"}}
+	client, closeGateway, err := openFrpGatewayClient(t.Context(), frps, input)
+	if err != nil {
+		t.Fatalf("独立 FRPS 和网关不应要求 Swarm/overlay: %v", err)
+	}
+	if client == frps {
+		t.Fatal("独立网关绑定没有连接所选网关")
+	}
+	closeGateway()
 }
 
 func TestFrpGatewayCertificatesRequireApprovedDistributionAndIdentity(t *testing.T) {
@@ -136,7 +138,7 @@ func TestFrpGatewayCertificatesRequireApprovedDistributionAndIdentity(t *testing
 		t.Fatal("接受过期证书", err)
 	}
 	if _, err := frpGatewayCertificates(state, "frps", "", mappings); err != nil {
-		t.Fatal("破坏了旧同服务器签发路径", err)
+		t.Fatal("同机签发路径不可用", err)
 	}
 }
 
@@ -147,8 +149,12 @@ func TestFrpGatewayRunReferencesSurviveDefinitionChangesAndRestore(t *testing.T)
 	if !tinySLBBusinessReference(state, "gateway") || tinySLBBusinessReference(state, "frps") {
 		t.Fatal("待清理运行未保护其固定网关或误占穿透服务器的网关")
 	}
-	if !calculateServerReferenceImpact(state, "gateway").Blocked() || len(sharedEnvironmentUsers(state, []string{"gateway"}, "swarm")) != 1 {
-		t.Fatal("固定网关未进入资源依赖")
+	if !calculateServerReferenceImpact(state, "gateway").Blocked() || len(sharedEnvironmentUsers(state, []string{"gateway"}, "docker")) != 2 {
+		t.Fatal("固定网关未进入 Docker 资源依赖")
+	}
+	state.FrpTunnels = []domain.FrpTunnel{{ID: "tunnel-example", ServerID: "frps", GatewayServerID: "gateway", Mappings: run.Mappings}}
+	if users := sharedEnvironmentUsers(state, []string{"gateway", "frps"}, "swarm"); len(users) != 0 {
+		t.Fatal("隧道和独立网关不能计入 Swarm 使用者", users)
 	}
 	conflicts := []domain.RestoreConflict{}
 	restored := planRestoreFrpTunnels(domain.EmptyState(), []domain.FrpTunnel{{ID: "tunnel-example", ServerID: "frps", GatewayServerID: "gateway"}}, map[string]string{"frps": "new-frps", "gateway": "new-gateway"}, "upload-example", &conflicts)

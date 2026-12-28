@@ -6,12 +6,14 @@ import monitoringRebindCommands from "../../../server/internal/automation/monito
 import pluginCommands from "../../../server/internal/automation/plugin-commands.json";
 import secretCommands from "../../../server/internal/automation/secret-commands.json";
 import tunnelCommands from "../../../server/internal/automation/tunnel-commands.json";
+import workspaceCommands from "../../../server/internal/automation/workspace-commands.json";
 export const commands = [
   ...monitoringRebindCommands,
   ...base.commands,
   ...pluginCommands,
   ...secretCommands,
   ...deploymentCommands,
+  ...workspaceCommands,
   ...tunnelCommands,
   ...certificateCommands,
   ...certificateHandoverCommands,

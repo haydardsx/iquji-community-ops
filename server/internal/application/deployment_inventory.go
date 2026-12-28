@@ -7,100 +7,10 @@ import (
 	"fmt"
 	"sort"
 	"strings"
-	"time"
 
 	"github.com/haydardsx/iquji-community-ops/server/internal/domain"
 	"golang.org/x/crypto/ssh"
 )
-
-func (r *Runtime) deploymentConnection(ctx context.Context, id string) (*ssh.Client, error) {
-	state, err := r.Store.LoadState(ctx)
-	if err != nil {
-		return nil, err
-	}
-	s := findObject(state.Servers, id)
-	if s == nil {
-		return nil, errors.New("SERVER_NOT_FOUND")
-	}
-	key, ok := r.serverSSHSecretMaterial(ctx, state, s)
-	if !ok {
-		return nil, errors.New("SERVER_SSH_SECRET_MATERIAL_REQUIRED")
-	}
-	return r.openTerminalSSH(ctx, s, key)
-}
-
-func (r *Runtime) ReadServerDeployments(ctx context.Context, id string) (domain.Object, error) {
-	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
-	defer cancel()
-	client, err := r.deploymentConnection(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	defer client.Close()
-	report, err := readDeploymentInventory(ctx, client)
-	if err != nil || report["status"] != "complete" {
-		return report, err
-	}
-	state, err := r.Store.LoadState(ctx)
-	if err != nil {
-		return nil, err
-	}
-	owner := findObject(state.Servers, id)
-	if owner == nil {
-		return nil, errors.New("SERVER_NOT_FOUND")
-	}
-	defer delete(report, "inventoryServices")
-	apps := objectSlice(report["applications"])
-	remoteID := stringValue(report["remoteServerId"])
-	r.observeDeploymentCertificates(ctx, client, apps, remoteID)
-	nodes := deploymentNodeMap(&state, owner, report)
-	wanted := map[string][]domain.Object{}
-	for _, app := range apps {
-		cfg := objectMapFromAny(app["config"])
-		gateway := stringValue(cfg["gatewayServerId"])
-		if gateway != "" && gateway != remoteID {
-			wanted[gateway] = append(wanted[gateway], app)
-			app["routeStatus"] = "gateway_required"
-		}
-	}
-	for gateway, items := range wanted {
-		local := nodes[gateway]
-		if local == "" {
-			continue
-		}
-		peer, e := r.deploymentConnection(ctx, local)
-		if e != nil {
-			continue
-		}
-		observed, e := readRemoteSwarmStatus(ctx, peer, "")
-		expected := findObjectBy(objectSlice(report["nodes"]), "serverId", gateway)
-		if e == nil && observed.Active && observed.NodeID == expected["nodeId"] && observed.ClusterID == report["clusterId"] {
-			if status, metadata, gatewayErr := discoverInventoryGateway(ctx, peer); gatewayErr == nil && metadata != nil {
-				metadata["serverId"] = gateway
-				report["gatewayInstances"] = append(objectSlice(report["gatewayInstances"]), metadata)
-				recovered := groupGatewayDeployments(objectSlice(report["inventoryServices"]), objectSlice(report["nodes"]), remoteID, status)
-				for _, item := range items {
-					if next := findObjectBy(recovered, "applicationId", stringValue(item["applicationId"])); next != nil && len(objectMapFromAny(next["deploymentGenerations"])) > 0 {
-						for key := range item {
-							delete(item, key)
-						}
-						for key, value := range next {
-							item[key] = value
-						}
-					}
-				}
-			}
-			if e = readInventoryRoutes(ctx, peer, items, gateway); e == nil {
-				r.observeDeploymentCertificates(ctx, peer, items, gateway)
-				for _, item := range items {
-					item["routeStatus"] = "complete"
-				}
-			}
-		}
-		_ = peer.Close()
-	}
-	return report, nil
-}
 
 func inventoryCommand(ctx context.Context, client sshSessionClient, cmd string, limit int) (string, error) {
 	// 限制远端标准输出，错误仅返回稳定诊断。
@@ -129,12 +39,13 @@ func inventoryRows(ctx context.Context, client sshSessionClient, cmd string, lim
 }
 
 const inventoryNodesFormat = `{"nodeId":{{json .ID}},"serverId":{{json (index .Spec.Labels "iquops.server-id")}}}`
-const inventoryServiceFormat = `{"serviceId":{{json .ID}},"serviceName":{{json .Spec.Name}},"version":{{json .Version.Index}},"owner":{{json (index .Spec.Labels "iquops.owner")}},"applicationId":{{json (index .Spec.Labels "iquops.application-id")}},"slotKey":{{json (index .Spec.Labels "iquops.service-slot")}},"logicalServiceName":{{json (index .Spec.Labels "iquops.logical-service")}},"releasePlanId":{{json (index .Spec.Labels "iquops.release-plan")}},"manifest":{{json (index .Spec.Labels "iquops.deployment.v1")}},"network":{{json (index .Spec.Labels "traefik.swarm.network")}},"image":{{json .Spec.TaskTemplate.ContainerSpec.Image}},"mode":{{json .Spec.Mode}},"placement":{{json .Spec.TaskTemplate.Placement}},"endpoint":{{json .Endpoint.Spec}},"portLabels":{ {{range $key,$value := .Spec.Labels}}{{if eq (printf "%.12s" $key) "iquops.port."}}{{json $key}}:{{json $value}},{{end}}{{end}}"end":""},"mounts":[{{range .Spec.TaskTemplate.ContainerSpec.Mounts}}{"type":{{json .Type}},"source":{{json .Source}},"target":{{json .Target}}},{{end}}null]}`
+const inventoryServiceFormat = `{"serviceId":{{json .ID}},"serviceName":{{json .Spec.Name}},"version":{{json .Version.Index}},"owner":{{json (index .Spec.Labels "iquops.owner")}},"applicationId":{{json (index .Spec.Labels "iquops.application-id")}},"slotKey":{{json (index .Spec.Labels "iquops.service-slot")}},"logicalServiceName":{{json (index .Spec.Labels "iquops.logical-service")}},"releasePlanId":{{json (index .Spec.Labels "iquops.release-plan")}},"manifest":{{json (index .Spec.Labels "iquops.deployment.v1")}},"network":{{json (index .Spec.Labels "iquops.network")}},"image":{{json .Spec.TaskTemplate.ContainerSpec.Image}},"mode":{{json .Spec.Mode}},"placement":{{json .Spec.TaskTemplate.Placement}},"endpoint":{{json .Endpoint.Spec}},"portLabels":{ {{range $key,$value := .Spec.Labels}}{{if eq (printf "%.12s" $key) "iquops.port."}}{{json $key}}:{{json $value}},{{end}}{{end}}"end":""},"mounts":[{{range .Spec.TaskTemplate.ContainerSpec.Mounts}}{"type":{{json .Type}},"source":{{json .Source}},"target":{{json .Target}}},{{end}}null]}`
 
 func inventoryInspect(kind, filter, format string) string {
 	return "ids=$(docker " + kind + " ls -q " + filter + ") && if [ -n \"$ids\" ]; then docker " + kind + " inspect --format " + shellQuote(format) + " $ids; fi"
 }
 func readDeploymentInventory(ctx context.Context, client *ssh.Client) (domain.Object, error) {
+
 	status, err := readRemoteSwarmStatus(ctx, client, "")
 	if err != nil {
 		return nil, errors.New("DEPLOYMENT_INVENTORY_UNAVAILABLE")
@@ -168,25 +79,13 @@ func readDeploymentInventory(ctx context.Context, client *ssh.Client) (domain.Ob
 	if err != nil {
 		return nil, err
 	}
-	gatewayState, metadata, gatewayErr := discoverInventoryGateway(ctx, client)
-	if gatewayErr != nil {
-		return nil, gatewayErr
-	}
-	if metadata != nil {
-		metadata["serverId"] = result["remoteServerId"]
-		result["gatewayInstances"] = []domain.Object{metadata}
-	}
-	apps := groupGatewayDeployments(rows, nodes, stringValue(result["remoteServerId"]), gatewayState)
-	if err := readInventoryRoutes(ctx, client, apps, stringValue(result["remoteServerId"])); err != nil {
-		return nil, err
-	}
+	apps := groupDeployments(rows, nodes, stringValue(result["remoteServerId"]))
 	for _, app := range apps {
 		if stringValue(app["revision"]) == "" {
-			app["revision"] = routeRevision(domain.Object{"services": app["services"], "routes": app["routes"], "clusterId": status.ClusterID})
+			app["revision"] = routeRevision(domain.Object{"services": app["services"], "clusterId": status.ClusterID})
 		}
 	}
 	result["applications"], result["status"] = apps, "complete"
-	result["inventoryServices"] = rows
 	return result, nil
 }
 
@@ -201,7 +100,7 @@ func groupDeployments(rows, nodes []domain.Object, manager string) []domain.Obje
 		}
 		cand := groups[appID]
 		if cand == nil {
-			cand = domain.Object{"applicationId": appID, "deploymentManagerServerId": manager, "services": []domain.Object{}, "routes": []domain.Object{}}
+			cand = domain.Object{"applicationId": appID, "deploymentManagerServerId": manager, "services": []domain.Object{}}
 			groups[appID] = cand
 		}
 		raw := stringValue(row["manifest"])

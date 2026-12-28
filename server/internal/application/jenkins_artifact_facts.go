@@ -28,7 +28,7 @@ var gitBuildGroupTag = regexp.MustCompile(`^(0|[1-9][0-9]*)-(amd64|arm64)$`)
 func verifiedGitArtifactFacts(raw any, plan domain.Object, runID string) ([]domain.Object, error) {
 	invalid := errors.New("JENKINS_RELEASE_ARTIFACT_INVALID")
 	snapshot := objectMapFromAny(plan["buildSnapshot"])
-	swarm := objectMapFromAny(snapshot["swarmRuntime"])
+	swarm := deploymentRuntime(snapshot)
 	services := objectSlice(swarm["services"])
 	facts := objectSlice(raw)
 	if len(facts) == 0 || len(facts) != len(services) {

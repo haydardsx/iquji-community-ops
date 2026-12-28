@@ -1,0 +1,186 @@
+/* 主题侧栏前景色：侧栏可深于内容画布，文字与图标须沿用同一语义映射。 */
+:root,
+[data-iquji-theme-scope] {
+  --ops-color-content-text: var(--iquji-color-text);
+  --ops-color-content-muted: var(--iquji-color-muted);
+  --ops-color-content-subtle: var(--iquji-color-subtle);
+  --ops-color-content-focus: var(--iquji-color-focus);
+  --ops-color-sidebar-text: var(--iquji-color-text);
+  --ops-color-sidebar-muted: var(--iquji-color-muted);
+  --ops-color-sidebar-subtle: var(--iquji-color-subtle);
+  --ops-color-sidebar-hover: color-mix(
+    in srgb,
+    var(--ops-color-sidebar-text) 10%,
+    var(--ops-color-sidebar)
+  );
+}
+
+/* 社区的非默认预设在浅色和深色模式都使用深色侧栏。 */
+:root:is(
+    [data-preset="iquji"],
+    [data-preset="glassmorphism"],
+    [data-preset="neumorphism"],
+    [data-preset="cyberpunk"],
+    [data-preset="hand-drawn"]
+  ),
+[data-iquji-theme-scope]:is(
+    [data-preset="iquji"],
+    [data-preset="glassmorphism"],
+    [data-preset="neumorphism"],
+    [data-preset="cyberpunk"],
+    [data-preset="hand-drawn"]
+  ) {
+  --ops-color-sidebar-text: var(--iquji-color-inverse-text);
+  --ops-color-sidebar-muted: color-mix(
+    in srgb,
+    var(--iquji-color-inverse-text) 78%,
+    var(--iquji-color-sidebar)
+  );
+  --ops-color-sidebar-subtle: color-mix(
+    in srgb,
+    var(--iquji-color-inverse-text) 66%,
+    var(--iquji-color-sidebar)
+  );
+  --ops-color-sidebar-hover: color-mix(
+    in srgb,
+    var(--iquji-color-inverse-text) 12%,
+    var(--iquji-color-sidebar)
+  );
+}
+
+/* 预设深色模式的 inverse-text 可能仍是深色品牌字，深色侧栏必须改用当前预设的正文亮色。 */
+:root:is(
+    [data-preset="iquji"],
+    [data-preset="glassmorphism"],
+    [data-preset="neumorphism"],
+    [data-preset="cyberpunk"],
+    [data-preset="hand-drawn"]
+  )[data-theme="dark"],
+[data-iquji-theme-scope]:is(
+    [data-preset="iquji"],
+    [data-preset="glassmorphism"],
+    [data-preset="neumorphism"],
+    [data-preset="cyberpunk"],
+    [data-preset="hand-drawn"]
+  )[data-theme="dark"] {
+  --ops-color-sidebar-text: var(--iquji-color-text);
+  --ops-color-sidebar-muted: color-mix(
+    in srgb,
+    var(--iquji-color-text) 78%,
+    var(--iquji-color-sidebar)
+  );
+  --ops-color-sidebar-subtle: color-mix(
+    in srgb,
+    var(--iquji-color-text) 66%,
+    var(--iquji-color-sidebar)
+  );
+  --ops-color-sidebar-hover: color-mix(
+    in srgb,
+    var(--iquji-color-text) 12%,
+    var(--iquji-color-sidebar)
+  );
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:is(
+      [data-preset="iquji"],
+      [data-preset="glassmorphism"],
+      [data-preset="neumorphism"],
+      [data-preset="cyberpunk"],
+      [data-preset="hand-drawn"]
+    ):not([data-theme]),
+  [data-iquji-theme-scope]:is(
+      [data-preset="iquji"],
+      [data-preset="glassmorphism"],
+      [data-preset="neumorphism"],
+      [data-preset="cyberpunk"],
+      [data-preset="hand-drawn"]
+    ):not([data-theme]) {
+    --ops-color-sidebar-text: var(--iquji-color-text);
+    --ops-color-sidebar-muted: color-mix(
+      in srgb,
+      var(--iquji-color-text) 78%,
+      var(--iquji-color-sidebar)
+    );
+    --ops-color-sidebar-subtle: color-mix(
+      in srgb,
+      var(--iquji-color-text) 66%,
+      var(--iquji-color-sidebar)
+    );
+    --ops-color-sidebar-hover: color-mix(
+      in srgb,
+      var(--iquji-color-text) 12%,
+      var(--iquji-color-sidebar)
+    );
+  }
+}
+
+/* 仅在导航区域重映射正文变量，内容工作区仍读原主题变量。 */
+:is(
+    .iquji-settings__navigation,
+    .iquji-split-view__pane[data-pane="navigation"],
+    .iquji-navigation-rail,
+    .ops-workspace-sidebar,
+    .ops-plugin-navigation
+  ) {
+  --iquji-color-text: var(--ops-color-sidebar-text);
+  --iquji-color-muted: var(--ops-color-sidebar-muted);
+  --iquji-color-subtle: var(--ops-color-sidebar-subtle);
+  --iquji-color-disabled-text: var(--ops-color-sidebar-muted);
+  --iquji-color-focus: var(--ops-color-sidebar-text);
+  --iquji-appearance-surface-hover: var(--ops-color-sidebar-hover);
+  --iquji-appearance-surface-muted: var(--ops-color-sidebar-hover);
+}
+
+/* 搜索控件与浅色信息标签保留内容区前景色和表面，不继承侧栏白字。 */
+:is(
+    .iquji-settings__navigation,
+    .iquji-split-view__pane[data-pane="navigation"],
+    .iquji-navigation-rail,
+    .ops-workspace-sidebar,
+    .ops-plugin-navigation
+  )
+  :is(
+    .iquji-input,
+    .iquji-textarea,
+    .iquji-select,
+    .iquji-date-picker,
+    .iquji-multi-select,
+    .iquji-settings-nav__search-input
+  ) {
+  color: var(--ops-color-content-text);
+  --iquji-color-focus: var(--ops-color-content-focus);
+}
+
+:is(
+    .iquji-settings__navigation,
+    .iquji-split-view__pane[data-pane="navigation"],
+    .iquji-navigation-rail,
+    .ops-workspace-sidebar,
+    .ops-plugin-navigation
+  )
+  :is(.iquji-input, .iquji-textarea, .iquji-settings-nav__search-input)::placeholder {
+  color: var(--ops-color-content-subtle);
+  opacity: 1;
+}
+
+:is(.iquji-settings__navigation, .ops-workspace-sidebar, .ops-plugin-navigation)
+  .iquji-settings-nav__search-icon,
+:is(.ops-workspace-sidebar, .ops-plugin-navigation) .ops-master-sidebar__search svg,
+:is(.ops-workspace-sidebar, .ops-plugin-navigation) .ops-plugin-infra-search > svg {
+  color: var(--ops-color-content-muted);
+}
+
+/* 工作区左侧的计数和标签采用深底，避免浅标签上出现白字。 */
+:is(.ops-workspace-sidebar, .ops-plugin-navigation)
+  :is(.ops-master-sidebar__count, .ops-selection-card__tag) {
+  background: var(--ops-color-sidebar-hover);
+  color: var(--ops-color-sidebar-muted);
+}
+
+:is(.ops-workspace-sidebar, .ops-plugin-navigation)
+  :is(.ops-selection-card[data-active="true"], .iquji-tree__row[aria-selected="true"]) {
+  --iquji-color-text: var(--iquji-color-accent-strong);
+  --iquji-color-muted: var(--iquji-color-accent-strong);
+  --iquji-color-subtle: var(--iquji-color-accent-strong);
+}

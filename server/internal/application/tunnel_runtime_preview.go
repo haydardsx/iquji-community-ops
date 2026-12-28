@@ -5,7 +5,6 @@ import (
 	"github.com/haydardsx/iquji-community-ops/server/internal/domain"
 	"net"
 	"strconv"
-	"strings"
 	"time"
 )
 
@@ -54,7 +53,6 @@ func (r *Runtime) previewRemoteTunnelRuntime(ctx context.Context, server domain.
 // 预检使用本次服务器回读，Traefik 仅用于已绑定域名的映射。
 func frpTunnelRuntimeReadiness(server domain.Object, metrics domain.Object, useTraefik bool) []runtimeReadinessCheck {
 	target := serverResourceRef(server)
-	swarmRole := strings.ToLower(stringValue(metrics["swarmRole"]))
 	traefikCode := "TRAEFIK_GATEWAY_REQUIRED"
 	if metrics["traefik"] != true && stringValue(metrics["traefikStatus"]) != "missing" {
 		traefikCode = "TRAEFIK_GATEWAY_UNAVAILABLE"
@@ -84,13 +82,6 @@ func frpTunnelRuntimeReadiness(server domain.Object, metrics domain.Object, useT
 			Passed:  metrics["docker"] == true,
 			Summary: "remote Docker is available",
 			Details: domain.Object{"capability": "docker"},
-		},
-		{
-			Code:    "FRP_SWARM_MANAGER_REQUIRED",
-			Target:  target,
-			Passed:  metrics["swarm"] == true && swarmRole == "manager",
-			Summary: "服务器必须是活动的 Swarm manager",
-			Details: domain.Object{"capability": "swarm", "swarmRole": swarmRole},
 		},
 		{
 			Code: frpsCode, Target: target, Passed: frpsReady,

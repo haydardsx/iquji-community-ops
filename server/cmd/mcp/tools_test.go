@@ -190,6 +190,36 @@ func TestStdioPermissionsChangeWithoutReconnect(t *testing.T) {
 	if err != nil || !result.IsError || result.Content[0].(*mcp.TextContent).Text != "AUTOMATION_WINDOW_OFFLINE" {
 		t.Fatal("有效引导未到达独立窗口路径", err)
 	}
+	policy["permissions"] = []automation.Permission{
+		{Command: "server_deployment_adopt", Mode: automation.ModeGuide, Targets: []string{"host-a"}},
+		{Command: "server_deployment_adopt", Mode: automation.ModeDirect, Targets: []string{"host-b"}},
+		{Command: "plugin_asset_read", Mode: automation.ModeDirect, Targets: []string{"application:site", "project:example"}},
+	}
+	window("update", policy, nil)
+	tools, err = session.ListTools(ctx, nil)
+	if err != nil || len(tools.Tools) != 3 {
+		t.Fatal("接管工具和资产授权未同步", err)
+	}
+	byName := map[string]*mcp.Tool{}
+	for _, tool := range tools.Tools {
+		byName[tool.Name] = tool
+	}
+	adopt := byName["server_deployment_adopt"]
+	if adopt == nil || byName[automation.GuideCommand] == nil || byName["plugin_asset_read"] == nil || adopt.Meta["iquops/confirmationRequired"] != true {
+		t.Fatal("接管、引导或资产读取工具缺失")
+	}
+	schema, _ = json.Marshal(adopt.InputSchema)
+	var contract struct{ Required []string }
+	if json.Unmarshal(schema, &contract) != nil || !slices.Contains(contract.Required, "previewId") || !bytes.Contains(schema, []byte(`"enum":["host-b"]`)) || bytes.Contains(schema, []byte("host-a")) {
+		t.Fatal("接管工具未限定预览或直接操作服务器")
+	}
+	schema, _ = json.Marshal(byName[automation.GuideCommand].InputSchema)
+	if !bytes.Contains(schema, []byte("host-a")) || bytes.Contains(schema, []byte("previewId")) {
+		t.Fatal("接管引导缺少定位或混入写入字段")
+	}
+	if raw, err = cli("call", "server_deployment_adopt", `{"target":"host-b","application":"blue","projectId":"example","projectName":"项目","applicationName":"站点","revision":"v1","requestKey":"once"}`); err == nil || !bytes.Contains(raw, []byte("AUTOMATION_ARGUMENT_REQUIRED")) {
+		t.Fatal("缺少预览的旧命令进入接管")
+	}
 	policy["permissions"] = []automation.Permission{{Command: "operation_get", Mode: automation.ModeDirect, Targets: []string{"op-two"}}}
 	policy["rules"] = []automation.Rule{}
 	window("update", policy, nil)

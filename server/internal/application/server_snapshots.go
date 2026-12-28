@@ -24,7 +24,7 @@ func persistServerProbeSnapshot(state *domain.State, serverID string, result dom
 	if result["pluginProbes"] != nil {
 		health["pluginProbes"] = result["pluginProbes"]
 	}
-	health["checks"] = serverPluginChecks(*state, serverID, health)
+	health["checks"] = serverPluginChecks(domain.State{}, serverID, health)
 	metrics := objectMapFromAny(health["metrics"])
 	metrics["checkedAt"] = checkedAt
 	health["metrics"] = metrics
@@ -122,45 +122,16 @@ func (r *Runtime) ServerResources(ctx context.Context, serverID string) (map[str
 	if server == nil {
 		return nil, errors.New("SERVER_NOT_FOUND")
 	}
-	appIDs := map[string]bool{}
-	projectIDs := stringSet(objectStringSlice(server["projectIds"]))
-	for _, config := range state.ApplicationDeploymentConfigs {
-		if applicationConfigReferencesServer(config, serverID) {
-			appIDs[stringValue(config["applicationId"])] = true
-		}
-	}
-	for _, instance := range state.ApplicationInstances {
-		if stringValue(instance["serverId"]) == serverID {
-			appIDs[stringValue(instance["applicationId"])] = true
-		}
-	}
-	applications := []domain.Object{}
-	for _, app := range state.Applications {
-		if appIDs[stringValue(app["id"])] {
-			projectIDs[stringValue(app["projectId"])] = true
-			applications = append(applications, domain.Object{
-				"id": app["id"], "name": firstNonEmptyString(stringValue(app["name"]), stringValue(app["id"])),
-				"projectId": app["projectId"], "status": app["status"],
-			})
-		}
-	}
-	projects := []domain.Object{}
-	for _, project := range state.Projects {
-		if projectIDs[stringValue(project["id"])] || containsString(objectStringSlice(project["serverIds"]), serverID) {
-			projects = append(projects, objectSummary(project, "name"))
-		}
-	}
-	return map[string]any{"projects": projects, "applications": applications}, nil
+	return hostAssetView(server), nil
+}
+
+func hostAssetView(server domain.Object) domain.Object {
+	view := pickDeploymentFields(server, "id", "name", "description", "publicHost", "privateHost", "port", "sshUser", "sshHostFingerprint", "connectionState", "connectionProxy", "secretAssetIds", "environment", "labels", "status", "createdAt", "updatedAt")
+	view["platformProfile"] = pickDeploymentFields(objectMapFromAny(server["platformProfile"]), "architecture", "osId", "osVersion", "serviceManager", "packageManager", "detectedAt")
+	view["health"] = domain.Object{"metrics": pickDeploymentFields(serverRuntimeMetrics(server), "ssh", "checkedAt")}
+	return view
 }
 
 func applicationConfigReferencesServer(config domain.Object, serverID string) bool {
-	if deploymentBuildServerID(config) == serverID || stringValue(config["deploymentManagerServerId"]) == serverID || stringValue(config["gatewayServerId"]) == serverID || containsString(placementServerIDs(config), serverID) {
-		return true
-	}
-	for _, service := range objectSlice(objectMapFromAny(config["swarmRuntime"])["services"]) {
-		if stringValue(service["serverId"]) == serverID {
-			return true
-		}
-	}
-	return false
+	return deploymentBuildServerID(config) == serverID || stringValue(config["deploymentManagerServerId"]) == serverID || containsString(serviceServerIDs(config), serverID)
 }

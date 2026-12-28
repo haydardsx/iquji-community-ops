@@ -1,157 +1,14 @@
-/* MCP 设置主列表与权限抽屉布局样式（遵循无嵌套卡片与平整列表范式） */
+/* MCP 客户端权限抽屉与连接配置样式。 */
 
-.ops-mcp-client-cell {
-  align-items: center;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--iquji-space-2);
-}
-
-.ops-mcp-perm-summary {
-  align-items: center;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--iquji-space-2);
-}
-
-.ops-mcp-table-actions {
-  align-items: center;
-  display: flex;
-  gap: var(--iquji-space-1);
-  justify-content: flex-end;
-}
-
-.ops-mcp-drawer-tools-head {
-  align-items: center;
-  display: flex;
-  justify-content: space-between;
-  gap: var(--iquji-space-2);
-}
-
-.ops-mcp-presets {
-  display: grid;
-  gap: var(--iquji-space-3);
-}
-
-.ops-mcp-presets__options {
-  background: var(--iquji-color-surface-muted);
-  border: 1px solid var(--iquji-color-border);
-  border-radius: var(--iquji-radius-control);
-  display: grid;
-  gap: 3px;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  padding: 3px;
-}
-
-.ops-mcp-presets__option {
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: var(--iquji-radius-control);
-  color: var(--iquji-color-muted);
-  cursor: pointer;
-  font: inherit;
-  font-size: var(--iquji-font-size-body-sm);
-  font-weight: 500;
-  min-height: 36px;
-  padding: var(--iquji-space-2);
-}
-
-.ops-mcp-presets__option:hover:not(:disabled) {
-  color: var(--iquji-color-text);
-}
-
-.ops-mcp-presets__option[aria-pressed="true"] {
-  background: var(--iquji-color-surface);
-  border-color: var(--iquji-color-border);
-  color: var(--iquji-color-accent);
-}
-
-.ops-mcp-presets__option:focus-visible,
-.ops-mcp-permission-details > summary:focus-visible {
-  outline: 2px solid var(--iquji-color-accent);
-  outline-offset: 2px;
-}
-
-.ops-mcp-presets__option:disabled {
-  cursor: default;
-  opacity: 0.5;
-}
-
-.ops-mcp-presets__description {
-  color: var(--iquji-color-muted);
-  font-size: var(--iquji-font-size-caption);
-  line-height: 1.6;
-  margin: 0;
-}
-
-.ops-mcp-permission-details {
-  border-top: 1px solid var(--iquji-color-border);
-}
-
-.ops-mcp-permission-details > summary {
-  cursor: pointer;
-  justify-content: flex-start;
-  list-style: none;
-  min-height: 52px;
-}
-
-.ops-mcp-permission-details > summary::-webkit-details-marker {
-  display: none;
-}
-
-.ops-mcp-permission-details > summary::after {
-  border-bottom: 1.5px solid currentColor;
-  border-right: 1.5px solid currentColor;
-  color: var(--iquji-color-muted);
-  content: "";
-  height: 5px;
-  margin: -3px 3px 0 1px;
-  transform: rotate(45deg);
-  width: 5px;
-}
-
-.ops-mcp-permission-details[open] > summary::after {
-  margin-top: 3px;
-  transform: rotate(225deg);
-}
-
-.ops-mcp-permission-details__hint {
-  color: var(--iquji-color-muted);
-  font-size: var(--iquji-font-size-caption);
-  margin-left: auto;
-}
-
-.ops-mcp-permissions {
-  display: flex;
-  flex-direction: column;
-  gap: var(--iquji-space-4);
-}
-
-.ops-mcp-toolbar {
-  align-items: center;
-  display: grid;
-  gap: var(--iquji-space-2);
-  grid-template-columns: minmax(0, 1fr) auto;
-}
-
-.ops-mcp-toolbar__search {
-  min-width: 0;
-}
-
-.ops-mcp-toolbar__filters {
-  align-items: center;
-  display: flex;
-  flex-wrap: nowrap;
-  gap: var(--iquji-space-2);
-}
-
+/* 目标范围弹窗仍使用现有表单内容和授权逻辑。 */
 .ops-mcp-scope-modal .iquji-dialog__surface {
   display: flex;
   flex-direction: column;
   overflow: hidden;
 }
 
-.ops-mcp-scope-modal .iquji-dialog__header {
+.ops-mcp-scope-modal .iquji-dialog__header,
+.ops-mcp-scope-modal .iquji-dialog__actions {
   flex: none;
 }
 
@@ -163,7 +20,6 @@
 }
 
 .ops-mcp-scope-modal .iquji-dialog__actions {
-  flex: none;
   padding: var(--iquji-space-3) var(--iquji-space-5);
 }
 
@@ -181,85 +37,7 @@
   padding: 6px var(--iquji-space-3);
 }
 
-.ops-mcp-groups {
-  display: flex;
-  flex-direction: column;
-  gap: var(--iquji-space-5);
-}
-
-.ops-mcp-group {
-  display: flex;
-  flex-direction: column;
-  gap: var(--iquji-space-1);
-}
-
-.ops-mcp-group__header {
-  align-items: center;
-  color: var(--iquji-color-muted);
-  display: flex;
-  font-size: var(--iquji-font-size-caption);
-  font-weight: 600;
-  justify-content: space-between;
-  padding: var(--iquji-space-1) 0;
-}
-
-.ops-mcp-group__count {
-  color: var(--iquji-color-subtle);
-  font-variant-numeric: tabular-nums;
-}
-
-.ops-mcp-row {
-  align-items: center;
-  border-bottom: 1px solid var(--iquji-color-border);
-  display: flex;
-  gap: var(--iquji-space-3);
-  justify-content: space-between;
-  min-height: 48px;
-  padding: var(--iquji-space-2) 0;
-}
-
-.ops-mcp-row:last-child {
-  border-bottom: 0;
-}
-
-.ops-mcp-row__info {
-  align-items: center;
-  display: flex;
-  flex: 1 1 auto;
-  flex-wrap: wrap;
-  gap: var(--iquji-space-2);
-  min-width: 0;
-}
-
-.ops-mcp-row__title {
-  color: var(--iquji-color-text);
-  font-size: var(--iquji-font-size-body-sm);
-  font-weight: 500;
-}
-
-.ops-mcp-row__code {
-  background: var(--iquji-color-surface-muted);
-  border: 1px solid var(--iquji-color-border);
-  border-radius: var(--iquji-radius-control);
-  color: var(--iquji-color-muted);
-  font-family: var(--iquji-font-mono);
-  font-size: var(--iquji-font-size-micro);
-  line-height: var(--iquji-line-height-micro);
-  padding: 2px var(--iquji-space-2);
-}
-
-.ops-mcp-row__controls {
-  align-items: center;
-  display: flex;
-  flex: 0 0 auto;
-  gap: var(--iquji-space-2);
-}
-
-.ops-mcp-row__select {
-  min-width: 120px;
-}
-
-/* 一次性连接配置 JSON 只读查看容器 */
+/* 只读连接配置编辑器。 */
 .ops-mcp-config-editor {
   border: 1px solid var(--iquji-color-border-strong);
   border-radius: var(--iquji-radius-panel);
@@ -281,29 +59,4 @@
 .ops-mcp-config-editor .cm-editor {
   height: 100%;
   min-height: 100%;
-}
-
-@media (max-width: 640px) {
-  .ops-mcp-presets__options {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .ops-mcp-toolbar {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .ops-mcp-toolbar__filters {
-    flex-wrap: wrap;
-  }
-
-  .ops-mcp-row {
-    align-items: stretch;
-    flex-direction: column;
-    gap: var(--iquji-space-2);
-    padding: var(--iquji-space-3) 0;
-  }
-
-  .ops-mcp-row__controls {
-    justify-content: flex-end;
-  }
 }

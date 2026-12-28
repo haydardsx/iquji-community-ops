@@ -14,6 +14,10 @@ type HostCapability struct {
 	Schema     json.RawMessage `json:"schema,omitempty"`
 }
 type HostBinding struct {
+	AssetKind string `json:"assetKind,omitempty"`
+	AssetID   string `json:"assetId,omitempty"`
+	ObjectID  string `json:"objectId,omitempty"`
+
 	Name      string `json:"name"`
 	SecretRef string `json:"secretRef,omitempty"`
 }
@@ -21,7 +25,7 @@ type HostBinding struct {
 func (m Manifest) ValidateHost() error {
 	seen := map[string]bool{}
 	for _, h := range m.HostCapabilities {
-		if !ValidID(h.Name) || seen[h.Name] || !slices.Contains(m.Permissions, h.Permission) || !slices.Contains([]string{"secret-read", "instance-query", "configuration"}, h.Kind) {
+		if !ValidID(h.Name) || seen[h.Name] || !slices.Contains(m.Permissions, h.Permission) || !slices.Contains([]string{"secret-read", "instance-query", "configuration", "asset-read"}, h.Kind) {
 			return errors.New("PLUGIN_HOST_CAPABILITY_INVALID")
 		}
 		seen[h.Name] = true
@@ -47,6 +51,13 @@ func (m Manifest) ValidateBindings(bindings []HostBinding, permissions []string)
 			return errors.New("PLUGIN_HOST_BINDING_DENIED")
 		}
 		seen[b.Name] = true
+		if capability.Kind == "asset-read" {
+			if !slices.Contains([]string{"project", "application", "server", "domain"}, b.AssetKind) || b.AssetID == "" || len(b.AssetID) > 160 || b.ObjectID == "" || len(b.ObjectID) > 160 {
+				return errors.New("PLUGIN_HOST_BINDING_INVALID")
+			}
+		} else if b.AssetKind != "" || b.AssetID != "" || b.ObjectID != "" {
+			return errors.New("PLUGIN_HOST_BINDING_INVALID")
+		}
 		if (capability.Kind == "secret-read") != (b.SecretRef != "") {
 			return errors.New("PLUGIN_HOST_BINDING_INVALID")
 		}

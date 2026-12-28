@@ -10,45 +10,46 @@ import (
 )
 
 type State struct {
-	ApplicationAssets            []Object       `json:"applicationAssets"`
-	PluginPackages               []Object       `json:"pluginPackages"`
-	PluginInstances              []Object       `json:"pluginInstances"`
-	DeploymentDiscoveries        []Object       `json:"deploymentDiscoveries,omitempty"`
-	Servers                      []Object       `json:"servers"`
-	ServerRoles                  []Object       `json:"serverRoles"`
-	SecretAssets                 []Object       `json:"secretAssets"`
-	SecretTags                   []Object       `json:"secretTags"`
-	SecretTagsVersion            int            `json:"secretTagsVersion"`
-	FrpTunnels                   []FrpTunnel    `json:"frpTunnels"`
-	FrpTunnelRuns                []FrpTunnelRun `json:"frpTunnelRuns"`
-	LegacyFrpTunnelSessions      []Object       `json:"frpTunnelSessions,omitempty"`
-	Domains                      []Object       `json:"domains"`
-	CertificateAccounts          []Object       `json:"certificateAccounts"`
-	Certificates                 []Object       `json:"certificates"`
-	Resolvers                    []Object       `json:"resolvers"`
-	Ingresses                    []Object       `json:"ingresses"`
-	HealthSnapshots              []Object       `json:"healthSnapshots"`
-	MonitoringAgents             []Object       `json:"monitoringAgents"`
-	MetricSamples                []Object       `json:"metricSamples"`
-	MetricAggregates             []Object       `json:"metricAggregates"`
-	SwarmSnapshots               []Object       `json:"swarmSnapshots"`
-	Projects                     []Object       `json:"projects"`
-	Applications                 []Object       `json:"applications"`
-	ApplicationInstances         []Object       `json:"applicationInstances"`
-	ApplicationTemplates         []Object       `json:"applicationTemplates"`
-	ApplicationDeploymentConfigs []Object       `json:"applicationDeploymentConfigs"`
-	Routes                       []Object       `json:"routes"`
-	ReleasePlans                 []Object       `json:"releasePlans"`
-	RuntimeLogs                  []RuntimeLog   `json:"runtimeLogs"`
-	RuntimeLogStreams            []Object       `json:"runtimeLogStreams"`
-	BuildLogs                    []Object       `json:"buildLogs"`
-	OperationLogs                []OperationLog `json:"operationLogs"`
-	JenkinsReleaseRuns           []Object       `json:"jenkinsReleaseRuns"`
-	ConfirmationTokens           []Confirmation `json:"confirmationTokens"`
-	Tasks                        []Task         `json:"tasks"`
-	OperationRuns                []OperationRun `json:"operationRuns"`
-	BackupRestoreJobs            []Object       `json:"backupRestoreJobs"`
-	LegacyImportExportJobs       []Object       `json:"importExportJobs,omitempty"`
+	GatewayRoutes                []GatewayRoute    `json:"gatewayRoutes"`
+	AssetReferences              []Object          `json:"assetReferences,omitempty"`
+	PluginChoices                map[string]string `json:"pluginChoices,omitempty"`
+	ApplicationAssets            []Object          `json:"applicationAssets"`
+	PluginPackages               []Object          `json:"pluginPackages"`
+	PluginInstances              []Object          `json:"pluginInstances"`
+	DeploymentDiscoveries        []Object          `json:"deploymentDiscoveries,omitempty"`
+	Servers                      []Object          `json:"servers"`
+	ServerRoles                  []Object          `json:"serverRoles"`
+	SecretAssets                 []Object          `json:"secretAssets"`
+	SecretTags                   []Object          `json:"secretTags"`
+	SecretTagsVersion            int               `json:"secretTagsVersion"`
+	FrpTunnels                   []FrpTunnel       `json:"frpTunnels"`
+	FrpTunnelRuns                []FrpTunnelRun    `json:"frpTunnelRuns"`
+	Domains                      []Object          `json:"domains"`
+	CertificateAccounts          []Object          `json:"certificateAccounts"`
+	Certificates                 []Object          `json:"certificates"`
+	Resolvers                    []Object          `json:"resolvers"`
+	Ingresses                    []Object          `json:"ingresses"`
+	HealthSnapshots              []Object          `json:"healthSnapshots"`
+	MonitoringAgents             []Object          `json:"monitoringAgents"`
+	MetricSamples                []Object          `json:"metricSamples"`
+	MetricAggregates             []Object          `json:"metricAggregates"`
+	SwarmSnapshots               []Object          `json:"swarmSnapshots"`
+	Projects                     []Object          `json:"projects"`
+	Applications                 []Object          `json:"applications"`
+	ApplicationInstances         []Object          `json:"applicationInstances"`
+	ApplicationTemplates         []Object          `json:"applicationTemplates"`
+	ApplicationDeploymentConfigs []Object          `json:"applicationDeploymentConfigs"`
+	ReleasePlans                 []Object          `json:"releasePlans"`
+	RuntimeLogs                  []RuntimeLog      `json:"runtimeLogs"`
+	RuntimeLogStreams            []Object          `json:"runtimeLogStreams"`
+	BuildLogs                    []Object          `json:"buildLogs"`
+	OperationLogs                []OperationLog    `json:"operationLogs"`
+	JenkinsReleaseRuns           []Object          `json:"jenkinsReleaseRuns"`
+	ConfirmationTokens           []Confirmation    `json:"confirmationTokens"`
+	Tasks                        []Task            `json:"tasks"`
+	OperationRuns                []OperationRun    `json:"operationRuns"`
+	BackupRestoreJobs            []Object          `json:"backupRestoreJobs"`
+	LegacyImportExportJobs       []Object          `json:"importExportJobs,omitempty"`
 
 	ApplicationTemplateSeedVersion int `json:"applicationTemplateSeedVersion"`
 }
@@ -90,6 +91,7 @@ type Confirmation struct {
 
 func EmptyState() State {
 	state := State{
+		GatewayRoutes:                []GatewayRoute{},
 		ApplicationAssets:            []Object{},
 		PluginPackages:               []Object{},
 		PluginInstances:              []Object{},
@@ -113,7 +115,6 @@ func EmptyState() State {
 		ApplicationInstances:         []Object{},
 		ApplicationTemplates:         DefaultApplicationTemplates(),
 		ApplicationDeploymentConfigs: []Object{},
-		Routes:                       []Object{},
 		ReleasePlans:                 []Object{},
 		RuntimeLogs:                  []RuntimeLog{},
 		RuntimeLogStreams:            []Object{},
@@ -145,12 +146,8 @@ func NormalizeState(data []byte) (State, error) {
 	NormalizeServerConnections(state.Servers)
 	EnsureBuiltinProject(&state)
 	state.NormalizeLogHistory()
-	MigrateLegacyFrpTunnelSessions(&state)
 	MigrateLegacyBuildServerReferences(&state)
-	MigrateRouteServiceWeights(&state)
-	MigrateDomainRedirects(&state)
 	MigrateApplicationLogConfiguration(&state)
-	MigrateApplicationDeploymentLocations(&state)
 	MigrateApplicationAssets(&state)
 	state.StripUserReferences()
 	return state, nil
@@ -276,9 +273,10 @@ func (state *State) EnsureCollections() {
 	if state.ApplicationDeploymentConfigs == nil {
 		state.ApplicationDeploymentConfigs = []Object{}
 	}
-	if state.Routes == nil {
-		state.Routes = []Object{}
+	if state.GatewayRoutes == nil {
+		state.GatewayRoutes = []GatewayRoute{}
 	}
+
 	if state.ReleasePlans == nil {
 		state.ReleasePlans = []Object{}
 	}
@@ -320,7 +318,6 @@ func (state *State) StripUserReferences() {
 	stripObjectSlice(state.Servers)
 	stripObjectSlice(state.ServerRoles)
 	stripObjectSlice(state.SecretAssets)
-	stripObjectSlice(state.LegacyFrpTunnelSessions)
 	stripObjectSlice(state.Domains)
 	stripObjectSlice(state.Certificates)
 	stripObjectSlice(state.Resolvers)
@@ -334,7 +331,6 @@ func (state *State) StripUserReferences() {
 	stripObjectSlice(state.Applications)
 	stripObjectSlice(state.ApplicationInstances)
 	stripObjectSlice(state.ApplicationDeploymentConfigs)
-	stripObjectSlice(state.Routes)
 	stripObjectSlice(state.ReleasePlans)
 	stripObjectSlice(state.RuntimeLogStreams)
 	stripObjectSlice(state.BuildLogs)

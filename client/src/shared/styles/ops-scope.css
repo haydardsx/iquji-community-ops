@@ -26,7 +26,7 @@
 
 .ops-master-sidebar__title {
   color: var(--iquji-color-text);
-  font-size: var(--iquji-font-size-body-md);
+  font-size: var(--iquji-font-size-body-md, 14px);
   font-weight: 600;
   letter-spacing: -0.01em;
   margin: 0;
@@ -34,7 +34,7 @@
 
 .ops-master-sidebar__count {
   background: var(--iquji-color-surface-muted);
-  border-radius: 999px;
+  border-radius: var(--iquji-radius-pill);
   color: var(--iquji-color-muted);
   font-size: var(--iquji-font-size-micro);
   font-weight: 500;
@@ -56,46 +56,56 @@
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
-  gap: var(--iquji-space-0-5);
+  gap: var(--iquji-space-2);
   min-height: 0;
+  min-width: 0;
+  overflow-x: hidden;
   overflow-y: auto;
-  padding: var(--iquji-space-1);
 }
 
+/* 左侧主卡片。 */
 .ops-selection-card-container {
   position: relative;
   min-width: 0;
 }
 .ops-selection-card__trailing {
   position: absolute;
-  top: var(--iquji-density-space-2);
-  right: var(--iquji-density-space-2);
+  top: var(--iquji-space-3);
+  right: var(--iquji-space-3);
   display: flex;
   align-items: center;
 }
 .ops-selection-card {
   align-items: stretch;
+  background: var(--iquji-color-surface);
+  border: 1px solid var(--iquji-color-border);
   border-radius: var(--iquji-radius-control);
+  box-sizing: border-box;
+  cursor: pointer;
   display: flex;
   flex-direction: column;
-  gap: var(--iquji-density-space-1);
+  gap: var(--iquji-space-2);
   height: auto;
   justify-content: flex-start;
-  min-height: var(--iquji-density-control-height);
-  padding: var(--iquji-density-space-2-5) var(--iquji-density-space-3);
+  min-height: 52px;
+  padding: var(--iquji-space-3);
+  position: relative;
   text-align: left;
-  transition: background-color var(--iquji-motion-control) var(--iquji-ease-standard);
+  transition:
+    background 150ms ease,
+    border-color 150ms ease;
   width: 100%;
 }
 
-.ops-selection-card[aria-current="true"],
-.ops-selection-card[aria-current="true"]:not(:disabled):hover {
-  background: var(--iquji-color-accent-soft);
+.ops-selection-card:hover {
+  background: var(--iquji-color-surface-hover);
+  border-color: var(--iquji-color-border-strong);
 }
 
-.ops-selection-card[aria-current="true"]
-  :is(.ops-selection-card__icon, .ops-selection-card__title) {
-  color: var(--iquji-color-accent-strong);
+/* 已选资源和树中叶子使用相同的主题底色。 */
+.ops-selection-card[data-active="true"] {
+  background: var(--iquji-color-accent-soft);
+  border-color: var(--iquji-color-border);
 }
 
 .ops-selection-card__top-row {
@@ -164,7 +174,7 @@
 
 .ops-selection-card__tag {
   background: var(--iquji-color-surface-muted);
-  border-radius: var(--iquji-radius-control);
+  border-radius: var(--iquji-radius-sm);
   color: var(--iquji-color-muted);
   font-size: var(--iquji-font-size-micro);
   line-height: var(--iquji-line-height-micro);

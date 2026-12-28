@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	"github.com/haydardsx/iquji-community-ops/server/internal/domain"
-	"github.com/haydardsx/iquji-community-ops/server/internal/gateway"
 )
 
 func TestIndependentDeploymentsKeepExplicitSelectionAndDeletionBoundaries(t *testing.T) {
@@ -34,7 +33,7 @@ func TestIndependentDeploymentsKeepExplicitSelectionAndDeletionBoundaries(t *tes
 	if _, err = r.ResolveDeployment(ctx, id, "dep_other"); err == nil {
 		t.Fatal("允许越界部署选择")
 	}
-	if _, err = r.SaveApplicationAsset(ctx, id, domain.Object{"sourceConfig": domain.Object{}}); err == nil {
+	if _, err = r.SaveApplicationAsset(ctx, id, domain.Object{"runtimeKind": "swarm", "sourceConfig": domain.Object{}}); err == nil {
 		t.Fatal("资产接受了运行配置")
 	}
 	state, err := store.LoadState(ctx)
@@ -86,31 +85,5 @@ func TestDeploymentBackupPreservesAssetGroupingAndEmptyAssets(t *testing.T) {
 	}
 	if findObject(destination.Applications, "dep_existing") == nil {
 		t.Fatal("覆盖恢复改变了既有部署身份")
-	}
-}
-
-func TestGenerationCleanupRejectsRemotelyActiveService(t *testing.T) {
-	status := gateway.Status{Routes: map[string]gateway.RouteSpec{"r": {ApplicationID: "other_deployment", Sources: []gateway.BackendSource{{ServiceID: "old_service"}}}}}
-	if err := checkGenerationCleanupRoutes(status, []string{"old_service"}); err == nil || err.Error() != "APPLICATION_GENERATION_ACTIVE" {
-		t.Fatal("仅凭本地旧代记录允许删除正在接流的服务", err)
-	}
-	if err := checkGenerationCleanupRoutes(status, []string{"unused_service"}); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func TestGatewayAdoptionRestoresVerifiedSocketWithoutOverwritingConflict(t *testing.T) {
-	state := domain.EmptyState()
-	state.Servers = []domain.Object{{"id": "local_server"}}
-	meta := domain.Object{"id": "plugin_gateway", "serverId": "remote_server", "pluginId": "iquops-tinyslb", "version": "1.0.0", "packageId": "iquops-tinyslb@1.0.0", "socket": "/opt/iquops/plugins/plugin_gateway/rpc/plugin.sock"}
-	report := domain.Object{"gatewayInstances": []domain.Object{meta}}
-	importDiscoveredGatewayInstances(&state, report, map[string]string{"remote_server": "local_server"})
-	if len(state.PluginInstances) != 1 || state.Servers[0]["tinyslbSocket"] != meta["socket"] || meta["importState"] != "managed" {
-		t.Fatal(state.PluginInstances, meta)
-	}
-	state.Servers[0]["tinyslbSocket"] = "/run/other.sock"
-	importDiscoveredGatewayInstances(&state, report, map[string]string{"remote_server": "local_server"})
-	if state.Servers[0]["tinyslbSocket"] != "/run/other.sock" || meta["importState"] != "conflict" {
-		t.Fatal("接管覆盖了已有入口", meta)
 	}
 }

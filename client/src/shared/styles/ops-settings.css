@@ -1,83 +1,3 @@
-.ops-theme-controls {
-  padding: var(--iquji-density-space-control-inline);
-  overflow-x: auto;
-}
-
-/* 分组设置卡片的容器与行排版。 */
-.ops-settings-group {
-  display: flex;
-  flex-direction: column;
-  gap: var(--iquji-space-2);
-  margin-bottom: var(--iquji-space-4);
-  width: 100%;
-}
-
-.ops-settings-group__title {
-  color: var(--iquji-color-muted);
-  font-size: var(--iquji-font-size-caption);
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  line-height: var(--iquji-line-height-caption);
-  margin: 0;
-  padding-left: 2px;
-  text-transform: uppercase;
-}
-
-.ops-settings-card {
-  background: var(--iquji-color-surface);
-  border: 1px solid var(--iquji-color-border);
-  border-radius: var(--iquji-radius-panel);
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  width: 100%;
-}
-
-.ops-setting-row {
-  align-items: center;
-  box-sizing: border-box;
-  display: flex;
-  gap: var(--iquji-space-4);
-  justify-content: space-between;
-  min-height: 48px;
-  padding: var(--iquji-space-3) var(--iquji-space-4);
-  transition: background var(--iquji-motion-control) var(--iquji-ease-standard);
-}
-
-.ops-setting-row:not(:last-child) {
-  border-bottom: 1px solid var(--iquji-color-border);
-}
-
-.ops-setting-row__meta {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  gap: var(--iquji-space-1);
-  min-width: 0;
-}
-
-.ops-setting-row__label {
-  color: var(--iquji-color-text);
-  font-size: var(--iquji-font-size-body-sm);
-  font-weight: 600;
-  line-height: var(--iquji-line-height-body-sm);
-}
-
-.ops-setting-row__description {
-  color: var(--iquji-color-muted);
-  font-size: var(--iquji-font-size-caption);
-  line-height: var(--iquji-line-height-caption);
-}
-
-.ops-setting-row__control {
-  align-items: center;
-  display: flex;
-  flex: 0 0 auto;
-  gap: var(--iquji-space-2);
-  justify-content: flex-end;
-}
-
 /* 窗口提供可用空间，导航分栏与窄屏换行由 Shared 设置布局负责。 */
 .ops-settings-fullscreen-container {
   display: grid;
@@ -101,7 +21,7 @@
   align-items: center;
   background: transparent;
   border: none;
-  border-radius: var(--iquji-radius-control);
+  border-radius: var(--iquji-radius-sm);
   color: var(--iquji-color-muted);
   cursor: pointer;
   display: inline-flex;
@@ -109,8 +29,8 @@
   justify-content: center;
   padding: 0;
   transition:
-    color var(--iquji-motion-control) var(--iquji-ease-standard),
-    background var(--iquji-motion-control) var(--iquji-ease-standard);
+    color 150ms ease,
+    background 150ms ease;
   width: 22px;
 }
 
@@ -181,30 +101,6 @@
   color: var(--iquji-color-text);
   font-size: var(--iquji-font-size-body-sm);
   font-weight: 600;
-}
-
-.ops-settings-value-copy {
-  align-items: center;
-  display: inline-flex;
-  gap: var(--iquji-space-2);
-  justify-content: flex-end;
-  max-width: 100%;
-  min-width: 0;
-}
-
-.ops-settings-value-copy.is-multiline {
-  align-items: flex-start;
-}
-
-.ops-settings-value-code {
-  color: var(--iquji-color-text);
-  font-family: var(--iquji-font-mono);
-  font-size: var(--iquji-font-size-caption);
-  line-height: var(--iquji-line-height-caption);
-  min-width: 0;
-  overflow-wrap: anywhere;
-  text-align: right;
-  word-break: break-word;
 }
 
 .ops-settings-banner-slot,

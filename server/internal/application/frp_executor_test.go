@@ -59,7 +59,6 @@ func TestFrpsActivationRoutesDomainAndDirectMappings(t *testing.T) {
 	input := FrpTunnelExecutionInput{
 		Run: domain.FrpTunnelRun{
 			ID: "tunrun_test", TunnelID: "tun_test", FrpsBindPort: 7000, RemoteDir: "/opt/iquops/tunnels/tunrun_test",
-			ManagedFrps: true,
 			Mappings: []domain.FrpTunnelMapping{
 				{
 					Name: "probe", TargetType: domain.FrpTunnelMappingTargetHTTPProbe,
@@ -72,43 +71,34 @@ func TestFrpsActivationRoutesDomainAndDirectMappings(t *testing.T) {
 				},
 			},
 		},
-		Server: domain.Object{"publicHost": "203.0.113.10"},
+		Server: domain.Object{"id": "server", "publicHost": "203.0.113.10"},
 	}
-	service := managedFrps{ID: "service_test", labels: map[string]string{
-		"traefik.enable": "true", "traefik.swarm.network": "iquops-public", "traefik.http.routers.control.rule": "example",
-	}}
-	command := strings.Join(frpsActivateArgs(input, service), " ")
+	container := managedFrpsContainer{ID: "container_test", Name: "iquops-frps-node-server", Image: "registry.example.test/frps:v1"}
+	command := managedFrpsContainerRunCommand(input, container)
 	for _, expected := range []string{
-		"docker service update --detach=true --replicas 1",
-		"--network-add 'iquops-public'",
-		"traefik.enable=true",
-		"traefik.swarm.network=iquops-public",
+		"docker container run -d",
 		"iquops.tunnelId=tun_test",
 		"iquops.tunnelRunId=tunrun_test",
-		"PathPrefix(`/~!frp`)",
-		"PathPrefix(`/api`)",
-		"Host(`example.test`)",
-		"loadbalancer.server.port=7000",
-		"loadbalancer.server.port=18081",
-		"published=17990,target=17990,protocol=tcp,mode=host",
+		"0.0.0.0:7000:7000/tcp",
+		"0.0.0.0:17990:17990/tcp",
+		"0.0.0.0:18081:18081/tcp",
 	} {
 		if !strings.Contains(command, expected) {
 			t.Fatalf("activation missing %q", expected)
 		}
 	}
-	for _, marker := range []string{"published=7000", "published=18081", "PathPrefix(`/probe`)", "docker service rm"} {
+	for _, marker := range []string{"docker service", "--network-add", "traefik.swarm.network"} {
 		if strings.Contains(command, marker) {
 			t.Fatalf("unexpected option %q", marker)
 		}
 	}
-	stopped := strings.Join(frpsParkArgs(input, service), " ")
-	if !strings.Contains(stopped, "--replicas 0") || !strings.Contains(stopped, "--publish-rm 17990") ||
-		!strings.Contains(stopped, "--network-rm 'iquops-public'") || strings.Contains(stopped, "docker service rm") {
-		t.Fatal("stop must retain the installed service and remove the tunnel routes")
+	stopped := frpsContainerRemoveCommand(container)
+	if !strings.Contains(stopped, "docker container rm -f") || strings.Contains(stopped, "docker service rm") {
+		t.Fatal("stop must remove the active container before restoring the idle container")
 	}
 
 	probe := input.Run.Mappings[0]
-	if actual := frpTunnelPublicURL(input.Server, probe, 80, 443, false); actual != "http://203.0.113.10:17990/probe" {
+	if actual := frpTunnelPublicURL(input.Server, probe, 80, 443); actual != "http://203.0.113.10:17990/probe" {
 		t.Fatal("unexpected direct probe URL")
 	}
 	config := frpcConfig(input)
@@ -123,8 +113,8 @@ func TestFrpsActivationRoutesDomainAndDirectMappings(t *testing.T) {
 	}
 
 	input.Run.Mappings = []domain.FrpTunnelMapping{probe}
-	command = strings.Join(frpsActivateArgs(input, service), " ")
-	if strings.Contains(command, "--network-add") || !strings.Contains(command, "published=7000,target=7000") {
+	command = managedFrpsContainerRunCommand(input, container)
+	if strings.Contains(command, "--network-add") || !strings.Contains(command, "0.0.0.0:7000:7000/tcp") {
 		t.Fatal("direct tunnel must publish the control port without Traefik")
 	}
 	config = frpcConfig(input)
@@ -157,23 +147,10 @@ func TestFrpcConfigUsesConfiguredDNSServer(t *testing.T) {
 	}
 }
 
-func TestFrpsCleanupOnlyUsesTheSwarmServiceLifecycle(t *testing.T) {
-	command := frpsSwarmServiceRemoveCommand("iquops-frps-run")
-	if !strings.Contains(command, "docker service rm 'iquops-frps-run'") || !strings.Contains(command, "docker service inspect 'iquops-frps-run'") {
-		t.Fatal("FRPS cleanup must use the Swarm service lifecycle")
-	}
-	if strings.Contains(command, "docker rm") {
-		t.Fatal("FRPS cleanup must not contain a standalone-container compatibility path")
-	}
-}
-
-func TestFrpRequiresAnExistingSwarmOverlayNetwork(t *testing.T) {
-	command := frpTraefikNetworkCheckCommand("iquops-public")
-	if !strings.Contains(command, "--format '{{.Driver}}|{{.Scope}}'") || !strings.Contains(command, "= 'overlay|swarm'") {
-		t.Fatal("FRP network check must require a Swarm overlay")
-	}
-	if strings.Contains(command, "network create") {
-		t.Fatal("FRP must not create a local bridge network")
+func TestFrpsCleanupUsesStandaloneContainerLifecycle(t *testing.T) {
+	command := frpsContainerRemoveCommand(managedFrpsContainer{Name: "iquops-frps-run"})
+	if !strings.Contains(command, "docker container rm -f 'iquops-frps-run'") || !strings.Contains(command, "docker container inspect 'iquops-frps-run'") || strings.Contains(command, "docker service") {
+		t.Fatal("FRPS cleanup must use the standalone container lifecycle")
 	}
 }
 

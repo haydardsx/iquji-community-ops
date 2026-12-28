@@ -16,10 +16,7 @@ func physicalVolumeName(appID, name string) string {
 
 func validateVolumeDeclarations(swarm domain.Object) error {
 	if raw, exists := swarm["volumes"]; exists && !applicationObjectArray(raw) {
-		// 早期的空卷配置也可能是空字符串数组。
-		if old, ok := raw.([]string); !ok || len(old) != 0 {
-			return errors.New("APPLICATION_VOLUME_INVALID")
-		}
+		return errors.New("APPLICATION_VOLUME_INVALID")
 	}
 	names, targets := map[string]bool{}, map[string]bool{}
 	for _, volume := range objectSlice(swarm["volumes"]) {
@@ -69,14 +66,14 @@ func validateVolumeClaims(state domain.State, appID string, swarm domain.Object)
 		return nil
 	}
 	for _, config := range state.ApplicationDeploymentConfigs {
-		if err := check(stringValue(config["applicationId"]), objectMapFromAny(config["swarmRuntime"])); err != nil {
+		if err := check(stringValue(config["applicationId"]), objectMapFromAny(config["containerConfig"])); err != nil {
 			return err
 		}
 	}
 	// 卸载和编辑草稿不会删除持久数据。旧发布中的归属也不能被另一应用认领。
 	for _, plan := range state.ReleasePlans {
 		snapshot := objectMapFromAny(plan["buildSnapshot"])
-		if err := check(stringValue(plan["applicationId"]), objectMapFromAny(snapshot["swarmRuntime"])); err != nil {
+		if err := check(stringValue(plan["applicationId"]), objectMapFromAny(snapshot["containerConfig"])); err != nil {
 			return err
 		}
 	}

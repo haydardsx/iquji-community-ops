@@ -10,16 +10,13 @@ export function RegistrySyncSection({
 }: ConfigFormProps & { secrets: SecretAsset[] }) {
   const { t } = useI18n();
   return (
-    <section className="ops-form-section">
-      <div className="ops-form-section__header">
-        <h3 className="ops-form-section__title">{t("projects.registrySync")}</h3>
-        <p className="ops-form-section__description">{t("projects.registrySyncHint")}</p>
-      </div>
+    <>
       <FormSelect
         form={form}
         disabled={disabled}
         name="registry.mode"
         label={t("projects.registrySync")}
+        help={t("projects.registrySyncHint")}
         options={[
           { value: "disabled", label: t("projects.registryOff") },
           { value: "enabled", label: t("projects.registryOn") },
@@ -59,6 +56,6 @@ export function RegistrySyncSection({
           </div>
         </>
       )}
-    </section>
+    </>
   );
 }

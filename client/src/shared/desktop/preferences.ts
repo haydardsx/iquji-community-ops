@@ -3,8 +3,10 @@ import { isTauriDesktop } from "./external-url";
 
 export const desktopPreferenceKeys = [
   "iquops.theme",
+  "iquops.themePreset",
   "iquops.language",
   "iquops.sidebarCollapsed",
+  "iquops.homeLayout",
 ] as const;
 type PreferenceKey = (typeof desktopPreferenceKeys)[number];
 

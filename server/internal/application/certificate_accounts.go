@@ -194,11 +194,11 @@ func (r *Runtime) executeCertificateAccount(ctx context.Context, task domain.Tas
 	return "签发账户已更新", err
 }
 
-// resolveCertificateAccount 固定已批准账户配置快照；旧内联配置继续使用原有路径。
+// 安装和配置只使用签发账户中已批准的配置及凭据引用。
 func resolveCertificateAccount(state domain.State, input *PluginOperationInput, task *domain.Task) error {
 	id := stringValue(input.Config["certificateAccountId"])
 	if id == "" {
-		return nil
+		return errors.New("CERTIFICATE_ACCOUNT_REQUIRED")
 	}
 	account := findObject(state.CertificateAccounts, id)
 	if account == nil {

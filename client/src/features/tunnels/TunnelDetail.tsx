@@ -6,7 +6,6 @@ import {
   IqujiTabs,
   useIqujiNotification,
 } from "@iquji-community/web-component";
-import { IqujiIcon } from "@iquji-community/web-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, useState } from "react";
 import type { FrpTunnel, OperationRun, Server } from "@/contracts/types";
@@ -16,12 +15,14 @@ import { useI18n } from "@/shared/i18n";
 import { toOperationRun } from "@/shared/operations/task-response";
 import { useConfirmedOperation } from "@/shared/operations/use-confirmed-operation";
 import { OperationHistoryButton } from "@/shared/ui/operation-history";
+import { OpsIcon as IqujiIcon } from "@/shared/ui/ops-icon";
 import { RequestErrorNotice } from "@/shared/ui/request-error-notice";
 import { fetchTunnel, fetchTunnelProbeHits, previewTunnel, startTunnel, stopTunnel } from "./api";
 import { mappingToInput, serverTraefikPorts } from "./mappings";
 import { TunnelHistoryTab } from "./TunnelHistoryTab";
 import { TunnelOverviewTab } from "./TunnelOverviewTab";
 import { TunnelProbeTab } from "./TunnelProbeTab";
+import "./tunnel-panels.css";
 import type { FrpTunnelDetail, FrpTunnelMapping } from "./types";
 import {
   canStopTunnel,
@@ -105,7 +106,6 @@ export function TunnelDetail({
   const pending = detail.status === "pending_confirmation";
   const pendingTaskId = pending ? detail.latestRun?.startOperationRunId : undefined;
   const active = isTunnelActive(detail.status);
-  const serverName = server?.name || detail.server?.name || t("tunnels.noAssociatedServer");
   const serverHost =
     server?.publicHost || detail.server?.publicHost || t("tunnels.unfilledAddress");
   const gatewayId = detail.gatewayServerId || detail.serverId;
@@ -186,14 +186,21 @@ export function TunnelDetail({
   };
 
   return (
-    <div className="ops-stack">
+    <div className="ops-tunnel-detail">
       <header className="ops-tunnel-header">
         <div className="ops-tunnel-header__main">
           <div className="ops-tunnel-header__title-row">
             <h1 data-ops-guide-object={tunnel.id} className="ops-tunnel-header__title">
               {detail.name}
             </h1>
-            <IqujiBadge tone={statusMeta.tone}>{statusMeta.label}</IqujiBadge>
+            <IqujiBadge className="ops-tunnel-status" tone={statusMeta.tone}>
+              {statusMeta.label}
+            </IqujiBadge>
+            <span className="ops-tunnel-header__last-run">
+              {detail.lastRunAt
+                ? t("tunnels.metaLastRun", { time: formatRelativeTime(detail.lastRunAt, t) })
+                : t("tunnels.metaNeverRun")}
+            </span>
           </div>
           <div className="ops-tunnel-header__actions">
             <OperationHistoryButton scope={{ tunnelId: tunnel.id }} />
@@ -204,7 +211,7 @@ export function TunnelDetail({
               onClick={() => void toggle()}
               variant={running ? "secondary" : "primary"}
             >
-              <IqujiIcon decorative name={running ? "square" : "play"} />
+              <IqujiIcon decorative name={running ? "square" : "play"} size={13} />
               {running
                 ? t("tunnels.btnStop")
                 : pending
@@ -218,51 +225,35 @@ export function TunnelDetail({
               onClick={onEdit}
               variant="secondary"
             >
-              <IqujiIcon decorative name="pencil" />
+              <IqujiIcon decorative name="pencil" size={13} />
               {t("common.edit")}
             </IqujiButton>
-            <IqujiButton compact disabled={active} onClick={onDelete} variant="ghost">
-              <IqujiIcon decorative name="trash" />
+            <IqujiButton compact disabled={active} onClick={onDelete} variant="secondary">
+              <IqujiIcon decorative name="trash" size={13} />
               {t("common.delete")}
             </IqujiButton>
             <IqujiIconButton
               compact
               disabled={detailQuery.isFetching}
-              icon={<IqujiIcon decorative name="rotate-ccw" />}
+              icon={<IqujiIcon decorative name="refresh" size={14} />}
               label={t("tunnels.refreshAria")}
               onClick={() => void refresh()}
               variant="ghost"
             />
           </div>
         </div>
-        <p className="ops-tunnel-meta">
-          <span>
-            {serverName}（{serverHost}）
-          </span>
-          <span className="ops-tunnel-meta__divider">
-            {t("tunnels.metaFrpsPort", { port: detail.frpsBindPort })}
-          </span>
-          {detail.gatewayServerId && detail.gatewayServerId !== detail.serverId ? (
-            <span className="ops-tunnel-meta__divider">
-              {t("tunnels.gatewayServer")} ·{" "}
-              {gateway?.name || detail.gatewayServer?.name || detail.gatewayServerId}
-            </span>
-          ) : null}
-          <span className="ops-tunnel-meta__divider">
-            {t("tunnels.metaMappingsCount", { count: detail.mappings.length })}
-          </span>
-          <span className="ops-tunnel-meta__divider">
-            {detail.lastRunAt
-              ? t("tunnels.metaLastRun", { time: formatRelativeTime(detail.lastRunAt, t) })
-              : t("tunnels.metaNeverRun")}
-          </span>
-        </p>
+        {active && detail.status !== "cleanup_required" ? (
+          <div className="ops-tunnel-meta">
+            <p className="ops-tunnel-config-note" role="note">
+              <IqujiIcon decorative name="lock" size={14} />
+              <span>{t("tunnels.runningLockNotice")}</span>
+            </p>
+          </div>
+        ) : null}
         {detail.status === "cleanup_required" ? (
           <IqujiAlert title={t("tunnels.statusCleanupRequired")} tone="warning">
             {t("tunnels.cleanupRequiredNotice")}
           </IqujiAlert>
-        ) : active ? (
-          <p className="ops-tunnel-config-note">{t("tunnels.runningLockNotice")}</p>
         ) : null}
         {detailQuery.isError ? (
           <RequestErrorNotice
@@ -273,6 +264,9 @@ export function TunnelDetail({
       </header>
 
       <IqujiTabs
+        className="ops-tunnel-tabs"
+        id="ops-tunnel-tab"
+        variant="underline"
         label={t("tunnels.tunnelView")}
         onChange={setTab}
         panelId="tunnel-tab-panel"
@@ -291,7 +285,7 @@ export function TunnelDetail({
         value={tab}
       />
 
-      <div id="tunnel-tab-panel" role="tabpanel">
+      <div id="tunnel-tab-panel" role="tabpanel" aria-labelledby={`ops-tunnel-tab-${tab}`}>
         {tab === "overview" ? (
           <TunnelOverviewTab disabled={active} onEdit={onEdit} tunnel={detail} />
         ) : null}

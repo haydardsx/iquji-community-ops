@@ -15,7 +15,7 @@
   align-items: center;
   background: var(--iquji-color-accent-soft);
   border: 1px solid var(--iquji-color-border);
-  border-radius: 6px;
+  border-radius: var(--iquji-radius-lg);
   color: var(--iquji-color-accent);
   display: flex;
   flex-shrink: 0;
@@ -121,7 +121,7 @@
   align-items: center;
   background: var(--iquji-color-surface);
   border: 1px solid var(--iquji-color-border);
-  border-radius: var(--iquji-radius-control);
+  border-radius: var(--iquji-radius-md);
   color: var(--iquji-color-muted);
   display: flex;
   height: 28px;
@@ -133,7 +133,7 @@
   align-items: center;
   background: var(--iquji-color-surface);
   border: 1px solid var(--iquji-color-border);
-  border-radius: var(--iquji-radius-control);
+  border-radius: var(--iquji-radius-sm);
   color: var(--iquji-color-muted);
   display: inline-flex;
   font-size: var(--iquji-font-size-caption);
@@ -253,7 +253,7 @@
 
 /* 等宽代码字体 */
 .ops-font-mono {
-  font-family: var(--iquji-font-mono);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 /* 凭据脱敏与指纹一键复制条 */
@@ -274,40 +274,13 @@
 .ops-secret-snippet__code {
   color: var(--iquji-color-text);
   font-family: var(--iquji-font-mono);
-  font-size: var(--iquji-font-size-caption);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: var(--iquji-font-size-caption, 12px);
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .ops-secret-snippet__copy-btn {
-  align-items: center;
-  background: transparent;
-  border: none;
-  border-radius: 4px;
-  color: var(--iquji-color-muted);
-  cursor: pointer;
-  display: inline-flex;
-  flex-shrink: 0;
-  gap: 4px;
-  padding: 2px 4px;
-  transition:
-    color var(--iquji-motion-control) var(--iquji-ease-standard),
-    background var(--iquji-motion-control) var(--iquji-ease-standard);
-}
-
-.ops-secret-snippet__copy-btn:hover {
-  background: var(--iquji-color-surface-hover);
-  color: var(--iquji-color-text);
-}
-
-.ops-secret-snippet__copy-btn.is-copied {
-  color: var(--iquji-color-positive-text);
-}
-
-.ops-secret-snippet__feedback {
-  font-size: 11px;
-  font-weight: 500;
+  flex: none;
 }
 
 /* 凭据详情抽屉分栏 */
@@ -366,7 +339,7 @@
   align-items: center;
   background: var(--iquji-color-surface-muted);
   border: 1px solid var(--iquji-color-border);
-  border-radius: 6px;
+  border-radius: var(--iquji-radius-md);
   color: var(--iquji-color-muted);
   display: flex;
   flex-shrink: 0;

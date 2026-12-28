@@ -45,6 +45,10 @@ func strictJSON(data []byte, v any) error {
 	return nil
 }
 func Handler(provider GatewayProvider) http.Handler {
+	return gatewayHandler(provider, false)
+}
+
+func gatewayHandler(provider GatewayProvider, certificatesOnly bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.Method != http.MethodPost || r.URL.Path != "/rpc" {
@@ -56,6 +60,10 @@ func Handler(provider GatewayProvider) http.Handler {
 		if err != nil || strictJSON(body, &req) != nil || req.JSONRPC != "2.0" || len(req.ID) == 0 {
 			w.WriteHeader(400)
 			_ = json.NewEncoder(w).Encode(rpcResponse{JSONRPC: "2.0", Error: &rpcError{Code: -32600, Message: "GATEWAY_RPC_INVALID"}})
+			return
+		}
+		if certificatesOnly && req.Method != "gateway.bind_certificate" && req.Method != "gateway.remove_certificate" {
+			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
 		result, err := dispatch(r.Context(), provider, req)
@@ -95,7 +103,7 @@ func dispatch(ctx context.Context, p GatewayProvider, req rpcRequest) (any, erro
 	case "plugin.start":
 		return object{"started": true}, nil
 	case "plugin.stop":
-		// 停止由已核验业务引用的宿主缩容完成；此处保留最后有效路由。
+		// 停止由已核验业务引用的宿主完成；此处保留最后有效路由。
 		return object{"stopping": true, "requiresHostStop": true}, nil
 	case "plugin.health":
 		status, err := p.Status(ctx)
@@ -188,6 +196,15 @@ func dispatch(ctx context.Context, p GatewayProvider, req rpcRequest) (any, erro
 	}
 }
 func ServeUnix(ctx context.Context, socket string, p GatewayProvider) error {
+	return serveUnixHandler(ctx, socket, Handler(p))
+}
+
+// 证书签发只需要安装和回退证书，不共享网关管理接口和路由权限。
+func ServeCertificateUnix(ctx context.Context, socket string, p GatewayProvider) error {
+	return serveUnixHandler(ctx, socket, gatewayHandler(p, true))
+}
+
+func serveUnixHandler(ctx context.Context, socket string, handler http.Handler) error {
 	if err := os.MkdirAll(filepath.Dir(socket), 0700); err != nil {
 		return err
 	}
@@ -213,7 +230,7 @@ func ServeUnix(ctx context.Context, socket string, p GatewayProvider) error {
 	if err = os.Chmod(socket, 0600); err != nil {
 		return err
 	}
-	server := http.Server{Handler: Handler(p), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 30 * time.Second}
+	server := http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 30 * time.Second}
 	go func() {
 		<-ctx.Done()
 		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)

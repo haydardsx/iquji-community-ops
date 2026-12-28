@@ -1,9 +1,9 @@
 import { IqujiButton } from "@iquji-community/web-component";
-import { IqujiIcon } from "@iquji-community/web-icons";
 import { useState } from "react";
 import type { OperationRun } from "@/contracts/types";
 import { useI18n } from "@/shared/i18n";
 import { OperationHistoryButton } from "@/shared/ui/operation-history";
+import { OpsIcon as IqujiIcon } from "@/shared/ui/ops-icon";
 import { swarmRebuildRecoveryOperationId } from "../swarm-rebuild-recovery";
 import { ServerSwarmRebuildRecovery } from "./ServerSwarmRebuildRecovery";
 

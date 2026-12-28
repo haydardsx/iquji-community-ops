@@ -40,6 +40,8 @@ export const backupErrors: Record<string, string> = {
   RESTORE_UPLOAD_REPLACED: "暂存的恢复归档内容已被替换，请重新上传校验。",
   RESTORE_UPLOAD_ASSET_ID_INVALID: "恢复归档内包含无效的上传制品标识。",
   RESTORE_CONFLICT_POLICY_INVALID: "请选择有效的冲突处理策略。",
+  APPLICATION_MIGRATION_CONFLICT:
+    "应用资产和部署的归属存在冲突。请核对相关项目与应用，覆盖恢复无法解决此冲突。",
   RESTORE_CONFLICTS_PRESENT:
     "检测到现有数据库与归档存在冲突；请改为“覆盖现有冲突实体”或调整恢复范围。",
   RESTORE_LOGS_NOT_AVAILABLE: "当前归档文件未包含操作与运行日志，无法勾选恢复日志。",

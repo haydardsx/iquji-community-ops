@@ -8,6 +8,12 @@ import {
 } from "@tanstack/react-router";
 import { workspacePages } from "@/contracts/pages";
 import { fetchPluginInstances } from "@/features/plugins/api";
+import {
+  bundledWorkspace,
+  bundledWorkspaceId,
+  bundledWorkspaces,
+  registeredTabs,
+} from "@/features/plugins/workspace-registry";
 import { isLegacyJenkinsPage, jenkinsAccessDestination } from "./jenkins-access-navigation";
 
 import { RouteErrorPage } from "./RouteErrorPage";
@@ -20,17 +26,10 @@ const rootRoute = createRootRoute({
   }),
 });
 
-export type MonitoringRouteSearch = {
-  tab?: "projects" | "servers" | "swarm";
-};
-
 const indexRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: workspacePages.home.path,
-  validateSearch: (search: Record<string, unknown>): MonitoringRouteSearch => ({
-    tab: (["projects", "servers", "swarm"] as const).find((t) => t === search.tab) ?? "projects",
-  }),
-  component: lazyRouteComponent(() => import("@/pages/monitoring"), "MonitoringPage"),
+  component: lazyRouteComponent(() => import("@/pages/home"), "HomePage"),
 });
 
 const projectsRoute = createRoute({
@@ -53,25 +52,36 @@ const projectsRoute = createRoute({
     projectTab:
       input.projectTab === "operations" ? ("operations" as const) : ("applications" as const),
     applicationTab:
-      (["source", "runtime", "container", "variables", "logs"] as const).find(
-        (value) => value === input.applicationTab,
-      ) ?? ("source" as const),
+      (["source", "config", "logs"] as const).find((value) => value === input.applicationTab) ??
+      ("source" as const),
     search: typeof input.search === "string" ? input.search : "",
     appSearch: typeof input.appSearch === "string" ? input.appSearch : "",
   }),
   beforeLoad: ({ search, location }) => {
-    if ((location.search as { applicationTab?: string }).applicationTab === "routes")
-      throw redirect({
-        to: "/plugins",
-        search: {
-          pluginId: "iquops-tinyslb",
-          tab: "access",
-          projectId: search.projectId,
-          applicationId: search.applicationId,
-          operationId: search.operationId,
-        },
-        replace: true,
-      });
+    // 资产页选择应用时也写入 source。只迁移原链接显式指定的业务页签与完整目标。
+    const raw = location.search as Record<string, unknown>;
+    const tab = raw.applicationTab;
+    const deploymentId = typeof raw.deploymentId === "string" ? raw.deploymentId : undefined;
+    if (!search.projectId || !(search.applicationId || deploymentId) || typeof tab !== "string")
+      return;
+    const gateway = tab === "routes";
+    if (!gateway && !["config", "logs"].includes(tab) && !(tab === "source" && deploymentId))
+      return;
+    throw redirect({
+      to: "/plugins",
+      search: {
+        pluginId: bundledWorkspaceId(gateway ? "access" : "deployments"),
+        tab: gateway ? "access" : "deployments",
+        section: gateway ? "applications" : tab,
+        projectId: search.projectId,
+        applicationId: search.applicationId,
+        deploymentId,
+        routeId: gateway && typeof raw.routeId === "string" ? raw.routeId : undefined,
+        serviceSlotKey: typeof raw.serviceSlotKey === "string" ? raw.serviceSlotKey : undefined,
+        operationId: search.operationId,
+      },
+      replace: true,
+    });
   },
   component: lazyRouteComponent(() => import("@/pages/projects"), "ProjectsPage"),
 });
@@ -86,7 +96,10 @@ const dashboardRoute = createRoute({
 
 export type ServersRouteSearch = {
   serverId?: string;
+  pluginId?: string;
+  instanceId?: string;
   tab?: string;
+  resource?: "docker" | "swarm";
 };
 
 const serversRoute = createRoute({
@@ -94,20 +107,28 @@ const serversRoute = createRoute({
   path: workspacePages.servers.path,
   validateSearch: (search: Record<string, unknown>): ServersRouteSearch => ({
     serverId: typeof search.serverId === "string" ? search.serverId : undefined,
+    pluginId: typeof search.pluginId === "string" ? search.pluginId : undefined,
+    instanceId: typeof search.instanceId === "string" ? search.instanceId : undefined,
     tab: typeof search.tab === "string" ? search.tab : undefined,
+    resource:
+      search.resource === "docker" || search.resource === "swarm" ? search.resource : undefined,
   }),
   beforeLoad: ({ search, location }) => {
-    if (search.tab === "runtime" || location.hash === "runtime")
+    if (location.hash === "runtime")
       throw redirect({
         to: "/servers",
-        search: { serverId: search.serverId, operationId: search.operationId },
+        search: { serverId: search.serverId, tab: "runtime", operationId: search.operationId },
         hash: "",
         replace: true,
       });
     if (search.tab === "plugins" || location.hash === "plugins")
       throw redirect({
         to: "/plugins",
-        search: { serverId: search.serverId, tab: "instances", operationId: search.operationId },
+        search:
+          search.serverId || search.instanceId || search.pluginId
+            ? { ...search, tab: "instances" }
+            : { drawer: "packages", operationId: search.operationId },
+        hash: "",
         replace: true,
       });
   },
@@ -117,8 +138,20 @@ const serversRoute = createRoute({
 const swarmRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/swarm",
+  validateSearch: (search: Record<string, unknown>) => ({
+    serverId: typeof search.serverId === "string" ? search.serverId : undefined,
+  }),
   beforeLoad: ({ search }) => {
-    throw redirect({ to: "/servers", search: { operationId: search.operationId } });
+    throw redirect({
+      to: "/servers",
+      search: {
+        tab: "runtime",
+        resource: "swarm",
+        serverId: search.serverId,
+        operationId: search.operationId,
+      },
+      replace: true,
+    });
   },
 });
 
@@ -137,6 +170,8 @@ export type PluginsRouteSearch = {
   deploymentId?: string;
   routeId?: string;
   serviceSlotKey?: string;
+  deploymentPanel?: string;
+  gatewayPrefill?: string;
   drawer?: string;
 };
 const pluginsRoute = createRoute({
@@ -159,31 +194,75 @@ const pluginsRoute = createRoute({
         "deploymentId",
         "routeId",
         "serviceSlotKey",
+        "deploymentPanel",
+        "gatewayPrefill",
         "drawer",
       ].map((key) => [key, typeof search[key] === "string" ? search[key] : undefined]),
     ),
   beforeLoad: async ({ search }) => {
+    if (search.drawer === "environment")
+      throw redirect({
+        to: "/servers",
+        search: {
+          serverId: search.serverId,
+          tab: "runtime",
+          resource: undefined,
+          operationId: search.operationId,
+        },
+        replace: true,
+      });
+    if (search.drawer === "packages") return;
     if (isLegacyJenkinsPage(search)) {
       const instances =
         search.instanceId || search.serverId ? await fetchPluginInstances() : { items: [] };
       const destination = jenkinsAccessDestination(search, instances.items);
       if (destination) throw redirect({ to: "/plugins", search: destination, replace: true });
     }
-    if (search.pluginId === "iquops-frps" && search.tab === "frps")
+    const kind = bundledWorkspace(search.pluginId)?.kind;
+    if ((!search.pluginId || kind === "tunnels") && search.tab === "frps")
       throw redirect({
         to: "/plugins",
-        search: { ...search, tab: "instances" },
+        search: { ...search, pluginId: bundledWorkspaceId("tunnels"), tab: "instances" },
+        replace: true,
+      });
+    if ((!search.pluginId || kind === "monitoring") && search.tab === "readiness")
+      throw redirect({
+        to: "/plugins",
+        search: { ...search, pluginId: bundledWorkspaceId("monitoring"), tab: "monitoring" },
         replace: true,
       });
     if (
-      (!search.pluginId || search.pluginId === "iquops-tinyslb") &&
+      (!search.pluginId || kind === "access") &&
       ["redirects", "gateway"].includes(search.tab ?? "")
     )
       throw redirect({
         to: "/plugins",
-        search: { ...search, pluginId: "iquops-tinyslb", tab: "access", section: search.tab },
+        search: {
+          ...search,
+          pluginId: bundledWorkspaceId("access"),
+          tab: "access",
+          section: search.tab,
+        },
         replace: true,
       });
+    // 无目标的普通插件首页仍保留用户选择。旧业务链接不能沿用上次打开的无关插件。
+    if (!search.pluginId && !search.instanceId) {
+      const { tab, operationId, ...target } = search;
+      if (!tab && !Object.values(target).some(Boolean)) return;
+      if (tab === "instances" && search.serverId) return;
+      const matches =
+        tab && tab !== "instances"
+          ? bundledWorkspaces.filter((entry) => registeredTabs(entry.id).includes(tab))
+          : [];
+      throw redirect({
+        to: "/plugins",
+        search:
+          matches.length === 1
+            ? { ...search, pluginId: matches[0].id }
+            : { drawer: "packages", operationId },
+        replace: true,
+      });
+    }
   },
   component: lazyRouteComponent(() => import("@/pages/plugins"), "PluginsPage"),
 });
@@ -197,7 +276,7 @@ const tunnelsRoute = createRoute({
     throw redirect({
       to: "/plugins",
       search: {
-        pluginId: "iquops-frps",
+        pluginId: bundledWorkspaceId("tunnels"),
         tab: "tunnels",
         tunnelId: search.tunnelId,
         operationId: search.operationId,
@@ -210,11 +289,17 @@ const tunnelsRoute = createRoute({
 const secretsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: workspacePages.secrets.path,
+  validateSearch: (search: Record<string, unknown>): { assetId?: string } => ({
+    assetId: typeof search.assetId === "string" ? search.assetId : undefined,
+  }),
   component: lazyRouteComponent(() => import("@/pages/secrets"), "SecretsPage"),
 });
 const domainsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: workspacePages.domains.path,
+  validateSearch: (search: Record<string, unknown>): { domainId?: string } => ({
+    domainId: typeof search.domainId === "string" ? search.domainId : undefined,
+  }),
   component: lazyRouteComponent(() => import("@/pages/domains"), "DomainsPage"),
 });
 const templatesRoute = createRoute({
@@ -228,10 +313,20 @@ const templatesRoute = createRoute({
 const domainCertificatesRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/domain-certificates",
+  validateSearch: (search: Record<string, unknown>) => ({
+    certificateId: typeof search.certificateId === "string" ? search.certificateId : undefined,
+    domainId: typeof search.domainId === "string" ? search.domainId : undefined,
+  }),
   beforeLoad: ({ search }) => {
     throw redirect({
       to: "/plugins",
-      search: { pluginId: "iquops-cert", tab: "certificates", operationId: search.operationId },
+      search: {
+        pluginId: bundledWorkspaceId("certificates"),
+        tab: "certificates",
+        operationId: search.operationId,
+        certificateId: search.certificateId,
+        domainId: search.domainId,
+      },
       replace: true,
     });
   },
@@ -245,7 +340,7 @@ const settingsRoute = createRoute({
     if (location.hash === "domain-certificates")
       throw redirect({
         to: "/plugins",
-        search: { pluginId: "iquops-cert", tab: "certificates", operationId },
+        search: { pluginId: bundledWorkspaceId("certificates"), tab: "certificates", operationId },
         replace: true,
       });
     if (location.hash === "domains")

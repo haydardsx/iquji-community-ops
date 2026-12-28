@@ -1,5 +1,4 @@
 import {
-  IqujiBadge,
   IqujiButton,
   IqujiDiagnosticBanner,
   IqujiField,
@@ -11,6 +10,7 @@ import { limits } from "@/contracts/automation";
 import { useWorkspaceUnloadGuard } from "@/shared/desktop/workspace-interactions";
 import { useI18n } from "@/shared/i18n";
 import { InspectorDrawer } from "@/shared/ui/inspector-drawer";
+import { OpsIcon as IqujiIcon } from "@/shared/ui/ops-icon";
 import { RecordSnippet } from "@/shared/ui/record-snippet";
 import { AutomationPermissions } from "./AutomationPermissions";
 import {
@@ -24,6 +24,7 @@ import {
 } from "./automation-permissions";
 import { applyPermissionPreset, type PermissionPreset } from "./automation-presets";
 import { McpPermissionPresets } from "./McpPermissionPresets";
+import "./mcp-client-drawer.css";
 
 type McpClientDrawerProps = {
   open: boolean;
@@ -56,7 +57,7 @@ export function McpClientDrawer({
   const [dirty, setDirty] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [preset, setPreset] = useState<PermissionPreset>("custom");
-  const [showPermissions, setShowPermissions] = useState(Boolean(client));
+  const [showPermissions, setShowPermissions] = useState(true);
 
   useEffect(() => {
     if (!open) return;
@@ -65,7 +66,7 @@ export function McpClientDrawer({
     setDirty(false);
     setConfirmDiscard(false);
     setPreset("custom");
-    setShowPermissions(Boolean(client));
+    setShowPermissions(true);
   }, [open, client]);
 
   useWorkspaceUnloadGuard(open && (dirty || busy));
@@ -100,33 +101,41 @@ export function McpClientDrawer({
     <>
       <InspectorDrawer
         footer={
-          <>
-            <IqujiButton disabled={busy} onClick={handleRequestClose} variant="secondary">
-              {t("common.cancel")}
-            </IqujiButton>
-            <IqujiButton
-              disabled={saveDisabled}
-              loading={busy}
-              onClick={() => void handleSubmit()}
-              variant="primary"
-            >
-              {client ? t("automation.savePermissions") : t("automation.grant")}
-            </IqujiButton>
-          </>
+          <div className="ops-mcp-drawer-footer">
+            <p>
+              <span aria-hidden="true" />
+              {t("automation.footerHint", { granted: stats.granted, total: stats.total })}
+            </p>
+            <div className="ops-mcp-drawer-footer__actions">
+              <IqujiButton disabled={busy} onClick={handleRequestClose} variant="secondary">
+                {t("common.cancel")}
+              </IqujiButton>
+              <IqujiButton
+                disabled={saveDisabled}
+                loading={busy}
+                onClick={() => void handleSubmit()}
+                variant="primary"
+              >
+                {client ? t("automation.savePermissions") : t("automation.grant")}
+              </IqujiButton>
+            </div>
+          </div>
         }
         headerMeta={client ? <RecordSnippet label="ID" value={client.id} /> : undefined}
+        bodyClassName="ops-mcp-drawer-body"
+        className="ops-mcp-drawer"
         onClose={handleRequestClose}
         open={open}
-        size="lg"
+        size="xl"
         title={client ? t("automation.editClient") : t("automation.newClient")}
       >
-        <div className="ops-form-stack ops-form-reading">
+        <div className="ops-form-stack ops-mcp-drawer-content">
           {error ? <IqujiDiagnosticBanner title={error} tone="danger" /> : null}
           {!policy.valid ? (
             <IqujiDiagnosticBanner compact title={t("automation.invalidScope")} tone="warning" />
           ) : null}
 
-          <section className="ops-form-section">
+          <section className="ops-mcp-name-section">
             <IqujiField id="ops-mcp-client-name" label={t("automation.client")} required>
               <IqujiInput
                 autoFocus={!client}
@@ -156,32 +165,61 @@ export function McpClientDrawer({
             value={preset}
           />
 
-          <details
-            className="ops-mcp-permission-details"
-            onToggle={(event) => setShowPermissions(event.currentTarget.open)}
-            open={showPermissions}
-          >
-            <summary className="ops-mcp-drawer-tools-head">
-              <span className="ops-form-section__title">{t("automation.toolsSectionTitle")}</span>
-              <IqujiBadge tone={stats.granted > 0 ? "info" : "neutral"}>
-                {t("automation.grantedRatio", { granted: stats.granted, total: stats.total })}
-              </IqujiBadge>
-              <span className="ops-mcp-permission-details__hint">
-                {t("automation.reviewPermissions")}
-              </span>
-            </summary>
-            <AutomationPermissions
-              commands={commands}
-              disabled={busy}
-              draft={draft}
-              key={client?.id ?? "new"}
-              setDraft={(next) => {
-                setDraft(next);
-                setDirty(true);
-                setPreset("custom");
-              }}
-            />
-          </details>
+          <section className={`ops-mcp-permission-details${showPermissions ? " is-open" : ""}`}>
+            <header className="ops-mcp-drawer-tools-head">
+              <div className="ops-mcp-tools-heading">
+                <span className="ops-mcp-section-heading">
+                  <span>03</span>
+                  {t("automation.toolsSectionTitle")}
+                </span>
+                <span className="ops-mcp-grant-summary">
+                  <span aria-hidden="true" className="ops-mcp-grant-summary__pulse" />
+                  <span>
+                    {t("automation.grantedRatio", { granted: stats.granted, total: stats.total })}
+                  </span>
+                  <span
+                    aria-label={t("automation.grantedRatio", {
+                      granted: stats.granted,
+                      total: stats.total,
+                    })}
+                    aria-valuemax={stats.total || 1}
+                    aria-valuemin={0}
+                    aria-valuenow={stats.granted}
+                    className="ops-mcp-progress-track"
+                    role="progressbar"
+                  >
+                    <span
+                      className="ops-mcp-progress-fill"
+                      style={{
+                        width: `${stats.total ? (stats.granted / stats.total) * 100 : 0}%`,
+                      }}
+                    />
+                  </span>
+                </span>
+              </div>
+              <IqujiButton
+                compact
+                iconEnd={<IqujiIcon decorative name="chevron-down" size={14} />}
+                onClick={() => setShowPermissions((shown) => !shown)}
+                variant="ghost"
+              >
+                {t(showPermissions ? "automation.collapseTools" : "automation.expandTools")}
+              </IqujiButton>
+            </header>
+            {showPermissions ? (
+              <AutomationPermissions
+                commands={commands}
+                disabled={busy}
+                draft={draft}
+                key={client?.id ?? "new"}
+                setDraft={(next) => {
+                  setDraft(next);
+                  setDirty(true);
+                  setPreset("custom");
+                }}
+              />
+            ) : null}
+          </section>
         </div>
       </InspectorDrawer>
 

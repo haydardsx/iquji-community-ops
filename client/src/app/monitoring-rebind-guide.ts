@@ -1,8 +1,8 @@
 import type { PluginInstance } from "@/contracts/plugins";
 import { fetchJson } from "@/shared/api/client";
+import { liveControls } from "@/shared/desktop/automation-controls";
 import { type Context, free, result, tagged } from "./action-guide-context";
 import { awaitUI, navigateAutomationPage } from "./automation-navigation";
-import { openPluginInstanceMenu } from "./plugin-maintenance-guide";
 
 /** 引导只定位既有按钮，不自动预检、填写身份或创建确认任务。 */
 export async function monitoringRebindGuide({ a, pages }: Context) {
@@ -20,22 +20,30 @@ export async function monitoringRebindGuide({ a, pages }: Context) {
     {
       page: "plugins",
       plugin: "iquops-health",
-      tab: "instances",
-      drawer: "install",
+      tab: "monitoring",
       target: a.target,
       instance: instance.id,
     },
     pages,
     free,
   );
-  const menu = await openPluginInstanceMenu(instance);
+  const current = () => {
+    const scope = liveControls.scopes.get("plugin-sidebar-maintenance")?.();
+    if (
+      scope?.target !== instance.serverId ||
+      scope.facts?.instanceId !== instance.id ||
+      scope.facts?.pluginId !== instance.pluginId
+    )
+      throw Error("AUTOMATION_OBJECT_UNAVAILABLE");
+  };
   const control = () => {
-    const element = menu && tagged("data-ops-guide-action", "monitoring.rebind", menu);
-    return element?.getAttribute("data-ops-guide-server") === a.target &&
+    const element = tagged("data-ops-guide-action", "monitoring.rebind");
+    return element?.getAttribute("data-ops-guide-server") === instance.serverId &&
       element.getAttribute("data-ops-guide-instance") === instance.id
       ? element
       : null;
   };
   await awaitUI(() => Boolean(control()));
+  current();
   return result(control(), "open");
 }

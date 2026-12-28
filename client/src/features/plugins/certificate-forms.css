@@ -1,0 +1,52 @@
+.ops-certificate-form-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 11px 13px;
+  border-radius: var(--iquji-radius-panel);
+  border: 1px solid var(--iquji-color-border);
+  background: var(--iquji-color-canvas);
+  color: var(--iquji-color-muted);
+  font-size: 12px;
+  line-height: 1.55;
+  min-width: 0;
+}
+.ops-certificate-form-notice > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--iquji-color-subtle);
+}
+.ops-certificate-form-notice > p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.ops-certificate-account-editor .ops-plugin-instance-config {
+  margin: 0;
+  padding: 20px 0 0;
+  border: 0;
+  border-top: 1px solid var(--iquji-color-border);
+  min-width: 0;
+}
+.ops-certificate-account-editor .ops-form-grid {
+  gap: 16px;
+}
+.ops-certificate-account-editor .iquji-field__description {
+  margin: 0;
+  color: var(--iquji-color-subtle);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.ops-certificate-account-editor [data-ops-guide-field="plugin.certificate.email"] {
+  font-family: var(--iquji-font-mono);
+  font-size: 13px;
+}
+.ops-certificate-account-editor [data-ops-guide-field="plugin.certificate.termsAccepted"] {
+  margin-top: 4px;
+  padding-top: 20px;
+  border-top: 1px solid var(--iquji-color-border);
+}
+.ops-certificate-account-editor .iquji-checkbox {
+  color: var(--iquji-color-text);
+  font-size: 13px;
+  line-height: 1.4;
+}

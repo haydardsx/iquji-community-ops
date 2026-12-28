@@ -1,0 +1,187 @@
+[
+  {
+    "name": "server_shared_environment",
+    "description": "只读查询指定服务器的共享容器环境、安装来源、集群成员、使用者与维护影响",
+    "fields": [
+      "target"
+    ],
+    "required": [
+      "target"
+    ],
+    "confirm": false,
+    "guide": true,
+    "group": "data"
+  },
+  {
+    "name": "domain_servers_set",
+    "description": "替换指定域名的服务器关联，serverIds 为 JSON 数组。空数组解除所有关联。",
+    "fields": [
+      "target",
+      "serverIds"
+    ],
+    "required": [
+      "target",
+      "serverIds"
+    ],
+    "confirm": true,
+    "group": "operations",
+    "guide": true,
+    "exactTarget": true
+  },
+  {
+    "name": "domain_dns_check",
+    "description": "按域名 ID 读取关联服务器、预期地址和 DNS 结果。",
+    "fields": [
+      "target"
+    ],
+    "required": [
+      "target"
+    ],
+    "confirm": false,
+    "group": "data",
+    "guide": true,
+    "exactTarget": true
+  },
+  {
+    "name": "deployment_setup",
+    "description": "按部署 ID 保存应用来源 git、image 或 package，以及运行方式 docker 或 swarm。从多台服务器切换到单机 Docker 会清空服务的服务器选择，保留服务和变量引用。用 deployment_get 读回并用 deployment_services_set 指定同一台服务器后再发布。",
+    "fields": [
+      "target",
+      "sourceKind",
+      "runtimeKind"
+    ],
+    "required": [
+      "target",
+      "sourceKind",
+      "runtimeKind"
+    ],
+    "confirm": true,
+    "group": "operations",
+    "guide": true,
+    "exactTarget": true
+  },
+  {
+    "name": "deployment_eligibility",
+    "description": "检查部署可选服务器。phase 为 build、service 或 swarm。仅 swarm 接受 manager，用于核对集群归属。",
+    "fields": [
+      "target",
+      "phase",
+      "runtimeKind",
+      "manager"
+    ],
+    "required": [
+      "target",
+      "phase",
+      "runtimeKind"
+    ],
+    "confirm": false,
+    "group": "data",
+    "guide": true,
+    "exactTarget": true
+  },
+  {
+    "name": "deployment_services_set",
+    "description": "按部署 ID 替换服务配置。services 为含 serverId、serviceName 的 JSON 数组，修改已有服务时保留 slotKey，新服务自动生成。",
+    "fields": [
+      "target",
+      "services"
+    ],
+    "required": [
+      "target",
+      "services"
+    ],
+    "confirm": true,
+    "group": "operations",
+    "guide": true,
+    "exactTarget": true
+  },
+  {
+    "name": "deployment_runtime_set",
+    "description": "按部署 ID 保存指定分区。containerConfig、readiness（path 和 statusCodes，传 null 清除）、swarmRuntime 用 JSON。releaseStrategy 为 maintenance 或 continuous，双代需配置健康检查并以 coexistenceConfirmed 确认并存。仅 Swarm 使用 manager 和按 slotKey 设置的 replicas。",
+    "fields": [
+      "target",
+      "manager",
+      "containerConfig",
+      "swarmRuntime",
+      "readiness",
+      "releaseStrategy",
+      "coexistenceConfirmed"
+    ],
+    "required": [
+      "target"
+    ],
+    "confirm": true,
+    "group": "operations",
+    "guide": true,
+    "exactTarget": true
+  },
+  {
+    "name": "gateway_routes",
+    "description": "读取指定网关服务器的入口和转发目标。",
+    "fields": [
+      "target"
+    ],
+    "required": [
+      "target"
+    ],
+    "confirm": false,
+    "group": "data",
+    "guide": true,
+    "exactTarget": true
+  },
+  {
+    "name": "gateway_route_save",
+    "description": "在指定服务器保存 JSON 格式的入口配置，route 为空时创建。",
+    "fields": [
+      "target",
+      "input",
+      "route",
+      "requestKey"
+    ],
+    "required": [
+      "target",
+      "input",
+      "requestKey"
+    ],
+    "confirm": true,
+    "group": "operations",
+    "guide": true,
+    "exactTarget": true
+  },
+  {
+    "name": "gateway_route_publish",
+    "description": "在指定服务器发布已保存的入口。",
+    "fields": [
+      "target",
+      "route",
+      "requestKey"
+    ],
+    "required": [
+      "target",
+      "route",
+      "requestKey"
+    ],
+    "confirm": true,
+    "group": "operations",
+    "guide": true,
+    "exactTarget": true
+  },
+  {
+    "name": "gateway_route_delete",
+    "description": "从指定服务器撤销并删除入口。",
+    "fields": [
+      "target",
+      "route",
+      "requestKey"
+    ],
+    "required": [
+      "target",
+      "route",
+      "requestKey"
+    ],
+    "confirm": true,
+    "group": "operations",
+    "guide": true,
+    "exactTarget": true
+  }
+]

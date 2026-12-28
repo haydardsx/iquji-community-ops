@@ -13,7 +13,7 @@ func templateInstallFixture(t *testing.T) (*Runtime, context.Context, TemplateIn
 	err := store.MutateState(ctx, func(state *domain.State) error {
 		state.ApplicationAssets = []domain.Object{{"id": "asset_one", "name": "示例应用", "projectId": domain.BuiltinProjectID}}
 		state.Servers = []domain.Object{readinessServer("server_one", domain.Object{"ssh": true, "docker": true, "swarm": true, "swarmRole": "manager", "swarmControlAvailable": true, "swarmClusterId": "cluster_one", "swarmNodeId": "node_one", "swarmVerificationStatus": "verified"})}
-		state.ApplicationTemplates = []domain.Object{{"id": "image-example", "name": "镜像示例", "description": "", "config": domain.Object{"sourceConfig": domain.Object{"provider": "image", "image": "nginx:stable"}, "swarmRuntime": domain.Object{"overlayNetwork": "example", "services": []domain.Object{{"slotKey": "main", "replicas": 1}}}}, "plugins": []domain.Object{}}}
+		state.ApplicationTemplates = []domain.Object{{"id": "image-example", "name": "镜像示例", "description": "", "config": domain.Object{"runtimeKind": "swarm", "sourceConfig": domain.Object{"provider": "image", "image": "nginx:stable"}, "services": []domain.Object{{"slotKey": "main"}}, "swarmRuntime": domain.Object{"overlayNetwork": "example"}}, "plugins": []domain.Object{{"pluginId": "iquops-deploy", "version": "1.0.0", "role": "runtime"}}}}
 		return nil
 	})
 	if err != nil {
@@ -120,14 +120,15 @@ func TestTemplatePluginsRejectBindingsAndPrivilegeExpansion(t *testing.T) {
 	}
 }
 
-func TestTemplatePluginsCannotDowngradeAutomaticBuildRole(t *testing.T) {
+func TestTemplatePluginsCannotDowngradeDeclaredBuildRole(t *testing.T) {
 	r, ctx, input := templateInstallFixture(t)
 	state, err := r.Store.LoadState(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	template := cloneObject(state.ApplicationTemplates[0])
-	template["config"] = domain.Object{"sourceConfig": domain.Object{"provider": "git"}}
+	template["config"] = domain.Object{"runtimeKind": "swarm", "sourceConfig": domain.Object{"provider": "git"}}
+	template["plugins"] = []domain.Object{{"pluginId": "iquops-deploy", "version": "1.0.0", "role": "build", "config": domain.Object{"role": "build"}}}
 	input.Roles["build"] = "server_one"
 	input.PluginBindings = []domain.Object{{"pluginId": "iquops-deploy", "serverId": "server_one", "config": domain.Object{"role": "runtime"}}}
 	if _, err := templatePluginSteps(state, template, input); err == nil || err.Error() != "DEPLOYMENT_PLUGIN_BUILD_ROLE_REQUIRED" {
@@ -183,5 +184,19 @@ func TestTemplateInstallRejectsNameClaimedWhileQueued(t *testing.T) {
 	}
 	if len(state.Applications) != 1 || state.Applications[0]["id"] != firstID || len(state.ReleasePlans) != 0 || findObject(state.Applications, stringValue(secondID)) != nil {
 		t.Fatal("名称冲突后仍创建了部署或发布计划")
+	}
+}
+
+func TestMissingTemplateProviderNeverSchedules(t *testing.T) {
+	r, ctx, input := templateInstallFixture(t)
+	if err := r.Store.MutateState(ctx, func(s *domain.State) error { delete(s.ApplicationTemplates[0], "plugins"); return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.PreviewTemplateInstall(ctx, "image-example", input); err == nil || err.Error() != "APPLICATION_TEMPLATE_PROVIDER_REQUIRED" {
+		t.Fatal(err)
+	}
+	state, _ := r.Store.LoadState(ctx)
+	if len(state.Tasks)+len(state.PluginInstances)+len(state.Applications) != 0 {
+		t.Fatal("补装或创建业务对象")
 	}
 }

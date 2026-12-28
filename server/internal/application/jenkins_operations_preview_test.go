@@ -20,10 +20,11 @@ func TestCreateApplicationReleaseOperationReturnsReadinessDetailsWithoutMutation
 			{"id": "srv_gateway", "name": "网关", "health": domain.Object{"metrics": clusterMetrics("cluster_gateway", "manager")}},
 			{"id": "srv_worker", "name": "部署节点", "health": domain.Object{"metrics": clusterMetrics("cluster_other", "worker")}},
 		}
+		state.PluginInstances = []domain.Object{runningDeploymentInstance("srv_build","build"),runningDeploymentInstance("srv_gateway","runtime"),runningDeploymentInstance("srv_worker","runtime")}
 		state.ApplicationDeploymentConfigs = []domain.Object{{
-			"applicationId": "app_one", "buildServerId": "srv_build", "deploymentManagerServerId": "srv_gateway",
+			"applicationId": "app_one", "runtimeKind": "swarm", "buildServerId": "srv_build", "deploymentManagerServerId": "srv_gateway",
 			"sourceConfig": domain.Object{"provider": "git", "repositoryUrl": "https://example.com/app.git", "ref": "main", "refType": "branch", "jenkinsfilePath": "Jenkinsfile"},
-			"swarmRuntime": domain.Object{"services": []domain.Object{{"serverId": "srv_worker", "slotKey": "web", "serviceName": "orders-web"}}},
+			"services":     []domain.Object{{"serverId": "srv_worker", "slotKey": "web", "serviceName": "orders-web"},{"serverId":"srv_gateway","slotKey":"secondary","serviceName":"orders-secondary"}},
 		}}
 		return nil
 	}); err != nil {

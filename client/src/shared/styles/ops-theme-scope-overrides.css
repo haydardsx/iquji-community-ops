@@ -1,0 +1,143 @@
+/* 主题作用域预设的交互控件补充覆盖。 */
+
+:is(
+    :root:is(
+        [data-preset="glassmorphism"],
+        [data-preset="neumorphism"],
+        [data-preset="cyberpunk"],
+        [data-preset="hand-drawn"]
+      ),
+    [data-iquji-theme-scope]:is(
+        [data-preset="glassmorphism"],
+        [data-preset="neumorphism"],
+        [data-preset="cyberpunk"],
+        [data-preset="hand-drawn"]
+      )
+  )
+  .ops-form-dialog
+  .iquji-dialog__surface {
+  background-image: var(--ops-theme-surface-sheen);
+  border-color: var(--ops-theme-surface-border);
+  box-shadow: var(--ops-theme-dialog-shadow);
+}
+
+:is(
+    :root:is(
+        [data-preset="glassmorphism"],
+        [data-preset="neumorphism"],
+        [data-preset="cyberpunk"],
+        [data-preset="hand-drawn"]
+      ),
+    [data-iquji-theme-scope]:is(
+        [data-preset="glassmorphism"],
+        [data-preset="neumorphism"],
+        [data-preset="cyberpunk"],
+        [data-preset="hand-drawn"]
+      )
+  )
+  .iquji-segmented
+  button[aria-pressed="true"] {
+  box-shadow: var(--ops-theme-control-shadow);
+}
+
+:is(
+    :root:is(
+        [data-preset="glassmorphism"],
+        [data-preset="neumorphism"],
+        [data-preset="cyberpunk"],
+        [data-preset="hand-drawn"]
+      ),
+    [data-iquji-theme-scope]:is(
+        [data-preset="glassmorphism"],
+        [data-preset="neumorphism"],
+        [data-preset="cyberpunk"],
+        [data-preset="hand-drawn"]
+      )
+  )
+  .ops-project-group-card__header {
+  background: var(--iquji-appearance-surface, var(--iquji-color-surface));
+  box-shadow: none;
+}
+
+:is(
+    :root:is(
+        [data-preset="glassmorphism"],
+        [data-preset="neumorphism"],
+        [data-preset="cyberpunk"],
+        [data-preset="hand-drawn"]
+      ),
+    [data-iquji-theme-scope]:is(
+        [data-preset="glassmorphism"],
+        [data-preset="neumorphism"],
+        [data-preset="cyberpunk"],
+        [data-preset="hand-drawn"]
+      )
+  )
+  :is(.iquji-stat-modern, .ops-stat-modern, .ops-project-group-card, .ops-tunnel-config-editor) {
+  box-shadow: var(--ops-theme-surface-shadow);
+}
+
+:is(
+    :root:is(
+        [data-preset="glassmorphism"],
+        [data-preset="neumorphism"],
+        [data-preset="cyberpunk"],
+        [data-preset="hand-drawn"]
+      ),
+    [data-iquji-theme-scope]:is(
+        [data-preset="glassmorphism"],
+        [data-preset="neumorphism"],
+        [data-preset="cyberpunk"],
+        [data-preset="hand-drawn"]
+      )
+  )
+  :is(.ops-theme-card, .ops-theme-mode-card) {
+  box-shadow: var(--ops-theme-control-shadow);
+}
+
+:is(
+    :root:is(
+        [data-preset="glassmorphism"],
+        [data-preset="neumorphism"],
+        [data-preset="cyberpunk"],
+        [data-preset="hand-drawn"]
+      ),
+    [data-iquji-theme-scope]:is(
+        [data-preset="glassmorphism"],
+        [data-preset="neumorphism"],
+        [data-preset="cyberpunk"],
+        [data-preset="hand-drawn"]
+      )
+  )
+  :is(
+    .iquji-button--primary,
+    .iquji-button--secondary,
+    .iquji-button--danger,
+    .iquji-icon-button--primary,
+    .iquji-icon-button--secondary,
+    .iquji-icon-button--danger,
+    .iquji-button-link--primary,
+    .iquji-button-link--secondary,
+    .iquji-button-link--danger
+  ) {
+  box-shadow: var(--ops-theme-control-shadow);
+}
+
+:is(
+    :root:is(
+        [data-preset="glassmorphism"],
+        [data-preset="neumorphism"],
+        [data-preset="cyberpunk"],
+        [data-preset="hand-drawn"]
+      ),
+    [data-iquji-theme-scope]:is(
+        [data-preset="glassmorphism"],
+        [data-preset="neumorphism"],
+        [data-preset="cyberpunk"],
+        [data-preset="hand-drawn"]
+      )
+  )
+  .ops-form-dialog
+  :is(.iquji-input, .iquji-textarea, .iquji-select, .iquji-date-picker, .iquji-multi-select) {
+  box-shadow: var(--ops-theme-control-shadow);
+}

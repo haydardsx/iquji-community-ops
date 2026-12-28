@@ -92,8 +92,8 @@ def main():
         "- macOS: choose the arm64 DMG for Apple silicon or the x64 DMG for Intel. "
         "These builds use an ad-hoc signature and have no Apple notarization.\n"
         "- Windows x64: use the NSIS setup executable. This release has no Authenticode signature.\n"
-        "- Linux amd64: install the Debian package on a compatible distribution with WebKitGTK 4.1. "
-        "The package is built and tested on Ubuntu 24.04.\n\n"
+        "- Linux amd64: install the Debian package on a system with GTK 4 and X11 or XWayland. "
+        "The package includes CEF and is built and tested on Ubuntu 24.04.\n\n"
         "Check your download against `SHA256SUMS`. "
         f"Verify GitHub provenance with `gh attestation verify <installer> --repo {os.environ['GITHUB_REPOSITORY']} --deny-self-hosted-runners`.\n"
     )

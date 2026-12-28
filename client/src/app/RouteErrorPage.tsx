@@ -1,7 +1,7 @@
 import { IqujiButton, IqujiButtonLink } from "@iquji-community/web-component";
-import { IqujiIcon } from "@iquji-community/web-icons";
 import { workspacePages } from "@/contracts/pages";
 import { useI18n } from "@/shared/i18n";
+import { OpsIcon as IqujiIcon } from "@/shared/ui/ops-icon";
 
 // 使用完整页面导航，使外壳或路由模块加载失败时仍可恢复。
 export function RouteErrorPage() {

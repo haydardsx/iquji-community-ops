@@ -106,7 +106,7 @@
   font-size: 12px;
   overflow-wrap: anywhere;
   text-decoration: none;
-  transition: opacity var(--iquji-motion-control) var(--iquji-ease-standard);
+  transition: opacity 0.15s ease;
 }
 
 .ops-tunnel-mapping__url:hover {
@@ -125,7 +125,7 @@
 .ops-tunnel-probe-status {
   align-items: center;
   background: var(--iquji-color-surface-muted);
-  border-radius: var(--iquji-radius-control);
+  border-radius: var(--iquji-radius-lg);
   display: flex;
   flex-wrap: wrap;
   gap: var(--iquji-space-2);
@@ -141,7 +141,7 @@
 
 .ops-tunnel-config-editor {
   border: 1px solid var(--iquji-color-border);
-  border-radius: var(--iquji-radius-control);
+  border-radius: var(--iquji-radius-panel);
   overflow: hidden;
 }
 
@@ -297,7 +297,7 @@
   place-items: center;
   width: 25px;
   height: 25px;
-  border-radius: 50%;
+  border-radius: var(--iquji-radius-circle);
   background: var(--iquji-color-surface-hover);
 }
 .ops-tunnel-steps li[aria-current="step"] {
@@ -360,7 +360,7 @@
   flex-wrap: wrap;
   gap: 14px;
   border: 1px solid var(--iquji-color-border);
-  border-radius: var(--iquji-radius-md);
+  border-radius: var(--iquji-radius-panel);
   padding: 14px 16px;
   font-size: 13px;
 }

@@ -237,7 +237,6 @@ func backupArchiveTestPackage(sensitive bool, materials []domain.BackupSecretMat
 			Projects:                     []domain.Object{{"id": "prj_1", "name": "Project"}},
 			Applications:                 applications,
 			ApplicationDeploymentConfigs: []domain.Object{},
-			Routes:                       []domain.Object{},
 			UploadFiles:                  append([]domain.BackupFileMetadata(nil), files...),
 		},
 		SecretAssets:    secretAssets,

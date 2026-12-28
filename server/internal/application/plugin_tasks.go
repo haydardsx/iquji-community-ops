@@ -16,7 +16,7 @@ func (r *Runtime) executePluginTask(ctx context.Context, task domain.Task) (summ
 			r.markPluginInstallationFailed(ctx, task, executionErr)
 		}
 	}()
-	if task.Action == "import_plugin_package" || task.Action == "remove_plugin_package" {
+	if task.Action == "import_plugin_package" || task.Action == "remove_plugin_package" || task.Action == "disable_plugin_package" || task.Action == "enable_plugin_package" {
 		return r.executePluginPackageTask(ctx, task)
 	}
 	state, err := r.Store.LoadState(ctx)
@@ -33,6 +33,30 @@ func (r *Runtime) executePluginTask(ctx context.Context, task domain.Task) (summ
 	if err != nil {
 		return "读取插件声明失败", err
 	}
+	registered := pluginPackage(state, stringValue(pkg["id"]))
+	if registered == nil || registered["builtin"] != pkg["builtin"] || registered["digest"] != pkg["digest"] || objectMapFromAny(registered["manifest"])["id"] != manifest.ID {
+		return "插件包不可用", errors.New("PLUGIN_PACKAGE_NOT_FOUND")
+	}
+	if routeRevision(registered["manifest"]) != routeRevision(pkg["manifest"]) {
+		return "插件声明已变更，请重新确认", errors.New("PLUGIN_PACKAGE_MISMATCH")
+	}
+	if pluginRequiresApproval(instance) && !slices.Contains([]string{"configure_plugin", "stop_plugin", "uninstall_plugin"}, task.Action) {
+		return "请重新确认实例配置与授权", errors.New("PLUGIN_PERMISSION_REQUIRED")
+	}
+	if instance != nil && instance["lastAppliedPluginTask"] == task.Action+":"+task.ID && task.ID != "" {
+		return "插件操作已完成并核验", nil
+	}
+	if task.Action != "install_plugin" && instance != nil {
+		expected := stringValue(task.Payload["expectedGrantRevision"])
+		if expected != pluginGrantRevision(instance) {
+			return "实例授权或绑定已变化，请重新确认", errors.New("PLUGIN_PERMISSION_REQUIRED")
+		}
+		if instance["pluginId"] != manifest.ID || task.Action != "upgrade_plugin" && instance["packageId"] != pkg["id"] {
+			return "插件实例与任务声明不匹配", errors.New("PLUGIN_PACKAGE_MISMATCH")
+		}
+	}
+	capability := adapterCapability(manifest, registered["builtin"] == true)
+	adapter := registeredAdapter(manifest, registered["builtin"] == true)
 	if task.Action == "install_plugin" && instance == nil {
 		for _, existing := range state.PluginInstances {
 			if existing["serverId"] == task.TargetID && existing["pluginId"] == manifest.ID {
@@ -44,7 +68,7 @@ func (r *Runtime) executePluginTask(ctx context.Context, task domain.Task) (summ
 			initialConfig = domain.Object{}
 		}
 		instance = domain.Object{"id": instanceID, "serverId": task.TargetID, "pluginId": manifest.ID, "packageId": pkg["id"], "version": manifest.Version, "status": "installing", "installationOperationId": task.ID, "config": cloneObject(initialConfig), "permissions": task.Payload["permissions"], "hostBindings": task.Payload["hostBindings"], "createdAt": domain.Now()}
-		if manifest.ID == "iquops-health" {
+		if capability == "host-monitoring" {
 			instance["health"] = domain.Object{"runtimeKind": monitoringPluginRuntime, "status": "installing"}
 		}
 		if err = r.Store.MutateState(ctx, func(s *domain.State) error {
@@ -75,7 +99,7 @@ func (r *Runtime) executePluginTask(ctx context.Context, task domain.Task) (summ
 			return "插件仍被使用", err
 		}
 	}
-	if task.Action == "install_plugin" || task.Action == "upgrade_plugin" {
+	if task.Action == "install_plugin" || task.Action == "upgrade_plugin" || task.Action == "configure_plugin" || task.Action == "start_plugin" {
 		if err = pluginDependencies(state, task.TargetID, manifest); err != nil {
 			return "插件依赖不可用", err
 		}
@@ -111,13 +135,13 @@ func (r *Runtime) executePluginTask(ctx context.Context, task domain.Task) (summ
 			return "升级不能增加权限", errors.New("PLUGIN_NEW_PERMISSION_REQUIRES_CONFIGURE")
 		}
 	}
-	execution := PluginExecutionInput{OperationID: task.ID, Server: input.Server, SSHKey: input.SSHKey, Instance: instance, Manifest: manifest, Action: task.Action, Config: config, Permissions: permissions, PluginAction: stringValue(task.Payload["pluginAction"]), Arguments: objectMapFromAny(task.Payload["arguments"])}
+	execution := PluginExecutionInput{builtin: registered["builtin"] == true, OperationID: task.ID, Server: input.Server, SSHKey: input.SSHKey, Instance: instance, Manifest: manifest, Action: task.Action, Config: config, Permissions: permissions, PluginAction: stringValue(task.Payload["pluginAction"]), Arguments: objectMapFromAny(task.Payload["arguments"])}
 	bindings := pluginBindings(instance["hostBindings"])
 	if slices.Contains([]string{"install_plugin", "configure_plugin", "upgrade_plugin"}, task.Action) {
 		bindings = pluginBindings(task.Payload["hostBindings"])
 	}
-	if manifest.ID == "iquops-cert" && !slices.Contains([]string{"stop_plugin", "uninstall_plugin"}, task.Action) && !(task.Action == "invoke_plugin_action" && execution.PluginAction == "release") {
-		if err = validateCertificateAuthorityConfig(config, bindings, permissions); err != nil {
+	if adapter != nil && adapter.validateConfig != nil && !slices.Contains([]string{"stop_plugin", "uninstall_plugin"}, task.Action) && !(task.Action == "invoke_plugin_action" && execution.PluginAction == "release") {
+		if err = adapter.validateConfig(config, bindings, permissions); err != nil {
 			return "证书账户配置无效", err
 		}
 	}
@@ -195,25 +219,41 @@ func (r *Runtime) executePluginTask(ctx context.Context, task domain.Task) (summ
 		})
 		return "插件操作失败", err
 	}
+	cleanupPending := pkg["builtin"] == true && task.Action == "upgrade_plugin" && result["snapshotCleanupPending"] == true
+	if cleanupPending {
+		r.appendRuntimeMessage(task, "plugin", "snapshot-cleanup", "warn", "新版本已完成升级并核验，旧快照清理未完成，已保留剩余快照供后续处理")
+	}
 	err = r.Store.MutateState(ctx, func(s *domain.State) error {
 		current := findObject(s.PluginInstances, instanceID)
 		if current == nil {
 			return errors.New("PLUGIN_INSTANCE_NOT_FOUND")
 		}
+		if task.Action != "install_plugin" && task.Payload["expectedGrantRevision"] != pluginGrantRevision(current) {
+			return errors.New("PLUGIN_PERMISSION_REQUIRED")
+		}
 		if task.Action == "uninstall_plugin" {
+			replaceInstanceReferences(s, current, nil)
 			clearRemovedTinySLBSocket(s, current)
 			s.PluginInstances = slices.DeleteFunc(s.PluginInstances, func(i domain.Object) bool { return i["id"] == instanceID })
 			return nil
 		}
+		if pluginRequiresApproval(current) && task.Action == "stop_plugin" {
+			current["requiresReauthorization"] = true
+		}
 		if task.Action == "invoke_plugin_action" {
 			current["lastAction"] = execution.PluginAction
 			current["lastActionAt"] = domain.Now()
-			if (manifest.ID == "iquops-frps" || manifest.ID == "iquops-health") && execution.PluginAction == "status" {
+			if (capability == "tunnel-server" || capability == "host-monitoring") && execution.PluginAction == "status" {
 				current["health"], current["checkedAt"] = result["health"], result["checkedAt"]
 			}
 		} else {
 			current["config"], current["permissions"] = config, permissions
 			current["hostBindings"] = bindings
+			if slices.Contains([]string{"install_plugin", "configure_plugin", "upgrade_plugin"}, task.Action) {
+				replaceInstanceReferences(s, current, bindings)
+				delete(current, "retainedBindings")
+				delete(current, "requiresReauthorization")
+			}
 			current["packageId"], current["version"] = pkg["id"], manifest.Version
 			for _, key := range []string{"status", "health", "checkedAt"} {
 				if value, ok := result[key]; ok {
@@ -221,7 +261,7 @@ func (r *Runtime) executePluginTask(ctx context.Context, task domain.Task) (summ
 				}
 			}
 		}
-		if socket := stringValue(result["tinyslbSocket"]); socket != "" && manifest.ID == "iquops-tinyslb" {
+		if socket := stringValue(result["tinyslbSocket"]); socket != "" && capability == "gateway" {
 			if server := findObject(s.Servers, stringValue(current["serverId"])); server != nil {
 				server["tinyslbSocket"] = socket
 			}
@@ -231,9 +271,15 @@ func (r *Runtime) executePluginTask(ctx context.Context, task domain.Task) (summ
 			current["installedAt"] = domain.Now()
 			delete(current, "failedInstallOperationId")
 		}
+		if task.Action != "install_plugin" {
+			current["lastAppliedPluginTask"] = task.Action + ":" + task.ID
+		}
 		current["updatedAt"] = domain.Now()
 		return nil
 	})
+	if cleanupPending {
+		return "插件升级已完成并核验，旧快照待清理", err
+	}
 	return "插件操作已完成并核验", err
 }
 
@@ -244,7 +290,7 @@ func (r *Runtime) executePluginPackageTask(ctx context.Context, task domain.Task
 			if _, err := pluginManifest(pkg); err != nil {
 				return err
 			}
-			if existing := pluginPackage(*state, task.TargetID); existing != nil {
+			if existing := findObject(catalogPackages(*state), task.TargetID); existing != nil {
 				if existing["digest"] != pkg["digest"] {
 					return errors.New("PLUGIN_PACKAGE_VERSION_CONFLICT")
 				}
@@ -253,48 +299,7 @@ func (r *Runtime) executePluginPackageTask(ctx context.Context, task domain.Task
 			state.PluginPackages = append(state.PluginPackages, pkg)
 			return nil
 		}
-		for _, pending := range state.Tasks {
-			if pending.ID != task.ID && domain.IsTaskActive(pending.Status) && objectMapFromAny(pending.Payload["packageSnapshot"])["id"] == task.TargetID {
-				return errors.New("PLUGIN_PACKAGE_IN_USE")
-			}
-		}
-		for _, instance := range state.PluginInstances {
-			if instance["packageId"] == task.TargetID {
-				return errors.New("PLUGIN_PACKAGE_IN_USE")
-			}
-		}
-		state.PluginPackages = slices.DeleteFunc(state.PluginPackages, func(p domain.Object) bool { return p["id"] == task.TargetID })
-		return nil
+		return applyPackageChoice(state, task)
 	})
 	return "插件包目录已更新", err
-}
-
-func (r *Runtime) executeBuiltinPlugin(ctx context.Context, task domain.Task, in PluginExecutionInput) (domain.Object, error) {
-	if in.Manifest.ID == "iquops-cert" && task.Action == "invoke_plugin_action" && in.PluginAction == "release" {
-		return r.releasePluginCertificate(ctx, in, stringValue(in.Arguments["certificateId"]))
-	}
-	if in.Manifest.ID == "iquops-cert" && task.Action == "invoke_plugin_action" && in.PluginAction == "request" {
-		result, err := r.VerifyCertificate(ctx, stringValue(in.Arguments["certificateId"]))
-		return domain.Object(result), err
-	}
-	if in.Manifest.ID == "iquops-tinyslb" && stringValue(in.Config["driver"]) != "" && in.Config["driver"] != "traefik" {
-		return nil, errors.New("GATEWAY_CAPABILITY_NOT_IMPLEMENTED")
-	}
-	if in.Manifest.ID == "iquops-deploy" {
-		return r.executeDeploymentPlugin(ctx, task, in)
-	}
-	if in.Manifest.ID == "iquops-health" {
-		return r.executeMonitoringPlugin(ctx, task, in)
-	}
-	if in.Manifest.ID == "iquops-frps" {
-		return r.executeFrpsPlugin(ctx, task, in)
-	}
-	if r.BuiltinPluginExecutor == nil {
-		return nil, errors.New("PLUGIN_BUILTIN_EXECUTOR_NOT_CONFIGURED")
-	}
-	result, err := r.BuiltinPluginExecutor.Execute(ctx, in)
-	if err == nil && in.Manifest.ID == "iquops-tinyslb" && (task.Action == "install_plugin" || task.Action == "configure_plugin" && in.Config["driver"] == "traefik") {
-		err = r.verifyInstalledPluginGateway(ctx, task)
-	}
-	return result, err
 }

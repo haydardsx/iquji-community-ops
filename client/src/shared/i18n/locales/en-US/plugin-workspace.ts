@@ -1,15 +1,17 @@
 export const enUSPluginWorkspace = {
+  "pluginWorkspace.reauthorize": "Review permissions",
   "pluginWorkspace.title": "Plugins",
   "pluginWorkspace.switch": "Switch plugin",
   "pluginWorkspace.tinyslb": "Gateway",
   "pluginWorkspace.frps": "Tunneling",
-  "pluginWorkspace.cert": "Certificates",
+  "pluginWorkspace.cert": "Certificate Issuance",
   "pluginWorkspace.health": "Server monitoring",
   "pluginWorkspace.access": "Access endpoints",
   "pluginWorkspace.cluster": "Clusters & gateways",
   "pluginWorkspace.instances": "Instances",
   "pluginWorkspace.tunnels": "Tunnels",
   "pluginWorkspace.certificates": "Certificates",
+  "pluginServer.notInstalled": "Not installed",
   "pluginWorkspace.accounts": "Issuance accounts",
   "pluginWorkspace.readiness": "Application readiness",
   "pluginWorkspace.monitoring": "Host monitoring",
@@ -17,8 +19,7 @@ export const enUSPluginWorkspace = {
   "pluginWorkspace.managePackages": "Manage packages",
   "pluginWorkspace.loadFailed": "Unable to load plugin information",
   "pluginWorkspace.noInstance": "No plugin instances installed",
-  "pluginWorkspace.noInstanceBody":
-    "Use the server icon above to select a server and install this plugin.",
+  "pluginWorkspace.noInstanceBody": "Select a server and install an instance to use this plugin.",
   "pluginWorkspace.chooseInstance": "Select plugin instance",
   "pluginWorkspace.instanceUnavailable": "The selected plugin instance is unavailable",
   "pluginWorkspace.instanceUnavailableBody":
@@ -28,6 +29,11 @@ export const enUSPluginWorkspace = {
     "Switch between Gateway, tunneling, certificates and server monitoring to manage plugin features and server instances.",
   "pluginWorkspace.deploy": "Deployment",
   "pluginWorkspace.deployDescription": "Build, release and manage independent deployments",
+  "pluginWorkspace.ambiguous":
+    "This server has multiple instances. Select the plugin and instance to open.",
+  "pluginWorkspace.missing": "Plugin unavailable. Check the package catalog.",
+  "pluginWorkspace.disabled": "Disabled",
+  "pluginWorkspace.removed": "Removed",
   "pluginWorkspace.deployments": "Deployments",
   "pluginWorkspace.jenkins": "Build servers",
   "pluginWorkspace.enroll": "Servers & instances",
@@ -41,5 +47,5 @@ export const enUSPluginWorkspace = {
   "pluginWorkspace.unknownTargetOwnersBody":
     "{count} backend targets have no server mapping and are excluded from this server’s results. Refresh gateway discovery to identify them.",
   "pluginWorkspace.chooseProjectBody":
-    "Select a project in the sidebar to configure access for its deployments.",
+    "Expand a project in the sidebar and select an application to deploy.",
 } as const;

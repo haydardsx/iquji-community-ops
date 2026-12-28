@@ -49,6 +49,8 @@ func (s *Server) handleServersNested(w http.ResponseWriter, r *http.Request) {
 	case rest == "shared-environment" && r.Method == http.MethodGet:
 		value, err := s.runtime.ServerSharedEnvironment(r.Context(), id)
 		writeResult(w, r, value, err)
+	case rest == "gateway/routes" || strings.HasPrefix(rest, "gateway/routes/"):
+		s.handleGatewayRoutes(w, r, id, strings.TrimPrefix(rest, "gateway/routes"))
 	case rest == "gateway/health" && r.Method == http.MethodGet:
 		value, err := s.runtime.GatewayHealth(r.Context(), id)
 		writeResult(w, r, value, err)
@@ -271,6 +273,11 @@ func (s *Server) idDeleteUpdate(collection string) http.HandlerFunc {
 func (s *Server) handleDomainID(w http.ResponseWriter, r *http.Request) {
 	id, rest := splitID(strings.TrimPrefix(r.URL.Path, "/secrets/domains/"))
 	switch {
+	case rest == "dns-check" && r.Method == http.MethodGet:
+		value, err := s.runtime.CheckDomainDNS(r.Context(), id)
+		writeResult(w, r, value, err)
+	case rest == "dns-check":
+		writeError(w, r, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED")
 	case rest == "":
 		s.idDeleteUpdate("domains")(w, r)
 	case rest == "certificate" && r.Method == http.MethodPut:

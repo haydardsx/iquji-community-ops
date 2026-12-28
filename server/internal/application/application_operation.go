@@ -8,7 +8,7 @@ import (
 	"github.com/haydardsx/iquji-community-ops/server/internal/domain"
 )
 
-// applicationOperationActive 将应用及其路由、发布计划的互斥范围合并到同一个应用。
+// applicationOperationActive 将应用及其发布计划的互斥范围合并到同一个应用。
 func applicationOperationActive(state domain.State, applicationID string) *domain.Task {
 	for _, task := range state.Tasks {
 		plan := objectMapFromAny(task.Payload["plan"])
@@ -29,10 +29,6 @@ func taskApplicationID(state domain.State, task domain.Task) string {
 		}
 	case "application":
 		return task.TargetID
-	case "route":
-		if route := findObject(state.Routes, task.TargetID); route != nil {
-			return stringValue(route["applicationId"])
-		}
 	case "release_plan":
 		if plan := findObject(state.ReleasePlans, task.TargetID); plan != nil {
 			return stringValue(plan["applicationId"])
@@ -41,12 +37,22 @@ func taskApplicationID(state domain.State, task domain.Task) string {
 	return stringValue(task.Payload["applicationId"])
 }
 
-func (r *Runtime) CreateApplicationOperation(ctx context.Context, applicationID, operation string, removeVolumes bool) (domain.Task, error) {
+func (r *Runtime) CreateApplicationOperation(ctx context.Context, applicationID, operation string, removeVolumes bool, serviceSlotKeys ...string) (domain.Task, error) {
 	if removeVolumes {
 		return domain.Task{}, errors.New("APPLICATION_VOLUME_REMOVAL_UNSUPPORTED")
 	}
 	if operation != "start" && operation != "stop" && operation != "restart" && operation != "uninstall" {
 		return domain.Task{}, errors.New("APPLICATION_ACTION_UNSUPPORTED")
+	}
+	if len(serviceSlotKeys) > 1 {
+		return domain.Task{}, errors.New("APPLICATION_SERVICE_SLOT_INVALID")
+	}
+	serviceSlotKey := ""
+	if len(serviceSlotKeys) == 1 {
+		serviceSlotKey = strings.TrimSpace(serviceSlotKeys[0])
+		if serviceSlotKey != "" && operation == "uninstall" {
+			return domain.Task{}, errors.New("APPLICATION_SERVICE_SLOT_INVALID")
+		}
 	}
 	var task domain.Task
 	err := r.Store.MutateState(ctx, func(state *domain.State) error {
@@ -60,15 +66,17 @@ func (r *Runtime) CreateApplicationOperation(ctx context.Context, applicationID,
 		if operation == "restart" && (len(objectStringSlice(app["discoveryMissingBindings"])) > 0 || len(objectStringSlice(app["discoveryMissingNodes"])) > 0) {
 			return errors.New("DEPLOYMENT_BINDINGS_REQUIRED")
 		}
-		if operation == "uninstall" {
-			for _, route := range state.Routes {
-				if stringValue(route["applicationId"]) == applicationID && (len(objectMapFromAny(route["lastApplied"])) > 0 || len(objectMapFromAny(route["pendingRemote"])) > 0) {
-					return errors.New("APPLICATION_ROUTE_DISABLE_REQUIRED")
-				}
+		config := findObjectBy(state.ApplicationDeploymentConfigs, "applicationId", applicationID)
+		config = activeGenerationConfig(app, config)
+		if serviceSlotKey != "" {
+			matched := false
+			for _, service := range objectSlice(config["services"]) {
+				matched = matched || stringValue(service["slotKey"]) == serviceSlotKey
+			}
+			if !matched {
+				return errors.New("APPLICATION_SERVICE_SLOT_INVALID")
 			}
 		}
-		config := findObjectBy(state.ApplicationDeploymentConfigs, "applicationId", applicationID)
-		config = activeGenerationConfig(app, runtimeLocationConfig(app, config))
 		if err := deploymentPluginGuard(*state, config); err != nil {
 			return err
 		}
@@ -81,7 +89,10 @@ func (r *Runtime) CreateApplicationOperation(ctx context.Context, applicationID,
 			"runtimeConfigSnapshot": domain.CloneObjectWithoutUserReferences(config),
 			"runtimeTargetRevision": applicationOperationTargetRevision(app, config),
 		}
-		if operation == "start" || operation == "restart" {
+		if serviceSlotKey != "" {
+			payload["serviceSlotKey"] = serviceSlotKey
+		}
+		if (operation == "start" || operation == "restart") && serviceSlotKey == "" {
 			snapshot, err := applicationStageInputSnapshot(*state, applicationID, config, "runtime")
 			if err != nil {
 				return err
@@ -108,14 +119,19 @@ func (r *Runtime) applicationServiceInput(ctx context.Context, applicationID str
 	if config == nil {
 		config = activeGenerationConfig(app, findObjectBy(state.ApplicationDeploymentConfigs, "applicationId", applicationID))
 	}
-	config = runtimeLocationConfig(app, config)
 	serverID := stringValue(config["deploymentManagerServerId"])
 	location := deployedLocation(app)
 	if serverID == "" && location != nil {
 		return ApplicationServiceInput{}, errors.New("APPLICATION_RUNTIME_CHECK_REQUIRED")
 	}
 	if serverID == "" {
+		if configuredRuntimeKind(config) == runtimeKindDocker || (len(objectSlice(config["services"])) > 0 && len(serviceServerIDs(config)) == 0) {
+			return ApplicationServiceInput{}, errors.New("APPLICATION_DEPLOYMENT_NODE_REQUIRED")
+		}
 		return ApplicationServiceInput{}, errors.New("APPLICATION_DEPLOYMENT_MANAGER_REQUIRED")
+	}
+	if err := validateRuntimeKind(config); err != nil {
+		return ApplicationServiceInput{}, err
 	}
 	server := findObject(state.Servers, serverID)
 	if server == nil {
@@ -124,29 +140,38 @@ func (r *Runtime) applicationServiceInput(ctx context.Context, applicationID str
 	if !serverAvailableToProject(server, stringValue(app["projectId"])) {
 		return ApplicationServiceInput{}, errors.New("APPLICATION_DEPLOYMENT_MANAGER_PROJECT_MISMATCH")
 	}
-	cluster := firstNonEmptyString(stringValue(location["deploymentClusterId"]), stringValue(config["deploymentClusterId"]), stringValue(serverRuntimeMetrics(server)["swarmClusterId"]))
-	if err := validateDeploymentLocation(app, config, cluster, true); err != nil {
+	cluster := firstNonEmptyString(stringValue(location["deploymentClusterId"]), stringValue(config["deploymentClusterId"]), deploymentIdentity(state, config))
+	if err := validateDeploymentLocation(app, config, cluster); err != nil {
 		return ApplicationServiceInput{}, err
 	}
 	key, ok := r.serverSSHSecretMaterial(ctx, state, server)
 	if !ok {
 		return ApplicationServiceInput{}, errors.New("SERVER_SSH_SECRET_MATERIAL_REQUIRED")
 	}
-	input := ApplicationServiceInput{
-		ApplicationID: applicationID, Server: cloneObject(server), SSHKey: key,
-		Network: firstNonEmptyString(stringValue(objectMapFromAny(config["swarmRuntime"])["overlayNetwork"]), "iquops-public"), Outputs: objectSlice(config["outputVariables"]),
-		ClusterID:            cluster,
-		VerifyLegacyLocation: location != nil && stringValue(location["deploymentClusterId"]) == "",
-		Services:             []ApplicationServiceTarget{}, Servers: state.Servers,
-	}
-	if input.VerifyLegacyLocation {
-		for _, service := range objectSlice(objectMapFromAny(app["runtimeSnapshot"])["services"]) {
-			if id := stringValue(service["serviceId"]); id != "" {
-				input.LegacyServiceIDs = append(input.LegacyServiceIDs, id)
-			}
+	observed := config
+	if configSnapshot == nil {
+		current := objectMapFromAny(objectMapFromAny(app["deploymentGenerations"])["current"])
+		plan := findObject(state.ReleasePlans, stringValue(current["id"]))
+		// 草稿的探测路径、端口和网络在发布成功前不参与线上判断。
+		if build := objectMapFromAny(plan["buildSnapshot"]); plan["applicationId"] == applicationID && configuredRuntimeKind(build) == configuredRuntimeKind(config) {
+			observed = build
 		}
 	}
-	for _, service := range objectSlice(objectMapFromAny(config["swarmRuntime"])["services"]) {
+	input := ApplicationServiceInput{
+		RuntimeKind:   configuredRuntimeKind(config),
+		ApplicationID: applicationID, Server: cloneObject(server), SSHKey: key,
+		Outputs:   objectSlice(config["outputVariables"]),
+		ClusterID: cluster, Readiness: cloneObject(objectMapFromAny(observed["readiness"])),
+		Ports:    configuredServicePorts(objectMapFromAny(observed["containerConfig"])),
+		Services: []ApplicationServiceTarget{}, Servers: state.Servers,
+	}
+	if input.RuntimeKind == runtimeKindDocker {
+		input.InactiveDockerContainers = inactiveDockerContainers(app)
+		input.Network = dockerApplicationNetworkName(applicationID)
+	} else {
+		input.Network = firstNonEmptyString(stringValue(objectMapFromAny(observed["swarmRuntime"])["overlayNetwork"]), "iquops-public")
+	}
+	for _, service := range objectSlice(deploymentRuntime(config)["services"]) {
 		input.Services = append(input.Services, ApplicationServiceTarget{
 			ServiceSlotKey: stringValue(service["slotKey"]), ServiceName: stringValue(service["serviceName"]),
 			ServerID: stringValue(service["serverId"]), Replicas: int(numberValue(service["replicas"])),

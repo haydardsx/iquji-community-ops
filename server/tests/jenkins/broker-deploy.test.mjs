@@ -10,11 +10,11 @@ const begins = (script, args) => script.startsWith(args.map(quote).join(' '));
 const commandFailure = exitCode => Object.assign(new Error('sentinel-private-diagnostic'), { exitCode, diagnostic: 'sentinel-private-diagnostic' });
 
 function scenario(options = {}) {
-  const service = { serviceName: 'demo-one', slotKey: 'one', serverId: 'server_demo', nodeId: 'node_demo', replicas: 1, publishedPort: 0, platform: 'linux/amd64', environment: { VALUE: 'sentinel-private-value' } };
+  const service = { serviceName: 'demo-one', slotKey: 'one', serverId: 'server_demo', nodeId: 'node_demo', replicas: 1, ports: [{ name: "web", protocol: "http", targetPort: 3000 }], platform: 'linux/amd64', environment: { VALUE: 'sentinel-private-value' } };
   const run = {
     runId: 'run_demo', abort: new AbortController(),
     materials: {
-      applicationId: 'app_demo', deploymentManagerServerId: 'server_demo', buildServerId: 'server_demo', clusterId: 'cluster_demo', network: 'network_demo', containerPort: 3000,
+      runtimeKind:'swarm', applicationId: 'app_demo', deploymentManagerServerId: 'server_demo', buildServerId: 'server_demo', clusterId: 'cluster_demo', network: 'network_demo',
       targets: [{ id: 'server_demo', user: 'root', host: '192.0.2.10', port: 22, key: 'sentinel-private-key' }], services: [service],
     },
   };
@@ -31,10 +31,23 @@ function scenario(options = {}) {
     },
     command: async (binary, args, commandOptions) => {
       assert.equal(binary, 'ssh');
-      assert.equal(commandOptions.signal, run.abort.signal);
       const script = args.at(-1);
+      assert.equal(commandOptions.signal, run.abort.signal);
       calls.push(script);
       if (options.failureAt && begins(script, options.failureAt)) throw commandFailure(options.exitCode ?? 1);
+      if (options.docker) {
+        const labels = service.containerSpec.Labels;
+        if (begins(script,['docker','network','ls'])) return 'iquops-app-app_demo';
+        if (begins(script,['docker','network','inspect'])) return json([{ Driver:'bridge', Labels:labels }]);
+        if (begins(script,['docker','ps','-a'])) return service.containerName;
+        if (begins(script,['docker','container','inspect',service.containerName])) return json([{Id:'beef',Config:{Labels:labels},State:{Running:true}}]);
+        if (begins(script,['docker','container','inspect','cafe'])) return json([{Id:'cafe',Image:digest,Config:{Labels:labels},State:{Running:true,Health:{Status:options.unhealthy?'unhealthy':'healthy'}}}]);
+        if (['start','stop','rename','rm'].some(action=>begins(script,['docker',action]))) return '';
+        if (begins(script,['curl'])) {
+          assert.equal(JSON.parse(commandOptions.input).Image,digest);
+          return json({Id:'cafe'});
+        }
+      }
       if (begins(script, ['docker', 'info'])) return options.swarm ?? json({ ControlAvailable: true, LocalNodeState: 'active', Cluster: { ID: 'cluster_demo' } });
       if (begins(script, ['docker', 'network', 'inspect'])) return options.network ?? json([{ Id: 'network_demo', Driver: 'overlay', Scope: 'swarm' }]);
       if (begins(script, ['docker', 'node', 'inspect'])) return options.node ?? json([{ Status: { State: 'ready' }, Spec: { Labels: { 'iquops.server-id': 'server_demo' } } }]);
@@ -79,7 +92,7 @@ test('显式无端口的应用核验副本和镜像且不创建 HTTP 探针或�
   await value.execute();
   assert.equal(value.healthCalls(), 0);
   const create = value.calls.find(call => begins(call, ['docker', 'service', 'create']));
-  assert.ok(create.includes('traefik.enable=false'));
+  assert.ok(!create.includes('traefik.'));
   assert.ok(!create.includes('iquops.port.web'));
   assert.ok(value.calls.some(call => begins(call, ['docker', 'inspect', '--type', 'task'])));
 });
@@ -180,8 +193,8 @@ test('集群、网络、节点和镜像事实不匹配时拒绝写入服务', as
 });
 
 function portArguments(ports, publishedPort = 8080) {
-  const materials = { applicationId: 'app_demo', network: 'network_demo', networkId: 'network_demo', containerPort: 3000 };
-  const service = { serviceName: 'demo-one', slotKey: 'one', nodeId: 'node_demo', replicas: 1, publishedPort, environment: {} };
+  const materials = { applicationId: 'app_demo', network: 'network_demo', networkId: 'network_demo' };
+  const service = { serviceName: 'demo-one', slotKey: 'one', nodeId: 'node_demo', replicas: 1, ports: [{ name: "web", protocol: "http", targetPort: 3000, publishedPort }], environment: {} };
   const existing = { Spec: { Labels: {}, TaskTemplate: { ContainerSpec: {}, Placement: { Constraints: ['node.id==node_demo'] }, Networks: [{ Target: 'network_demo' }] }, EndpointSpec: { Ports: ports } } };
   return serviceArgs(materials, service, { image }, existing);
 }
@@ -233,7 +246,7 @@ test('启动解释器按实际镜像入口核验，健康和初始化命令直�
 });
 
 test('创建和更新受管服务均注入可读取且轮转受限的应用日志驱动', () => {
-  const created = serviceArgs({ applicationId: 'app_demo', network: 'network_demo', containerPort: 3000 }, { serviceName: 'demo-one', slotKey: 'one', nodeId: 'node_demo', replicas: 1, publishedPort: 0, environment: {} }, { image });
+  const created = serviceArgs({ applicationId: 'app_demo', network: 'network_demo' }, { serviceName: 'demo-one', slotKey: 'one', nodeId: 'node_demo', replicas: 1, ports: [{ name: "web", protocol: "http", targetPort: 3000 }], environment: {} }, { image });
   for (const args of [created, portArguments([])]) {
     assert.deepEqual(valuesAfter(args, '--log-driver'), [applicationLogPolicy.driver]);
     assert.deepEqual(valuesAfter(args, '--log-opt'), ['max-size=10m', 'max-file=3']);
@@ -284,13 +297,14 @@ test('containerd 以清单作为镜像 ID 时同时核对构建清单和节点�
 });
 
 test('同一服务可分别声明 HTTP 与 SSH，持久卷单副本先停后启且失败暂停', () => {
-  const materials = { applicationId: 'app_demo', network: 'overlay', containerPort: 80, volumes: [{ name: 'data', target: '/data' }] };
+  const materials = { applicationId: 'app_demo', network: 'overlay', volumes: [{ name: 'data', target: '/data' }] };
   const service = { serviceName: 'demo-one', slotKey: 'main', nodeId: 'node_one', replicas: 1, environment: {},
     ports: [{ name: 'http', protocol: 'http', targetPort: 3000 }, { name: 'ssh', protocol: 'tcp', targetPort: 22, publishedPort: 2222 }] };
   const args = serviceArgs(materials, service, { image });
   assert.deepEqual(valuesAfter(args, '--publish'), ['published=2222,target=22']);
   assert.ok(args.includes('iquops.port.http=http/3000') && args.includes('iquops.port.ssh=tcp/22'));
-  assert.ok(args.includes('traefik.http.services.demo-one.loadbalancer.server.port=3000'));
+  assert.ok(args.includes('iquops.network=overlay'));
+  assert.ok(!args.some(arg => arg.startsWith('traefik.')));
   assert.deepEqual(valuesAfter(args, '--update-order'), ['stop-first']);
   assert.deepEqual(valuesAfter(args, '--update-failure-action'), ['pause']);
   assert.deepEqual(valuesAfter(args, '--mount'), ['type=volume,source=iquops-app_demo-data,target=/data']);
@@ -310,4 +324,25 @@ test('恢复已交付代际只核验，不更新服务或重启任务', async ()
   assert.equal(value.healthCalls(), 1);
   existing.Spec.TaskTemplate.ContainerSpec.Image = 'iquops/app_demo:other';
   await assert.rejects(value.execute(), { message: 'DEPLOYMENT_MANIFEST_CONFLICT' });
+});
+
+for (const unhealthy of [false,true]) test(unhealthy ? '单机 Git 镜像不健康时恢复原容器' : '单机 Git 镜像按摘要交付并检查容器健康', async () => {
+  const { run, calls, execute } = scenario({ docker:true, unhealthy });
+  const m = run.materials;
+  Object.assign(m, { runtimeKind:'docker', clusterId:'docker:server_demo', network:'iquops-app-app_demo',releasePlanId:'plan_demo' });
+  Object.assign(m.services[0], {
+    ports: [], containerName:'iquops-app_demo-one',
+    containerSpec:{Labels:{'iquops.owner':'iquops','iquops.runtime-kind':'docker','iquops.application-id':m.applicationId,'iquops.service-slot':'one','iquops.release-plan':m.releasePlanId}},
+  });
+  if (unhealthy) {
+    await assert.rejects(execute(),{message:'JENKINS_DEPLOY_CONTAINER_NOT_READY'});
+    assert.ok(calls.some(script=>begins(script,['docker','rm','--force','cafe'])));
+    assert.ok(calls.some(script=>begins(script,['docker','start','beef'])));
+    assert.equal(run.artifacts,undefined);
+  } else {
+    await execute();
+    assert.equal(run.artifacts[0].imageDigest,digest);
+    assert.ok(calls.some(script=>begins(script,['docker','rm','beef'])));
+  }
+  assert.ok(!calls.some(script=>['info','service','node'].some(name=>begins(script,['docker',name]))));
 });

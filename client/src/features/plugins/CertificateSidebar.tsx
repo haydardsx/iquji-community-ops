@@ -1,13 +1,12 @@
 import { IqujiButton, IqujiIconButton, IqujiInput } from "@iquji-community/web-component";
-import { IqujiIcon } from "@iquji-community/web-icons";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { fetchCertificates, fetchDomainServers, fetchDomains } from "@/features/domains/api";
-import { DomainTree } from "@/features/domains/DomainTree";
+import { fetchDomainServers } from "@/features/domains/api";
 import { errorMessage } from "@/shared/api/client";
 import { useAutomationScope } from "@/shared/desktop/automation-controls";
 import { useI18n } from "@/shared/i18n";
 import { OperationActivityDot } from "@/shared/operations/activity";
+import { OpsIcon as IqujiIcon } from "@/shared/ui/ops-icon";
 import { RequestErrorNotice } from "@/shared/ui/request-error-notice";
 import { SectionSkeleton } from "@/shared/ui/section-skeleton";
 import { fetchPluginInstances, pluginQueryKey } from "./api";
@@ -16,72 +15,63 @@ import {
   certificateAccountSecondary,
 } from "./certificate-account-display";
 import { certificateAccountsQueryKey, fetchCertificateAccounts } from "./certificate-accounts-api";
-import { certificateCoversDomain } from "./certificate-domains";
+import { pluginInstancePresentation } from "./plugin-instance-presentation";
 import "./certificate-sidebar.css";
 
 export type CertificateSidebarSelection = {
   accountId?: string;
-  domainId?: string;
-  instanceId?: string;
   serverId?: string;
   tab: "certificates" | "accounts";
 };
 
+/** 证书签发工作区按服务器定位域名与证书，签发账户仍作为独立全局资源。 */
 export function CertificateSidebar({
   accountId,
-  domainId,
-  instanceId,
+  serverId,
   tab,
   onSelect,
   onCreateAccount,
 }: {
   accountId?: string;
-  domainId?: string;
-  instanceId?: string;
+  serverId?: string;
   tab?: string;
   onSelect: (selection: CertificateSidebarSelection) => void;
   onCreateAccount: () => void;
 }) {
   const { t } = useI18n();
   const [search, setSearch] = useState("");
-  const savedAccounts = useQuery({
+  const accounts = useQuery({
     queryKey: certificateAccountsQueryKey,
     queryFn: fetchCertificateAccounts,
     refetchInterval: 2000,
   });
-  useAutomationScope(
-    "certificate-accounts",
-    "certificates",
-    "accounts",
-    undefined,
-    { details: { run: (id) => onSelect({ tab: "accounts", accountId: id }) } },
-    { ready: savedAccounts.isSuccess },
-  );
-  const domains = useQuery({ queryKey: ["domains"], queryFn: fetchDomains });
-  const certificates = useQuery({ queryKey: ["certificates"], queryFn: fetchCertificates });
   const instances = useQuery({
     queryKey: [...pluginQueryKey, "instances"],
     queryFn: () => fetchPluginInstances(),
     refetchInterval: 5000,
   });
   const servers = useQuery({ queryKey: ["servers"], queryFn: fetchDomainServers });
-  const accounts = (instances.data?.items ?? []).filter(
-    (item) => item.pluginId === "iquops-cert" && !item.config.certificateAccountId,
+  useAutomationScope(
+    "certificate-accounts",
+    "certificates",
+    "accounts",
+    undefined,
+    { details: { run: (id) => onSelect({ tab: "accounts", accountId: id }) } },
+    { ready: accounts.isSuccess },
   );
-  const serverName = (serverId: string) =>
-    servers.data?.items.find((server) => server.id === serverId)?.name ?? serverId;
   const keyword = search.trim().toLowerCase();
-  const visible = accounts.filter((item) =>
-    `${certificateAccountProvider(item, t)} ${item.config.email ?? ""} ${serverName(item.serverId)}`
-      .toLowerCase()
-      .includes(keyword),
+  const selectedServerId =
+    serverId ?? (tab === "accounts" ? undefined : servers.data?.items[0]?.id);
+  const visibleServers = (servers.data?.items ?? []).filter((server) =>
+    `${server.name} ${server.publicHost}`.toLowerCase().includes(keyword),
   );
-  const visibleSaved = (savedAccounts.data?.items ?? []).filter((item) =>
+  const visibleAccounts = (accounts.data?.items ?? []).filter((item) =>
     `${item.name} ${certificateAccountProvider(item, t)} ${item.config.email ?? ""}`
       .toLowerCase()
       .includes(keyword),
   );
-  const failure = domains.error ?? instances.error ?? servers.error ?? savedAccounts.error;
+  const failure = instances.error ?? servers.error ?? accounts.error;
+  const pluginInstances = instances.data?.items ?? [];
   return (
     <div className="ops-certificate-sidebar">
       <div className="ops-certificate-sidebar__search">
@@ -100,48 +90,49 @@ export function CertificateSidebar({
       ) : null}
       <section
         className="ops-certificate-sidebar__section"
-        aria-label={t("certificateSidebar.domains")}
+        aria-label={t("certificateSidebar.servers")}
       >
         <header>
-          <h3>{t("certificateSidebar.domains")}</h3>
-          <span>{domains.data?.items.length ?? 0}</span>
+          <h3>{t("certificateSidebar.servers")}</h3>
+          <span>{servers.data?.items.length ?? 0}</span>
         </header>
-        <IqujiButton
-          variant="ghost"
-          className="ops-certificate-sidebar__all"
-          aria-pressed={tab !== "accounts" && !domainId && !instanceId}
-          onClick={() => onSelect({ tab: "certificates" })}
-        >
-          <IqujiIcon decorative name="globe" size={16} />
-          {t("certificateSidebar.allDomains")}
-          <OperationActivityDot
-            scope={{ pluginId: "iquops-cert", category: "domain-certificates" }}
-          />
-        </IqujiButton>
-        {domains.isPending ? (
-          <SectionSkeleton label={t("common.loading")} rows={2} />
+        {servers.isPending ? (
+          <SectionSkeleton label={t("common.loading")} rows={3} />
         ) : (
-          <DomainTree
-            domains={domains.data?.items ?? []}
-            query={search}
-            selectedId={tab !== "accounts" ? domainId : undefined}
-            onSelect={(id) => onSelect({ domainId: id, tab: "certificates" })}
-            trailing={(domain) => (
-              <OperationActivityDot
-                interactive
-                scopes={[
-                  { domainId: domain.id, pluginId: "iquops-cert" },
-                  ...(certificates.data?.items ?? [])
-                    .filter((certificate) => certificateCoversDomain(certificate, domain))
-                    .map((certificate) => ({ certificateId: certificate.id })),
-                ]}
-              />
-            )}
-          />
+          visibleServers.map((server) => {
+            const instance = pluginInstances.find(
+              (item) => item.pluginId === "iquops-cert" && item.serverId === server.id,
+            );
+            const state = instance && pluginInstancePresentation(instance);
+            return (
+              <div key={server.id} className="ops-certificate-sidebar__account-row">
+                <IqujiButton
+                  variant="ghost"
+                  className="ops-certificate-sidebar__account"
+                  aria-pressed={tab !== "accounts" && selectedServerId === server.id}
+                  data-ops-guide-server={server.id}
+                  onClick={() => onSelect({ tab: "certificates", serverId: server.id })}
+                >
+                  <IqujiIcon decorative name="server" size={16} />
+                  <span className="ops-certificate-sidebar__account-label">
+                    <strong>{server.name}</strong>
+                    <span>
+                      {instances.isPending
+                        ? t("common.loading")
+                        : instances.error
+                          ? "—"
+                          : t(state?.label ?? "certificateSidebar.instanceMissing")}
+                    </span>
+                  </span>
+                </IqujiButton>
+                <OperationActivityDot
+                  scope={{ serverId: server.id, pluginId: "iquops-cert" }}
+                  infrastructure
+                />
+              </div>
+            );
+          })
         )}
-        {domains.data?.items.length === 0 ? (
-          <p className="ops-certificate-sidebar__hint">{t("common.noData")}</p>
-        ) : null}
       </section>
       <section
         className="ops-certificate-sidebar__section"
@@ -150,7 +141,7 @@ export function CertificateSidebar({
       >
         <header>
           <h3>{t("certificateSidebar.accounts")}</h3>
-          <span>{accounts.length + (savedAccounts.data?.items.length ?? 0)}</span>
+          <span>{visibleAccounts.length}</span>
           <IqujiIconButton
             compact
             variant="ghost"
@@ -161,68 +152,41 @@ export function CertificateSidebar({
             data-ops-guide-open="certificate.account.create"
           />
         </header>
-        {visibleSaved.map((account) => (
-          <div key={account.id} className="ops-certificate-sidebar__account-row">
-            <IqujiButton
-              variant="ghost"
-              className="ops-certificate-sidebar__account"
-              aria-pressed={tab === "accounts" && accountId === account.id}
-              data-ops-guide-account={account.id}
-              onClick={() => onSelect({ tab: "accounts", accountId: account.id })}
-            >
-              <IqujiIcon decorative name="key-round" size={16} />
-              <span className="ops-certificate-sidebar__account-label">
-                <strong>{account.name}</strong>
-                {certificateAccountSecondary(account, t) ? (
-                  <span>{certificateAccountSecondary(account, t)}</span>
-                ) : null}
-              </span>
-            </IqujiButton>
-            <OperationActivityDot
-              scope={{
-                pluginId: "iquops-cert",
-                targetKind: "certificate_account",
-                targetId: account.id,
-              }}
-              interactive
-            />
-          </div>
-        ))}
-        {instances.isPending || savedAccounts.isPending ? (
+        {accounts.isPending ? (
           <SectionSkeleton label={t("common.loading")} rows={2} />
         ) : (
-          visible.map((account) => (
+          visibleAccounts.map((account) => (
             <div key={account.id} className="ops-certificate-sidebar__account-row">
               <IqujiButton
                 variant="ghost"
                 className="ops-certificate-sidebar__account"
-                aria-pressed={tab === "accounts" && instanceId === account.id}
-                data-ops-guide-instance={account.id}
-                onClick={() =>
-                  onSelect({ tab: "accounts", instanceId: account.id, serverId: account.serverId })
-                }
+                aria-pressed={tab === "accounts" && accountId === account.id}
+                data-ops-guide-account={account.id}
+                onClick={() => onSelect({ tab: "accounts", accountId: account.id })}
               >
                 <IqujiIcon decorative name="key-round" size={16} />
                 <span className="ops-certificate-sidebar__account-label">
-                  <strong>{certificateAccountProvider(account, t)}</strong>
-                  <span>
-                    {String(account.config.email ?? "").trim() || serverName(account.serverId)}
-                  </span>
+                  <strong>{account.name}</strong>
+                  {certificateAccountSecondary(account, t) ? (
+                    <span>{certificateAccountSecondary(account, t)}</span>
+                  ) : null}
                 </span>
               </IqujiButton>
               <OperationActivityDot
-                scope={{ instanceId: account.id, pluginId: "iquops-cert" }}
+                scope={{
+                  pluginId: "iquops-cert",
+                  targetKind: "certificate_account",
+                  targetId: account.id,
+                }}
                 interactive
               />
             </div>
           ))
         )}
-        {!instances.isPending &&
-        !savedAccounts.isPending &&
-        accounts.length + (savedAccounts.data?.items.length ?? 0) > 0 &&
-        !visible.length &&
-        !visibleSaved.length ? (
-          <p className="ops-certificate-sidebar__hint">{t("certificateSidebar.noMatches")}</p>
+        {accounts.isSuccess && !visibleAccounts.length ? (
+          <p className="ops-certificate-sidebar__hint">
+            {t(keyword ? "certificateSidebar.noMatches" : "certificateSidebar.noAccounts")}
+          </p>
         ) : null}
       </section>
     </div>

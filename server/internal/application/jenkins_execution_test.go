@@ -67,10 +67,11 @@ func seededJenkinsExecution(t *testing.T) (*Runtime, domain.Task, *recordingJenk
 		t.Fatal(err)
 	}
 	if err := store.MutateState(ctx, func(state *domain.State) error {
+		state.PluginInstances = []domain.Object{runningDeploymentInstance("server_demo", "build")}
 		state.Applications = []domain.Object{{"id": "app_demo", "name": "DEMO", "projectId": "project_demo"}}
 		state.Servers = []domain.Object{{"id": "server_demo", "publicHost": "192.0.2.10", "secretAssetIds": []string{"ssh_asset"}, "health": domain.Object{"metrics": metrics}}}
 		state.SecretAssets = []domain.Object{{"id": "ssh_asset", "assetType": "ssh_key", "purpose": "deployment_server", "secretRef": "ssh_material"}, {"id": "asset_db", "assetType": "application_secret", "purpose": "application_variables", "secretRef": "db_material"}}
-		state.ApplicationDeploymentConfigs = []domain.Object{{"applicationId": "app_demo", "buildServerId": "server_demo", "deploymentManagerServerId": "server_demo", "sourceConfig": domain.Object{"provider": "git", "repositoryUrl": "https://example.com/demo.git", "ref": "main", "refType": "branch", "jenkinsfilePath": "Jenkinsfile", "sourcePath": "."}, "swarmRuntime": domain.Object{"containerPort": 3000, "services": []domain.Object{{"slotKey": "one", "serviceName": "demo-one", "serverId": "server_demo", "replicas": 1}}}, "environmentVariables": []domain.Object{{"key": "VALUE", "scope": "service", "serviceSlotKey": "one", "plainValue": "service-value"}, {"key": "VALUE", "scope": "global", "plainValue": "global-value"}, {"key": "PASSWORD", "scope": "global", "valueSource": "secret_ref", "secretRef": "db_material"}}}}
+		state.ApplicationDeploymentConfigs = []domain.Object{{"applicationId": "app_demo", "runtimeKind": "swarm", "buildServerId": "server_demo", "deploymentManagerServerId": "server_demo", "sourceConfig": domain.Object{"provider": "git", "repositoryUrl": "https://example.com/demo.git", "ref": "main", "refType": "branch", "jenkinsfilePath": "Jenkinsfile", "sourcePath": "."}, "services": []domain.Object{{"slotKey": "one", "serviceName": "demo-one", "serverId": "server_demo"}}, "containerConfig": domain.Object{"ports": []domain.Object{{"name": "web", "protocol": "http", "targetPort": 3000}}}, "environmentVariables": []domain.Object{{"key": "VALUE", "scope": "service", "serviceSlotKey": "one", "plainValue": "service-value"}, {"key": "VALUE", "scope": "global", "plainValue": "global-value"}, {"key": "PASSWORD", "scope": "global", "valueSource": "secret_ref", "secretRef": "db_material"}}}}
 		return nil
 	}); err != nil {
 		t.Fatal(err)

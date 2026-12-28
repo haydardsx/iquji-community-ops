@@ -13,11 +13,21 @@ func (s *Server) RegisterPluginRoutes() {
 		value, err := s.runtime.PluginPackages(r.Context())
 		writeResult(w, r, value, err)
 	})
+	s.mux.HandleFunc("GET /platform/home/cards", func(w http.ResponseWriter, r *http.Request) {
+		value, err := s.runtime.PluginHomeCards(r.Context())
+		writeResult(w, r, value, err)
+	})
 	s.mux.HandleFunc("POST /platform/plugins/import", func(w http.ResponseWriter, r *http.Request) {
 		r.Body = http.MaxBytesReader(w, r.Body, plugins.MaxPackageBytes)
 		task, err := s.runtime.ImportPluginPackage(r.Context(), r.Body)
 		writeTask(w, r, task, err)
 	})
+	for _, choice := range []string{"enable", "disable"} {
+		s.mux.HandleFunc("POST /platform/plugins/{packageId}/"+choice, func(w http.ResponseWriter, r *http.Request) {
+			task, err := s.runtime.ChangePluginPackage(r.Context(), r.PathValue("packageId"), choice)
+			writeTask(w, r, task, err)
+		})
+	}
 	s.mux.HandleFunc("DELETE /platform/plugins/{packageId}", func(w http.ResponseWriter, r *http.Request) {
 		task, err := s.runtime.RemovePluginPackage(r.Context(), r.PathValue("packageId"))
 		writeTask(w, r, task, err)

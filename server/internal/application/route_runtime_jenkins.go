@@ -13,7 +13,7 @@ import (
 
 // 部署用例只声明入口；网关适配层负责检查能力及交付内部 mTLS 材料。
 func prepareJenkinsGateway(ctx context.Context, j *jenkinsAccessRemote) (gateway.GatewayProvider, error) {
-	provider, err := remoteGatewayProvider(j.gateway, j.route.Gateway)
+	provider, err := remoteGatewayProvider(j.client, j.route.Gateway)
 	if err != nil {
 		return nil, err
 	}
@@ -35,20 +35,20 @@ func checkJenkinsGateway(ctx context.Context, provider gateway.GatewayProvider) 
 }
 
 func installJenkinsGateway(ctx context.Context, provider gateway.GatewayProvider, j *jenkinsAccessRemote, host string, port int, ca string, client accessIdentity) error {
-	release, err := lockGatewayMutation(ctx, j.gateway)
+	release, err := lockGatewayMutation(ctx, j.client)
 	if err != nil {
 		return err
 	}
 	defer release()
 	dir := "jenkins-" + j.route.Revision
 	for name, value := range map[string]string{"ca.pem": ca, "cert.pem": client.cert, "key.pem": client.key} {
-		if err := writeRemoteFile(ctx, j.gateway, traefikRemoteRoot+"/certificates/"+dir+"/"+name, value); err != nil {
+		if err := writeRemoteFile(ctx, j.client, traefikRemoteRoot+"/certificates/"+dir+"/"+name, value); err != nil {
 			return errors.New("ROUTE_CONFIG_UPLOAD_FAILED")
 		}
 	}
 	ip := net.ParseIP(strings.Trim(host, "[]"))
 	if ip == nil && validDomainName(host) {
-		output, lookupErr := remoteOutput(ctx, j.gateway, "getent ahosts "+shellQuote(host))
+		output, lookupErr := remoteOutput(ctx, j.client, "getent ahosts "+shellQuote(host))
 		if lookupErr == nil {
 			for _, line := range strings.Split(output, "\n") {
 				fields := strings.Fields(line)
@@ -117,24 +117,20 @@ func replaceJenkinsGateway(ctx context.Context, provider gateway.GatewayProvider
 }
 
 func removeJenkinsGateway(ctx context.Context, j *jenkinsAccessRemote) error {
-	release, err := lockGatewayMutation(ctx, j.gateway)
+	release, err := lockGatewayMutation(ctx, j.client)
 	if err != nil {
 		return err
 	}
 	defer release()
-	if instanceID := stringValue(j.binding["gatewayInstanceId"]); instanceID != "" && tinySLBSocket(j.route.Gateway) != pluginRemoteRoot(domain.Object{"id": instanceID})+"/rpc/plugin.sock" {
+	instanceID := stringValue(j.binding["gatewayInstanceId"])
+	if instanceID == "" || tinySLBSocket(j.route.Gateway) != pluginRemoteRoot(domain.Object{"id": instanceID})+"/rpc/plugin.sock" {
 		return errors.New("GATEWAY_INSTANCE_CHANGED")
 	}
-	if tinySLBSocket(j.route.Gateway) != "" {
-		provider, err := remoteGatewayProvider(j.gateway, j.route.Gateway)
-		if err != nil {
-			return err
-		}
-		if err := removeJenkinsGatewayRoute(ctx, provider, j); err != nil {
-			return err
-		}
+	provider, err := remoteGatewayProvider(j.client, j.route.Gateway)
+	if err != nil {
+		return err
 	}
-	return removeLegacyJenkinsGateway(ctx, j)
+	return removeJenkinsGatewayRoute(ctx, provider, j)
 }
 
 func removeJenkinsGatewayRoute(ctx context.Context, provider gateway.GatewayProvider, j *jenkinsAccessRemote) error {

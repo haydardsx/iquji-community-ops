@@ -15,9 +15,12 @@ func applicationReleaseConfig(state domain.State, appID string, request domain.O
 	if app == nil {
 		return nil, errors.New("APPLICATION_NOT_FOUND")
 	}
-	cfg := cloneGatewayDeclaration(findObjectBy(state.ApplicationDeploymentConfigs, "applicationId", appID))
+	cfg := cloneDeploymentDeclaration(findObjectBy(state.ApplicationDeploymentConfigs, "applicationId", appID))
 	if cfg == nil {
 		return nil, errors.New("APPLICATION_DEPLOYMENT_CONFIG_REQUIRED")
+	}
+	if err := validateRuntimeKind(cfg); err != nil {
+		return nil, err
 	}
 	if err := deploymentPluginGuard(state, cfg); err != nil {
 		return nil, err
@@ -46,14 +49,17 @@ func applicationReleaseConfig(state domain.State, appID string, request domain.O
 	}
 	if !generationRelease(cfg) {
 		current := objectSlice(objectMapFromAny(objectMapFromAny(app["deploymentGenerations"])["current"])["services"])
-		for _, service := range objectSlice(objectMapFromAny(cfg["swarmRuntime"])["services"]) {
+		for _, service := range objectSlice(cfg["services"]) {
 			if physical := findObjectBy(current, "slotKey", stringValue(service["slotKey"])); physical != nil {
 				service["logicalServiceName"] = service["serviceName"]
 				service["serviceName"] = physical["serviceName"]
+				if generation := stringValue(physical["dockerGeneration"]); generation != "" {
+					service["dockerGeneration"] = generation
+				}
 			}
 		}
 	}
-	swarm := objectMapFromAny(cfg["swarmRuntime"])
+	swarm := deploymentRuntime(cfg)
 	if err := validateContainerRuntime(swarm); err != nil {
 		return nil, err
 	}
@@ -109,8 +115,8 @@ func newApplicationReleasePlan(state *domain.State, appID string, request domain
 	plan := domain.Object{
 		"id": domain.NewID("rel"), "projectId": app["projectId"], "applicationId": appID,
 		"status": "queued", "createdAt": now, "updatedAt": now, "deploymentManagerServerId": config["deploymentManagerServerId"],
-		"gatewayServerId":     config["gatewayServerId"],
-		"deploymentClusterId": stringValue(serverRuntimeMetrics(findObject(state.Servers, stringValue(config["deploymentManagerServerId"])))["swarmClusterId"]),
+		"runtimeKind":         configuredRuntimeKind(config),
+		"deploymentClusterId": deploymentIdentity(*state, config),
 		"buildSnapshot":       releasePlanBuildSnapshot(app, config), "configSnapshot": inputs,
 		"buildOutputKeys": applicationBuildOutputKeys(config),
 	}
@@ -128,7 +134,7 @@ func newApplicationReleasePlan(state *domain.State, appID string, request domain
 	if sync := registrySyncConfig(config); sync["enabled"] == true && objectMapFromAny(config["sourceConfig"])["provider"] == "git" {
 		snapshot := objectMapFromAny(plan["buildSnapshot"])
 		platforms := domain.Object{}
-		for _, service := range objectSlice(objectMapFromAny(snapshot["swarmRuntime"])["services"]) {
+		for _, service := range objectSlice(snapshot["services"]) {
 			platforms[stringValue(service["slotKey"])] = dockerTargetPlatform(findObject(state.Servers, stringValue(service["serverId"])))
 		}
 		snapshot["slotPlatforms"] = platforms
@@ -138,11 +144,11 @@ func newApplicationReleasePlan(state *domain.State, appID string, request domain
 	}
 	prepareGenerationPlan(*state, plan, config)
 	if !generationRelease(config) {
-		baseline := activeGenerationConfig(app, runtimeLocationConfig(app, findObjectBy(state.ApplicationDeploymentConfigs, "applicationId", appID)))
+		baseline := activeGenerationConfig(app, findObjectBy(state.ApplicationDeploymentConfigs, "applicationId", appID))
 		plan["runtimeTargetRevision"] = applicationOperationTargetRevision(app, baseline)
 	}
 	manifestConfig := cloneObject(config)
-	manifestConfig["swarmRuntime"] = objectMapFromAny(plan["buildSnapshot"])["swarmRuntime"]
+	manifestConfig["services"] = objectMapFromAny(plan["buildSnapshot"])["services"]
 	if err := registerDeploymentPlan(*state, plan, app, manifestConfig); err != nil {
 		return nil, err
 	}
@@ -187,10 +193,13 @@ func (r *Runtime) CreateApplicationReleaseOperation(ctx context.Context, appID, 
 			}
 			appID = stringValue(plan["applicationId"])
 			config := releasePlanRuntimeConfig(plan)
+			if err := validateRuntimeKind(config); err != nil {
+				return err
+			}
 			if len(objectMapFromAny(config["sourceConfig"])) == 0 {
 				return errors.New("APPLICATION_RELEASE_SNAPSHOT_REQUIRED")
 			}
-			swarm := objectMapFromAny(config["swarmRuntime"])
+			swarm := deploymentRuntime(config)
 			if err := validateContainerRuntime(swarm); err != nil {
 				return err
 			}

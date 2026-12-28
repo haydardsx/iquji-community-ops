@@ -94,3 +94,35 @@ func TestInstanceQueryChecksDockerOwnershipAndLimitsFields(t *testing.T) {
 		t.Fatal("归属失败后仍查询任务")
 	}
 }
+
+func TestBoundAssetIdentityAndRevocation(t *testing.T) {
+	h := Host{PolicyPath: filepath.Join(t.TempDir(), "policy.json")}
+	p := Policy{InstanceID: "one", PluginID: "example", Permissions: []string{"read"}, Capabilities: []plugins.HostCapability{{Name: "origin", Kind: "asset-read", Permission: "read"}}, Bindings: []plugins.HostBinding{{Name: "origin", AssetKind: "application", AssetID: "app", ObjectID: "release"}}, Assets: map[string]Object{"origin": {"id": "app", "name": "示例"}}}
+	save := func() {
+		data, _ := json.Marshal(p)
+		if err := os.WriteFile(h.PolicyPath, data, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save()
+	request := Request{InstanceID: "one", PluginID: "example", Capability: "origin"}
+	if result, err := h.Call("host.asset.read", request); err != nil || result["assetKind"] != "application" {
+		t.Fatal("合法授权不可读", err)
+	}
+	for _, field := range []string{"instance", "asset", "permission"} {
+		rejected := request
+		if field == "instance" {
+			rejected.InstanceID = "other"
+		}
+		if field == "asset" {
+			rejected.Value = Object{"id": "other"}
+		}
+		if field == "permission" {
+			p.Permissions = nil
+			save()
+		}
+		if _, err := h.Call("host.asset.read", rejected); err == nil {
+			t.Fatal("越界读取成功", field)
+		}
+	}
+}

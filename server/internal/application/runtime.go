@@ -24,7 +24,6 @@ type Runtime struct {
 	RouteExecutor              RouteRuntimeExecutor
 	PluginExecutor             PluginExecutor
 	BuiltinPluginExecutor      PluginExecutor
-	CertificateVerifier        CertificateVerifier
 	JenkinsReleaseExecutor     JenkinsReleaseExecutor
 	Version                    string
 	cleanupMu                  sync.Mutex
@@ -46,7 +45,6 @@ func NewRuntime(config platform.Config, store *sqlite.Store) *Runtime {
 		RouteExecutor:              NewSystemRouteRuntimeExecutor(),
 		PluginExecutor:             NewSystemPluginExecutor(config),
 		BuiltinPluginExecutor:      NewBuiltinPluginExecutor(config),
-		CertificateVerifier:        NewSystemCertificateVerifier(),
 		JenkinsReleaseExecutor:     NewSystemJenkinsReleaseExecutor(),
 		Version:                    readVersion(config.RepositoryRoot),
 	}

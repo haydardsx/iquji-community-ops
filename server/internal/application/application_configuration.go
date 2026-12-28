@@ -37,7 +37,7 @@ func (r *Runtime) upsertApplicationConfig(ctx context.Context, applicationID str
 		}
 		result = cloneObject(existing)
 		if result == nil {
-			result = domain.Object{}
+			result = domain.Object{"services": []domain.Object{}, "containerConfig": defaultContainerConfig()}
 		}
 		for key, value := range domain.CloneObjectWithoutUserReferences(input) {
 			if key != "id" && key != "createdAt" && key != "updatedAt" && key != "applicationId" {
@@ -51,49 +51,35 @@ func (r *Runtime) upsertApplicationConfig(ctx context.Context, applicationID str
 		} else if err := preservePublishedPorts(existing, result, input); err != nil {
 			return err
 		}
-		// 旧接管记录可能用空对象表示未知来源；省略来源的局部编辑不替用户补写来源。
-		if _, supplied := input["sourceConfig"]; !supplied {
-			normalizeMissingApplicationSource(result)
+		reconcileDeploymentSelection(existing, result, input)
+		if raw, supplied := input["sourceConfig"]; supplied {
+			kind := stringValue(result["sourceKind"])
+			if kind != "" && sourceKindForProvider(stringValue(objectMapFromAny(raw)["provider"])) != kind {
+				return errors.New("APPLICATION_SOURCE_KIND_INVALID")
+			}
+		}
+		if kind := stringValue(input["sourceKind"]); kind != "" {
+			if source := objectMapFromAny(result["sourceConfig"]); len(source) > 0 && sourceKindForProvider(stringValue(source["provider"])) != kind {
+				delete(result, "sourceConfig")
+				delete(result, "buildServerId")
+				delete(result, "deliveryConfig")
+				delete(result, "buildConfig")
+			}
+			application["sourceKind"] = kind
 		}
 		if err := normalizeApplicationConfiguration(*state, application, result, false); err != nil {
 			return err
 		}
-		discoveryBindingsAfterSave(application, result, input)
-		updateApplicationSourceKind(application, result)
 		managerChanged := stringValue(existing["deploymentManagerServerId"]) != stringValue(result["deploymentManagerServerId"])
-		if managerChanged && checkedManager == "" {
-			location := deployedLocation(application)
-			if original := stringValue(location["deploymentManagerServerId"]); original != "" && original == stringValue(result["deploymentManagerServerId"]) && stringValue(location["deploymentClusterId"]) != "" {
-				managerChanged = false
-			}
-		}
-		if managerChanged && deployedLocation(application) != nil {
+		runtimeKindChanged := configuredRuntimeKind(existing) != configuredRuntimeKind(result)
+		if (managerChanged || runtimeKindChanged) && deployedLocation(application) != nil {
 			return errors.New("APPLICATION_RUNTIME_UNINSTALL_REQUIRED")
 		}
-		if managerChanged {
-			for _, route := range filterObjectsBy(state.Routes, "applicationId", applicationID) {
-				if len(objectMapFromAny(route["lastApplied"])) > 0 || len(objectMapFromAny(route["pendingRemote"])) > 0 {
-					return errors.New("APPLICATION_ROUTE_REVOKE_REQUIRED")
-				}
-			}
+		if err := validateDeploymentSelection(*state, application, result, input); err != nil {
+			return err
 		}
-		gatewayID := stringValue(result["gatewayServerId"])
-		gatewayChanged := gatewayID != stringValue(existing["gatewayServerId"])
-		previousNetwork := stringValue(objectMapFromAny(existing["swarmRuntime"])["overlayNetwork"])
-		nextNetwork := stringValue(objectMapFromAny(result["swarmRuntime"])["overlayNetwork"])
-		if gatewayChanged || previousNetwork != nextNetwork {
-			for _, route := range filterObjectsBy(state.Routes, "applicationId", applicationID) {
-				if len(possibleRouteSnapshots(route)) == 0 {
-					continue
-				}
-				if gatewayChanged && gatewayID != "" {
-					if err := validateRouteDeploymentCluster(*state, application, result); err != nil {
-						return err
-					}
-				}
-				route["status"], route["updatedAt"] = "pending", domain.Now()
-			}
-		}
+		discoveryBindingsAfterSave(application, result, input)
+		updateApplicationSourceKind(application, result)
 		now := domain.Now()
 		if stringValue(result["id"]) == "" {
 			result["id"] = domain.NewID("depconf")
@@ -118,11 +104,12 @@ func (r *Runtime) upsertApplicationConfig(ctx context.Context, applicationID str
 
 func updateApplicationSourceKind(application, config domain.Object) {
 	if provider := stringValue(objectMapFromAny(config["sourceConfig"])["provider"]); provider != "" {
+		config["sourceKind"] = sourceKindForProvider(provider)
 		application["sourceKind"] = provider
 		if provider == "git" {
-			application["deploymentEngine"] = "jenkins-swarm"
+			application["deploymentEngine"] = "jenkins-" + configuredRuntimeKind(config)
 		} else {
-			application["deploymentEngine"] = "swarm"
+			application["deploymentEngine"] = configuredRuntimeKind(config)
 			delete(config, "buildServerId")
 			delete(config, "deliveryConfig")
 			delete(config, "buildConfig")
@@ -131,8 +118,11 @@ func updateApplicationSourceKind(application, config domain.Object) {
 }
 
 func validateManagedDeploymentConfigInput(input domain.Object) error {
-	if !objectOnlyContainsKeys(input, "id", "applicationId", "createdAt", "updatedAt", "sourceConfig", "buildServerId", "deploymentManagerServerId", "gatewayServerId", "placement", "environmentVariables", "outputVariables", "deliveryConfig", "swarmRuntime", "buildConfig", "imageRetentionPolicy") {
+	if !objectOnlyContainsKeys(input, "id", "applicationId", "createdAt", "updatedAt", "sourceConfig", "sourceKind", "runtimeKind", "buildServerId", "deploymentManagerServerId", "services", "containerConfig", "environmentVariables", "outputVariables", "deliveryConfig", "swarmRuntime", "releaseStrategy", "readiness", "coexistenceConfirmed", "buildConfig", "imageRetentionPolicy") {
 		return errors.New("APPLICATION_DEPLOYMENT_CONFIG_INVALID")
+	}
+	if sourceKind, supplied := input["sourceKind"]; supplied && sourceKind != "git" && sourceKind != "image" && sourceKind != "package" {
+		return errors.New("APPLICATION_SOURCE_KIND_INVALID")
 	}
 	if raw, exists := input["sourceConfig"]; exists {
 		if _, err := validateApplicationSourceConfig(objectMapFromAny(raw)); err != nil {

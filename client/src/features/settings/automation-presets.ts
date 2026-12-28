@@ -1,6 +1,7 @@
 import {
   type Command,
   emptyPermission,
+  exactPluginTarget,
   type Mode,
   type PolicyDraft,
   type Scope,
@@ -81,7 +82,11 @@ export function applyPermissionPreset(
   for (const command of commands) {
     if (command.name === "action_guide") continue;
     const mode = presetMode(command, preset);
-    if (mode) next[command.name] = { [mode]: presetScope(draft, command.name, mode) };
+    if (!mode) continue;
+    const scope = presetScope(draft, command.name, mode);
+    // 仅复用已明确选择的对象。模板不能替用户授予全部资产或服务器的权限。
+    if (exactPluginTarget(command.name) && (!scope.limited || !scope.targets.trim())) continue;
+    next[command.name] = { [mode]: scope };
   }
   return next;
 }

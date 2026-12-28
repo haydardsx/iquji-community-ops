@@ -1,0 +1,221 @@
+/*
+ * Ops 应用外观：在 Community Web 语义 token 之上选定 Linear × Raycast 风格。
+ * 这里只覆写应用读取的语义变量，不修改共享包的默认主题与设计基线；
+ * 颜色字面量只允许出现在本文件，其他样式一律引用 token 或 color-mix()。
+ */
+
+/* 工作区与设置里的主题预览共用 Community 圆角刻度，圆形与胶囊沿用组件默认值。 */
+:root:where(:not([data-preset]), [data-preset="linear"]),
+[data-iquji-theme-scope]:where(:not([data-preset]), [data-preset="linear"]) {
+  --iquji-radius-xs: 5px;
+  --iquji-radius-sm: 7px;
+  --iquji-radius-md: 10px;
+  --iquji-radius-lg: 12px;
+  --iquji-radius-xl: 16px;
+  --iquji-radius-2xl: 18px;
+  --iquji-radius-control: 9px;
+  --iquji-radius-panel: var(--iquji-radius-xl);
+  --iquji-radius-overlay: var(--iquji-radius-2xl);
+}
+
+/* Ops 布局变量跟随当前 Community 预设，避免非默认风格失去页面层级。 */
+:root,
+[data-iquji-theme-scope] {
+  --ops-content-max: 1120px;
+  --ops-content-gutter: clamp(28px, 4vw, 64px);
+  --ops-section-gap: 40px;
+  --ops-row-gap: 20px;
+  --ops-color-sidebar: var(--iquji-color-sidebar);
+  --ops-color-rail: color-mix(in srgb, var(--iquji-color-sidebar) 72%, var(--iquji-color-canvas));
+  --ops-color-sidebar-text: var(--iquji-color-text);
+  --ops-color-sidebar-muted: var(--iquji-color-muted);
+  --ops-color-sidebar-subtle: var(--iquji-color-subtle);
+  --ops-color-sidebar-hover: color-mix(
+    in srgb,
+    var(--ops-color-sidebar-text) 10%,
+    var(--ops-color-sidebar)
+  );
+  --ops-color-line: var(--iquji-color-border);
+  --ops-color-line-strong: var(--iquji-color-border-strong);
+}
+
+:root:where(:not([data-preset]), [data-preset="linear"]),
+:root:where(:not([data-preset]), [data-preset="linear"])[data-theme="light"],
+[data-iquji-theme-scope]:where(:not([data-preset]), [data-preset="linear"]),
+[data-iquji-theme-scope]:where(:not([data-preset]), [data-preset="linear"])[data-theme="light"] {
+  /* 主画布留白为纯白，导航轨与侧栏用极浅中性暖灰建立层级。 */
+  --iquji-color-canvas: #fafafa;
+  --iquji-color-surface: #ffffff;
+  --iquji-color-surface-raised: #ffffff;
+  --iquji-color-surface-muted: #f5f5f5;
+  --iquji-color-surface-hover: #efefef;
+  --iquji-color-text: #1f1f1f;
+  --iquji-color-muted: #6b6b6b;
+  --iquji-color-subtle: #666666;
+  --iquji-color-border: rgb(0 0 0 / 5.5%);
+  --iquji-color-border-strong: rgb(0 0 0 / 10%);
+  --iquji-color-control-border: #dfdfd9;
+  --iquji-color-control-hover-border: #c2c2ba;
+  --iquji-color-control-focus-border: #7a7a72;
+  --iquji-control-focus-shadow: 0 0 0 1px rgb(0 0 0 / 12%);
+  --iquji-color-focus: #2563eb;
+  --iquji-color-sidebar: #f5f5f5;
+  --iquji-color-sidebar-active: #eeeeee;
+
+  /* Ops 蓝保留为唯一品牌线，操作填充与阅读强调分层。 */
+  --iquji-color-accent: #2563eb;
+  --iquji-color-accent-strong: #1d4ed8;
+  --iquji-color-accent-soft: #eef3ff;
+  --iquji-color-accent-contrast: #ffffff;
+  --iquji-color-selection: color-mix(in srgb, var(--iquji-color-accent) 18%, transparent);
+  --iquji-color-action-primary: #2563eb;
+  --iquji-color-action-primary-hover: #1d4ed8;
+
+  --iquji-color-neutral-fill: #f4f4f1;
+  --iquji-color-neutral-text: #686861;
+
+  --iquji-color-overlay: rgb(20 22 26 / 52%);
+  --iquji-color-glass-surface: rgb(255 255 255 / 78%);
+  --iquji-color-glass-surface-raised: rgb(255 255 255 / 88%);
+  --iquji-surface-sheen: none;
+
+  /* 静止面板不投影，只有浮层保留有限的深度。 */
+  --iquji-shadow-surface: none;
+  --iquji-shadow-control: 0 1px 2px rgb(24 27 33 / 8%);
+  --iquji-shadow-raised: 0 1px 2px rgb(0 0 0 / 4%);
+  --iquji-shadow-overlay: 0 12px 32px rgb(0 0 0 / 10%);
+  --iquji-shadow-modal: 0 24px 64px rgb(0 0 0 / 14%);
+  /* 控件和输入框只保留一条极轻的边界，去除社区默认的立体投影。 */
+  --iquji-control-shadow: none;
+  --iquji-control-pressed-shadow: inset 0 0 0 1px rgb(0 0 0 / 10%);
+  --iquji-field-shadow: none;
+  --iquji-shadow-edge-start: none;
+  --iquji-shadow-edge-end: none;
+
+  /* 内容行距略松开，字号仍使用社区固定字阶。 */
+  --iquji-line-height-body-sm: 1.65;
+  --iquji-line-height-caption: 1.55;
+  --iquji-workbench-toolbar-height: 56px;
+
+  /* Ops 页面布局变量：居中限宽主画布与宽松分区。 */
+  --ops-content-max: 1120px;
+  --ops-content-gutter: clamp(28px, 4vw, 64px);
+  --ops-section-gap: 40px;
+  --ops-row-gap: 20px;
+  --ops-color-sidebar: #f5f5f5;
+  --ops-color-rail: #efefef;
+  --ops-color-line: rgb(31 31 31 / 6.5%);
+  --ops-color-line-strong: rgb(31 31 31 / 11%);
+}
+
+/* 就绪区的浅底和文字单独配色，深色模式沿用 Community 的成功状态。 */
+:root[data-theme="light"] {
+  --ops-release-fill: #f0fdf6;
+  --ops-release-check: #059669;
+  --ops-release-heading: #065f46;
+  --ops-release-text: #047857;
+}
+
+:root:where(:not([data-preset]), [data-preset="linear"])[data-theme="dark"],
+[data-iquji-theme-scope]:where(:not([data-preset]), [data-preset="linear"])[data-theme="dark"] {
+  --ops-color-sidebar: #1b1b1a;
+  --ops-color-rail: #151515;
+  --ops-color-line: rgb(255 255 255 / 7%);
+  --ops-color-line-strong: rgb(255 255 255 / 12%);
+  --iquji-color-canvas: #131312;
+  --iquji-color-surface: #1a1a19;
+  --iquji-color-surface-raised: #242422;
+  --iquji-color-surface-muted: #1f1f1e;
+  --iquji-color-surface-hover: #2a2a27;
+  --iquji-color-text: #f0f0ed;
+  --iquji-color-muted: #b4b4ad;
+  --iquji-color-subtle: #93938c;
+  --iquji-color-border: rgb(255 255 255 / 7%);
+  --iquji-color-border-strong: rgb(255 255 255 / 13%);
+  --iquji-color-control-border: #484843;
+  --iquji-color-control-hover-border: #656560;
+  --iquji-color-control-focus-border: #a3a39b;
+  --iquji-control-focus-shadow: 0 0 0 1px rgb(255 255 255 / 14%);
+  --iquji-color-focus: #9fc4fa;
+  --iquji-color-sidebar: #0f0f0e;
+  --iquji-color-sidebar-active: #242422;
+
+  --iquji-color-accent: #9fc4fa;
+  --iquji-color-accent-strong: #b9d4ff;
+  --iquji-color-accent-soft: #1b2a44;
+  --iquji-color-accent-contrast: #17181c;
+  --iquji-color-action-primary: #2563eb;
+  --iquji-color-action-primary-hover: #1d4ed8;
+
+  --iquji-color-neutral-fill: #2b2b28;
+  --iquji-color-neutral-text: #c6c6be;
+
+  --iquji-color-glass-surface: rgb(26 26 25 / 75%);
+  --iquji-color-glass-surface-raised: rgb(26 26 25 / 85%);
+  --iquji-surface-sheen: none;
+
+  --iquji-shadow-control: 0 1px 2px rgb(0 0 0 / 24%);
+  --iquji-shadow-raised: 0 1px 2px rgb(0 0 0 / 18%);
+  --iquji-shadow-overlay: 0 12px 32px rgb(0 0 0 / 32%);
+  --iquji-shadow-modal: 0 24px 64px rgb(0 0 0 / 40%);
+  --iquji-control-shadow: none;
+  --iquji-control-pressed-shadow: inset 0 0 0 1px rgb(255 255 255 / 14%);
+  --iquji-field-shadow: none;
+  --iquji-shadow-edge-start: none;
+  --iquji-shadow-edge-end: none;
+}
+
+/* 系统跟随模式且尚未写入 data-theme 时，保持与新暗色基线一致。 */
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-preset]), [data-preset="linear"]):not([data-theme]),
+  [data-iquji-theme-scope]:where(:not([data-preset]), [data-preset="linear"]):not([data-theme]) {
+    --ops-color-sidebar: #1b1b1a;
+    --ops-color-rail: #151515;
+    --ops-color-line: rgb(255 255 255 / 7%);
+    --ops-color-line-strong: rgb(255 255 255 / 12%);
+    --iquji-color-canvas: #131312;
+    --iquji-color-surface: #1a1a19;
+    --iquji-color-surface-raised: #242422;
+    --iquji-color-surface-muted: #1f1f1e;
+    --iquji-color-surface-hover: #2a2a27;
+    --iquji-color-text: #f0f0ed;
+    --iquji-color-muted: #b4b4ad;
+    --iquji-color-subtle: #93938c;
+    --iquji-color-border: rgb(255 255 255 / 7%);
+    --iquji-color-border-strong: rgb(255 255 255 / 13%);
+    --iquji-color-control-border: #484843;
+    --iquji-color-control-hover-border: #656560;
+    --iquji-color-control-focus-border: #a3a39b;
+    --iquji-control-focus-shadow: 0 0 0 1px rgb(255 255 255 / 14%);
+    --iquji-color-focus: #9fc4fa;
+    --iquji-color-sidebar: #0f0f0e;
+    --iquji-color-sidebar-active: #242422;
+    --iquji-color-accent: #9fc4fa;
+    --iquji-color-accent-strong: #b9d4ff;
+    --iquji-color-accent-soft: #1b2a44;
+    --iquji-color-accent-contrast: #17181c;
+    --iquji-color-neutral-fill: #2b2b28;
+    --iquji-color-neutral-text: #c6c6be;
+    --iquji-color-glass-surface: rgb(26 26 25 / 75%);
+    --iquji-color-glass-surface-raised: rgb(26 26 25 / 85%);
+    --iquji-surface-sheen: none;
+    --iquji-shadow-control: 0 1px 2px rgb(0 0 0 / 24%);
+    --iquji-shadow-raised: 0 1px 2px rgb(0 0 0 / 18%);
+    --iquji-shadow-overlay: 0 12px 32px rgb(0 0 0 / 32%);
+    --iquji-shadow-modal: 0 24px 64px rgb(0 0 0 / 40%);
+    --iquji-control-shadow: none;
+    --iquji-control-pressed-shadow: inset 0 0 0 1px rgb(255 255 255 / 14%);
+    --iquji-field-shadow: none;
+    --iquji-shadow-edge-start: none;
+    --iquji-shadow-edge-end: none;
+  }
+}
+
+/* 保留桌面操作的紧凑控件高度，只把间距节奏松开。 */
+:root[data-density="compact"] {
+  --iquji-density-scale: 0.92;
+  --iquji-density-space-section: 20px;
+  --iquji-density-space-group: 12px;
+  --iquji-density-table-row-min-height: 40px;
+  --iquji-density-navigation-row-height: 32px;
+}

@@ -8,6 +8,26 @@ import (
 	"github.com/haydardsx/iquji-community-ops/server/internal/domain"
 )
 
+func TestDockerDeploymentDoesNotBecomeASwarmDependency(t *testing.T) {
+	state := domain.EmptyState()
+	state.Servers = []domain.Object{
+		readinessServer("docker-host", domain.Object{"swarm": true, "swarmRole": "manager", "swarmClusterId": "cluster_one"}),
+		readinessServer("peer", domain.Object{"swarm": true, "swarmRole": "worker", "swarmClusterId": "cluster_one"}),
+	}
+	state.Applications = []domain.Object{{"id": "docker-app", "deploymentLocation": domain.Object{
+		"runtimeKind": runtimeKindDocker, "deploymentManagerServerId": "docker-host",
+	}}}
+	state.ApplicationDeploymentConfigs = []domain.Object{{"applicationId": "docker-app", "runtimeKind": runtimeKindDocker,
+		"deploymentManagerServerId": "docker-host", "services": []domain.Object{{"slotKey": "web", "serverId": "docker-host"}},
+	}}
+	if applicationUsesSwarmServer(state, "docker-app", "docker-host") || applicationUsesSwarmServer(state, "docker-app", "peer") {
+		t.Fatal("单机 Docker 应用不能依赖宿主机当前 Swarm 归属")
+	}
+	if swarmPersistedDeploymentReference(state, "docker-host") || swarmPersistedDeploymentReference(state, "peer") {
+		t.Fatal("单机 Docker 运行位置不能阻止 Swarm 独立管理")
+	}
+}
+
 func TestSwarmLeaveIgnoresIndependentBuildDependenciesThroughWorker(t *testing.T) {
 	for _, localState := range []string{"pending", "error", "active"} {
 		t.Run(localState, func(t *testing.T) {
@@ -23,7 +43,7 @@ func TestSwarmLeaveIgnoresIndependentBuildDependenciesThroughWorker(t *testing.T
 				}
 				state.ApplicationDeploymentConfigs = []domain.Object{{
 					"id": "config_one", "buildServerId": "srv_gateway", "gatewayServerId": "srv_gateway",
-					"placement": domain.Object{"eligibleServerIds": []string{"srv_gateway"}},
+					"services": []domain.Object{{"serverId": "srv_gateway"}},
 				}}
 				state.FrpTunnels = []domain.FrpTunnel{{ID: "tunnel_one", ServerID: "srv_gateway"}}
 				state.ReleasePlans = []domain.Object{{"id": "release_elsewhere", "buildServerId": "srv_gateway", "deploymentManagerServerId": "other_gateway", "status": "building"}}
@@ -90,7 +110,7 @@ func TestSwarmImpactReportsOnlyRelevantNamedResources(t *testing.T) {
 		t.Fatal("实际集群依赖未阻断")
 	}
 	reasons := objectSlice(impact["reasons"])
-	if len(reasons) != 5 {
+	if len(reasons) != 3 {
 		t.Fatal("影响列表含无关引用或缺少依赖")
 	}
 	for _, reason := range reasons {

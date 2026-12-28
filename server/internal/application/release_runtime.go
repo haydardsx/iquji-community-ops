@@ -78,17 +78,21 @@ func (r *Runtime) RefreshReleasePlanRuntimeReadiness(ctx context.Context, releas
 
 func releasePlanRuntimeConfig(plan domain.Object) domain.Object {
 	build := objectMapFromAny(plan["buildSnapshot"])
-	return domain.Object{
+	config := domain.Object{
 		"applicationId":             plan["applicationId"],
 		"releasePlanId":             plan["id"],
-		"gatewayServerId":           plan["gatewayServerId"],
 		"sourceConfig":              build["sourceSnapshot"],
 		"deliveryConfig":            build["deliveryConfig"],
+		"runtimeKind":               build["runtimeKind"],
 		"buildServerId":             firstNonEmptyString(stringValue(plan["buildServerId"]), stringValue(build["buildServerId"])),
 		"deploymentManagerServerId": plan["deploymentManagerServerId"],
 		"deploymentClusterId":       plan["deploymentClusterId"],
-		"swarmRuntime":              build["swarmRuntime"],
+		"services":                  build["services"], "containerConfig": build["containerConfig"], "swarmRuntime": build["swarmRuntime"],
 	}
+	for key, value := range pickDeploymentFields(build, "releaseStrategy", "readiness", "coexistenceConfirmed") {
+		config[key] = value
+	}
+	return config
 }
 
 func releaseRuntimeServerIDs(config domain.Object) []string {
@@ -101,7 +105,7 @@ func releaseRuntimeServerIDs(config domain.Object) []string {
 			seen[serverID] = true
 		}
 	}
-	for _, service := range objectSlice(objectMapFromAny(config["swarmRuntime"])["services"]) {
+	for _, service := range objectSlice(config["services"]) {
 		if serverID := stringValue(service["serverId"]); serverID != "" {
 			seen[serverID] = true
 		}

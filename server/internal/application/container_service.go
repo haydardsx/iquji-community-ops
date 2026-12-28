@@ -32,54 +32,29 @@ func checkVolumePlacement(existing domain.Object, node string) error {
 	return nil
 }
 
-func configuredServicePorts(swarm, svc domain.Object) []domain.Object {
-	if ports := objectSlice(swarm["ports"]); len(ports) > 0 || explicitNoServicePorts(swarm) {
-		return ports
-	}
-	published := int(numberValue(svc["publishedPort"]))
-	if published == 0 {
-		published = int(numberValue(swarm["publishedPort"]))
-	}
-	return []domain.Object{{"name": "web", "targetPort": int(numberOrDefault(swarm["containerPort"], 80)), "publishedPort": published, "protocol": "http"}}
+func configuredServicePorts(swarm domain.Object) []domain.Object {
+	return append([]domain.Object{}, objectSlice(swarm["ports"])...)
 }
 
-func explicitNoServicePorts(swarm domain.Object) bool {
-	_, declared := swarm["ports"]
-	// 早期客户端会同时保存空数组和旧端口字段。
-	return declared && len(objectSlice(swarm["ports"])) == 0 && swarm["containerPort"] == nil && swarm["publishedPort"] == nil
-}
-
-func buildServiceEndpoints(swarm, svc, labels domain.Object) []domain.Object {
+func buildServiceEndpoints(swarm, labels domain.Object) []domain.Object {
 	ports := []domain.Object{}
-	var httpPort int
-	for _, p := range configuredServicePorts(swarm, svc) {
+	for _, p := range configuredServicePorts(swarm) {
 		name, protocol, target := stringValue(p["name"]), stringValue(p["protocol"]), int(numberValue(p["targetPort"]))
 		labels["iquops.port."+name] = protocol + "/" + strconv.Itoa(target)
 		if protocol == "http" {
-			if httpPort == 0 {
-				httpPort = target
-			}
 			protocol = "tcp"
 		}
 		if n := int(numberValue(p["publishedPort"])); n > 0 {
 			ports = append(ports, domain.Object{"Name": name, "Protocol": protocol, "TargetPort": target, "PublishedPort": n, "PublishMode": "ingress"})
 		}
 	}
-	if httpPort > 0 {
-		labels["traefik.enable"] = "true"
-		labels["traefik.http.services."+safeName(stringValue(svc["serviceName"]))+".loadbalancer.server.port"] = strconv.Itoa(httpPort)
-	} else {
-		labels["traefik.enable"] = "false"
-	}
 	return ports
 }
 
 func containerServiceSpec(swarm, svc domain.Object, appID, nid, network, node string, artifact domain.Object, variables map[string]string, existing domain.Object) (domain.Object, error) {
-	labels := domain.Object{"iquops.owner": "iquops", "iquops.application-id": appID, "iquops.service-slot": svc["slotKey"], "traefik.swarm.network": network}
-	ports := buildServiceEndpoints(swarm, svc, labels)
+	labels := domain.Object{"iquops.owner": "iquops", "iquops.application-id": appID, "iquops.service-slot": svc["slotKey"], "iquops.network": network}
+	ports := buildServiceEndpoints(swarm, labels)
 	if swarm["releaseStrategy"] == "continuous" {
-		// 代际服务只接受 Tiny SLB 已核验的目标流量。
-		labels["traefik.enable"] = "false"
 		labels["iquops.logical-service"] = svc["logicalServiceName"]
 	}
 	mounts := []domain.Object{}
@@ -145,7 +120,7 @@ func submitContainerService(ctx context.Context, peer containerPeer, spec, exist
 	return nil
 }
 
-func verifyContainerRelease(ctx context.Context, gateway, node containerPeer, svc, swarm domain.Object, digest string, generation int) error {
+func verifyContainerRelease(ctx context.Context, manager, node containerPeer, svc, swarm domain.Object, digest string, generation int) error {
 	name := stringValue(svc["serviceName"])
 	desired := int(numberOrDefault(svc["replicas"], 1))
 	verifyCtx, cancel := context.WithTimeout(ctx, 3*time.Minute)
@@ -153,7 +128,7 @@ func verifyContainerRelease(ctx context.Context, gateway, node containerPeer, sv
 	// 回读当前任务、节点和实际镜像，防止把上一次发布仍在运行的副本认作成功。
 	var ids []string
 	for {
-		raw, err := gateway.call(verifyCtx, "docker service inspect --format '{{if .UpdateStatus}}{{.UpdateStatus.State}}{{else}}created{{end}}' "+shellQuote(name)+" && docker service ps --no-trunc --filter desired-state=running --format '{{.ID}}' "+shellQuote(name), nil, "APPLICATION_TASKS_QUERY_FAILED")
+		raw, err := manager.call(verifyCtx, "docker service inspect --format '{{if .UpdateStatus}}{{.UpdateStatus.State}}{{else}}created{{end}}' "+shellQuote(name)+" && docker service ps --no-trunc --filter desired-state=running --format '{{.ID}}' "+shellQuote(name), nil, "APPLICATION_TASKS_QUERY_FAILED")
 		if err != nil {
 			return err
 		}
@@ -164,7 +139,7 @@ func verifyContainerRelease(ctx context.Context, gateway, node containerPeer, sv
 		tasks := strings.Fields(list)
 		ids = nil
 		if len(tasks) == desired {
-			data, e := gateway.call(verifyCtx, "docker inspect --type task "+shellQuotedWords(tasks), nil, "APPLICATION_TASKS_QUERY_FAILED")
+			data, e := manager.call(verifyCtx, "docker inspect --type task "+shellQuotedWords(tasks), nil, "APPLICATION_TASKS_QUERY_FAILED")
 			if e != nil {
 				return e
 			}

@@ -124,11 +124,6 @@ func (r *Runtime) publishDomainRedirect(ctx context.Context, task domain.Task) e
 	if r.RouteExecutor == nil {
 		return errors.New("ROUTE_EXECUTOR_NOT_CONFIGURED")
 	}
-	if !applying {
-		if err := r.retireLegacyRedirects(ctx, state, source, task); err != nil {
-			return err
-		}
-	}
 	// 同一网关只撤销一次，探测覆盖此前已生效和中断时可能写入的两个版本。
 	gateways := map[string][]domain.Object{}
 	for _, snapshot := range possibleRouteSnapshots(runtime) {
@@ -186,9 +181,7 @@ func (r *Runtime) publishDomainRedirect(ctx context.Context, task domain.Task) e
 		if err != nil {
 			return err
 		}
-		if err := r.retireLegacyRedirects(ctx, state, source, task); err != nil {
-			return err
-		}
+
 	}
 	finish, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()

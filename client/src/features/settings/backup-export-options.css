@@ -1,0 +1,96 @@
+.ops-export-extra:has(.iquji-switch:hover input:enabled:not(:checked)) {
+  border-color: var(--ops-color-line-strong);
+  background: var(--iquji-color-surface-hover);
+}
+
+.ops-backup-option.ops-export-extra {
+  padding: 0;
+  gap: 0;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease;
+}
+
+.ops-export-extra:has(.iquji-switch input:checked) {
+  border-color: var(--iquji-color-control-border);
+  background: var(--iquji-color-surface);
+  box-shadow: var(--ops-theme-control-shadow);
+}
+
+.ops-export-extra .iquji-switch {
+  width: 100%;
+  flex-direction: row-reverse;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+}
+
+.ops-export-extra .iquji-choice__content {
+  gap: 3px;
+}
+
+.ops-export-extra .iquji-choice__label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 7px;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.ops-export-extra .iquji-choice__description {
+  color: var(--iquji-color-muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.ops-export-extra .iquji-switch .iquji-choice__control {
+  margin-block-start: 0;
+  width: 36px;
+  height: 20px;
+  padding: 1px;
+}
+
+.ops-export-password {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  margin: 0 15px 14px;
+  border-top: 1px solid var(--ops-color-line);
+  padding-top: 12px;
+}
+
+.ops-export-password .ops-restore-passphrase .iquji-input {
+  height: 34px;
+  min-height: 34px;
+  padding-inline: 32px 60px;
+  border-radius: var(--iquji-radius-control);
+  font-size: 12.5px;
+  font-family: var(--iquji-font-mono);
+}
+
+.ops-export-password .iquji-input::placeholder {
+  font-family: var(--iquji-font-sans);
+}
+
+.ops-export-password .ops-restore-passphrase > svg {
+  inset-inline-start: 11px;
+}
+
+.ops-export-password__note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+  color: var(--iquji-color-muted);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ops-export-password__note [data-ready="true"] {
+  color: var(--iquji-color-positive-text);
+  font-weight: 500;
+}

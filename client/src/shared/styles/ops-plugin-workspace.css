@@ -12,7 +12,7 @@
 .ops-plugin-navigation__header {
   flex: none;
   gap: var(--iquji-space-2);
-  margin: var(--iquji-space-3) var(--iquji-space-3) 0;
+  margin: 20px 16px 0;
 }
 .ops-plugin-navigation__actions,
 .ops-plugin-navigation__actions > div {
@@ -95,13 +95,54 @@
 .ops-plugin-navigation__resources .ops-master-sidebar__header {
   display: none;
 }
+
+@media (pointer: fine) and (forced-colors: none) {
+  .ops-plugin-navigation__resources .ops-master-sidebar__list {
+    scrollbar-width: none;
+  }
+
+  .ops-plugin-navigation__resources .ops-master-sidebar__list::-webkit-scrollbar {
+    display: none;
+    width: 0;
+  }
+}
+.ops-plugin-navigation__header > .iquji-skeleton,
+.ops-plugin-navigation__loading .iquji-skeleton,
+.ops-plugin-workspace__body > .ops-section-skeleton .iquji-skeleton {
+  background: color-mix(in srgb, var(--iquji-color-text) 11%, transparent);
+}
+.ops-plugin-navigation__loading {
+  display: grid;
+  gap: var(--iquji-space-1);
+  padding: 20px 16px;
+}
+.ops-plugin-navigation__loading > .iquji-skeleton {
+  margin-bottom: var(--iquji-space-3);
+  border-radius: var(--iquji-radius-control);
+}
+.ops-plugin-navigation__loading > div {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  padding-inline: 8px;
+  gap: 10px;
+}
 .ops-plugin-navigation__footer {
-  padding: var(--iquji-space-3);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  flex: none;
+  gap: var(--iquji-space-1);
+  padding: var(--iquji-space-3) 16px;
   border-top: 1px solid var(--iquji-color-border);
 }
-.ops-plugin-navigation__packages {
-  width: 100%;
+.ops-plugin-navigation__footer > .iquji-button {
+  gap: var(--iquji-space-3);
+  min-height: 36px;
   justify-content: center;
+  padding-inline: var(--iquji-space-2);
+  color: var(--iquji-color-text);
+}
+.ops-plugin-navigation__footer > .iquji-button > svg {
   color: var(--iquji-color-muted);
 }
 .ops-plugin-workspace__body {
@@ -112,18 +153,6 @@
   overflow-y: auto;
   padding: var(--ops-content-inset);
 }
-.ops-plugin-workspace__body:has(.ops-application-page) {
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-.ops-plugin-workspace__body:has(.ops-application-page) > .ops-stack {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  min-height: 0;
-  min-width: 0;
-}
 .ops-plugin-workspace__body--tunnels {
   display: flex;
   flex-direction: column;
@@ -131,13 +160,13 @@
   overflow: hidden;
 }
 .ops-plugin-content-tabs {
-  margin-bottom: var(--iquji-space-5);
+  margin-bottom: var(--iquji-space-6);
 }
 .ops-plugin-workspace__body--tunnels > .ops-plugin-content-tabs {
+  border-bottom: 0;
   flex: none;
   margin: 0;
-  padding: var(--iquji-space-3) var(--ops-content-inset);
-  border-bottom: 1px solid var(--iquji-color-border);
+  padding: var(--iquji-space-4) var(--ops-content-inset);
 }
 .ops-plugin-page-header {
   display: flex;
@@ -176,7 +205,7 @@
   align-items: flex-start;
   padding: var(--iquji-space-5);
   border: 1px solid var(--iquji-color-border);
-  border-radius: var(--iquji-radius-lg);
+  border-radius: var(--iquji-radius-panel);
   background: var(--iquji-color-surface);
 }
 .ops-plugin-enroll-card__heading {
@@ -232,7 +261,7 @@
   min-height: 54px;
   padding: 9px 32px 9px 10px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--iquji-radius-control);
   text-align: left;
   white-space: normal;
 }

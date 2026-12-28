@@ -1,31 +1,45 @@
 import { IqujiAlert, IqujiBadge, IqujiButton } from "@iquji-community/web-component";
-import { IqujiIcon } from "@iquji-community/web-icons";
+import { useEffect, useId, useState } from "react";
 import { errorMessage } from "@/shared/api/client";
 import { type OpsMessageKey, type TranslateFn, useI18n } from "@/shared/i18n";
+import { OpsIcon as IqujiIcon } from "@/shared/ui/ops-icon";
+import { RecordSnippet } from "@/shared/ui/record-snippet";
+
+type DeploymentService = {
+  serviceName: string;
+  image?: string;
+  status?: string;
+  volumes?: { source: string; target: string }[];
+};
 
 export type DeploymentCandidate = {
   applicationId: string;
+  parentApplicationId?: string;
   applicationName?: string;
+  deploymentName?: string;
   projectId?: string;
   projectName?: string;
   revision: string;
   localRevision?: string;
-  routeStatus?: string;
   differences?: string[];
   conflict?: string | boolean;
   importState?: string;
   missingNodes?: string[];
   missingBindings?: string[];
-  services?: {
-    serviceName: string;
-    image?: string;
-    volumes?: { source: string; target: string }[];
-  }[];
-  routes?: { domains?: { name: string }[] }[];
+  services?: DeploymentService[];
 };
 
-function candidateDomains(candidate: DeploymentCandidate) {
-  return [...new Set(candidate.routes?.flatMap((r) => r.domains?.map((d) => d.name) ?? []) ?? [])];
+export function DeploymentServiceSummary({ service }: { service: DeploymentService }) {
+  const { t } = useI18n();
+  return (
+    <div className="ops-deployment-service">
+      <RecordSnippet inline value={service.serviceName} label={t("projects.serviceName")} />
+      {service.image && (
+        <RecordSnippet inline value={service.image} label={t("projects.imageReference")} />
+      )}
+      {service.status && <span>{service.status}</span>}
+    </div>
+  );
 }
 
 export function deploymentDisplayName(candidate: DeploymentCandidate, t: TranslateFn) {
@@ -41,32 +55,39 @@ export function deploymentDisplayName(candidate: DeploymentCandidate, t: Transla
     ?.image?.split("@")[0]
     .split("/")
     .at(-1);
-  return (
+  const name =
     (candidate.applicationName !== id && candidate.applicationName) ||
-    candidateDomains(candidate)[0] ||
     service?.serviceName ||
     image ||
-    t("servers.discoveryUnnamed", { id: id.slice(-8) })
-  );
+    t("servers.discoveryUnnamed", { id: id.slice(-8) });
+  return candidate.deploymentName ? `${name} / ${candidate.deploymentName}` : name;
 }
 
 const configLabels: Record<string, OpsMessageKey> = {
   sourceConfig: "servers.discoverySource",
   deploymentManagerServerId: "projects.deploymentManager",
   buildServerId: "projects.buildServer",
-  gatewayServerId: "projects.gatewayServer",
-  swarmRuntime: "apps.tabRuntime",
-  placement: "projects.placementTitle",
+  services: "deploymentConfig.services",
+  containerConfig: "projects.containerSettings",
+  swarmRuntime: "deploymentConfig.runtime",
   environmentVariables: "servers.discoveryEnvironment",
   outputVariables: "apps.varOutputs",
   deliveryConfig: "servers.discoveryDelivery",
   "sourceConfig.authSecretRef": "servers.discoverySourceAuth",
   "deliveryConfig.registrySync.registrySecretRef": "servers.discoveryRegistryAuth",
   "sourceConfig.command": "servers.discoverySourceCommand",
-  "swarmRuntime.command": "projects.command",
-  "swarmRuntime.initializeCommand": "projects.initializeCommand",
-  "swarmRuntime.healthCommand": "projects.healthCommand",
-  "swarmRuntime.logCommand": "projects.logCommand",
+  "containerConfig.command": "projects.command",
+  "containerConfig.initializeCommand": "projects.initializeCommand",
+  "containerConfig.healthCommand": "projects.healthCommand",
+  "containerConfig.logCommand": "projects.logCommand",
+};
+
+const importStateLabels: Record<string, OpsMessageKey> = {
+  managed: "servers.discoveryManaged",
+  legacy: "servers.discoveryLegacy",
+  create: "servers.discoveryCreate",
+  update: "servers.discoveryUpdate",
+  conflict: "servers.discoveryStateConflict",
 };
 
 function configLabel(key: string, t: TranslateFn) {
@@ -82,55 +103,83 @@ function configLabel(key: string, t: TranslateFn) {
 
 export function DeploymentCandidateRow({
   candidate,
+  canAdopt = true,
+  expanded,
   onAdopt,
   onConfigure,
 }: {
   candidate: DeploymentCandidate;
+  canAdopt?: boolean;
+  expanded?: boolean;
   onAdopt: () => void;
   onConfigure: () => void;
 }) {
   const { t } = useI18n();
+  const [detailsOpen, setDetailsOpen] = useState(Boolean(expanded));
+  const detailsId = useId();
+  useEffect(() => setDetailsOpen(Boolean(expanded)), [expanded]);
   const name = deploymentDisplayName(candidate, t);
-  const domains = candidateDomains(candidate);
   const services = candidate.services ?? [];
-  const volumes = [
-    ...new Set(services.flatMap((s) => s.volumes?.map((v) => `${v.source} → ${v.target}`) ?? [])),
-  ];
-  const pending = [
-    ...(candidate.missingBindings ?? []).map((key) => configLabel(key, t)),
-    ...(candidate.missingNodes ?? []).map((id) => t("servers.discoveryNode", { id })),
-  ];
+  const volumes = new Map(
+    services.flatMap((s) => s.volumes ?? []).map((v) => [`${v.source} → ${v.target}`, v]),
+  );
+  const pending = (candidate.missingBindings ?? []).map((key) => configLabel(key, t));
+  const missingNodes = candidate.missingNodes ?? [];
   const conflict = candidate.importState === "conflict";
+  const state = candidate.importState ?? "";
+  const stateLabel = Object.hasOwn(importStateLabels, state) ? importStateLabels[state] : undefined;
   return (
     <li className="ops-deployment-row">
       <div className="ops-deployment-row__heading">
         <div className="ops-deployment-row__title">
-          <IqujiIcon decorative name="boxes" size={16} />
-          <strong title={name}>{name}</strong>
+          <span className="ops-deployment-row__icon">
+            <IqujiIcon decorative name="network" size={15} />
+          </span>
+          <div className="ops-deployment-row__identity">
+            <strong title={name}>{name}</strong>
+            {candidate.projectName && (
+              <span title={candidate.projectName}>{candidate.projectName}</span>
+            )}
+          </div>
         </div>
-        {candidate.importState === "managed" && (
-          <IqujiBadge tone="success">{t("servers.discoveryManaged")}</IqujiBadge>
+        {stateLabel && (
+          <IqujiBadge
+            className="ops-deployment-row__status"
+            data-state={state}
+            tone={
+              state === "managed"
+                ? "success"
+                : conflict || state === "update"
+                  ? "warning"
+                  : "neutral"
+            }
+          >
+            {t(stateLabel)}
+          </IqujiBadge>
         )}
-        {candidate.importState === "legacy" && (
-          <IqujiBadge tone="neutral">{t("servers.discoveryLegacy")}</IqujiBadge>
-        )}
-        {conflict && <IqujiBadge tone="warning">{t("servers.discoveryStateConflict")}</IqujiBadge>}
       </div>
-      <p className="ops-deployment-row__meta">
-        {[
-          candidate.projectName,
-          t("servers.discoveryServiceCount", { count: services.length }),
-          domains.filter((domain) => domain !== name).join(", "),
-        ]
-          .filter(Boolean)
-          .join(" · ")}
-      </p>
-      {candidate.routeStatus === "gateway_required" && (
-        <p className="ops-deployment-row__note">{t("servers.discoveryGateway")}</p>
-      )}
-      {pending.length > 0 && (
+      <div className="ops-deployment-row__meta">
+        <span>
+          <span>{t("servers.discoveryServices")}</span>
+          <strong>{t("servers.discoveryServiceValue", { count: services.length })}</strong>
+        </span>
+        {candidate.deploymentName && (
+          <span>
+            <span>{t("servers.discoveryDeploymentEnvironment")}</span>
+            <strong title={candidate.deploymentName}>{candidate.deploymentName}</strong>
+          </span>
+        )}
+      </div>
+      {(pending.length > 0 || missingNodes.length > 0) && (
         <p className="ops-deployment-row__note">
           {t("servers.discoveryMissing")} · {pending.join(", ")}
+          {missingNodes.map((id, index) => (
+            <span key={id}>
+              {index || pending.length ? ", " : ""}
+              {t("servers.discoveryNode", { id: "" })}
+              <RecordSnippet inline value={id} label={t("projects.artifactNode")} />
+            </span>
+          ))}
         </p>
       )}
       {conflict && (
@@ -142,7 +191,19 @@ export function DeploymentCandidateRow({
         </IqujiAlert>
       )}
       <div className="ops-deployment-row__controls">
-        {candidate.importState === "legacy" && (
+        <IqujiButton
+          compact
+          variant="ghost"
+          aria-expanded={detailsOpen}
+          aria-controls={detailsId}
+          onClick={() => setDetailsOpen((open) => !open)}
+          iconEnd={
+            <IqujiIcon decorative name={detailsOpen ? "chevron-down" : "chevron-right"} size={13} />
+          }
+        >
+          {t("servers.discoveryDetails")}
+        </IqujiButton>
+        {canAdopt && ["create", "update", "legacy"].includes(candidate.importState ?? "") && (
           <IqujiButton
             compact
             variant="secondary"
@@ -158,60 +219,79 @@ export function DeploymentCandidateRow({
             {t("servers.discoveryConfigure")}
           </IqujiButton>
         )}
-        <details className="ops-deployment-details">
-          <summary>
-            <IqujiIcon decorative name="chevron-right" size={13} />
-            {t("servers.discoveryDetails")}
-          </summary>
-          <dl>
-            <dt>{t("servers.discoveryId")}</dt>
-            <dd>
-              <code>{candidate.applicationId}</code>
-            </dd>
-            {services.length > 0 && (
+      </div>
+      <div className="ops-deployment-details" id={detailsId} hidden={!detailsOpen}>
+        <dl>
+          <dt>{t("servers.discoveryId")}</dt>
+          <dd>
+            <RecordSnippet
+              inline
+              value={candidate.applicationId}
+              label={t("servers.discoveryId")}
+            />
+          </dd>
+          {candidate.parentApplicationId &&
+            candidate.parentApplicationId !== candidate.applicationId && (
               <>
-                <dt>{t("servers.discoveryServices")}</dt>
+                <dt>{t("servers.discoveryOwner")}</dt>
                 <dd>
-                  {services.map((s) => (
-                    <div key={s.serviceName}>{s.serviceName}</div>
-                  ))}
+                  <RecordSnippet
+                    inline
+                    value={candidate.parentApplicationId}
+                    label={t("servers.discoveryOwner")}
+                  />
                 </dd>
               </>
             )}
-            {volumes.length > 0 && (
-              <>
-                <dt>{t("servers.discoveryVolumes")}</dt>
-                <dd>
-                  {volumes.map((v) => (
-                    <div key={v}>{v}</div>
-                  ))}
-                </dd>
-              </>
-            )}
-            {domains.length > 0 && (
-              <>
-                <dt>{t("servers.discoveryDomains")}</dt>
-                <dd>{domains.join(", ")}</dd>
-              </>
-            )}
-            {candidate.localRevision && (
-              <>
-                <dt>{t("servers.discoveryLocalRevision")}</dt>
-                <dd>
-                  <code>{candidate.localRevision}</code>
-                </dd>
-              </>
-            )}
-            {candidate.revision && (
-              <>
-                <dt>{t("servers.discoveryRevision")}</dt>
-                <dd>
-                  <code>{candidate.revision}</code>
-                </dd>
-              </>
-            )}
-          </dl>
-        </details>
+          {services.length > 0 && (
+            <>
+              <dt>{t("servers.discoveryServices")}</dt>
+              <dd>
+                {services.map((s) => (
+                  <DeploymentServiceSummary key={s.serviceName} service={s} />
+                ))}
+              </dd>
+            </>
+          )}
+          {volumes.size > 0 && (
+            <>
+              <dt>{t("servers.discoveryVolumes")}</dt>
+              <dd>
+                {[...volumes].map(([key, v]) => (
+                  <div key={key}>
+                    <RecordSnippet inline value={v.source} label={t("projects.volumeName")} />
+                    {" → "}
+                    <RecordSnippet inline value={v.target} label={t("projects.mountTarget")} />
+                  </div>
+                ))}
+              </dd>
+            </>
+          )}
+          {candidate.localRevision && (
+            <>
+              <dt>{t("servers.discoveryLocalRevision")}</dt>
+              <dd>
+                <RecordSnippet
+                  inline
+                  value={candidate.localRevision}
+                  label={t("servers.discoveryLocalRevision")}
+                />
+              </dd>
+            </>
+          )}
+          {candidate.revision && (
+            <>
+              <dt>{t("servers.discoveryRevision")}</dt>
+              <dd>
+                <RecordSnippet
+                  inline
+                  value={candidate.revision}
+                  label={t("servers.discoveryRevision")}
+                />
+              </dd>
+            </>
+          )}
+        </dl>
       </div>
     </li>
   );

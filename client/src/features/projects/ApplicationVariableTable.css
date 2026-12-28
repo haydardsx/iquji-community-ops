@@ -125,7 +125,7 @@
 
 .ops-variable-remove {
   color: var(--iquji-color-muted);
-  transition: color var(--iquji-motion-control) var(--iquji-ease-standard);
+  transition: color 0.15s ease;
 }
 
 .ops-variable-remove:hover {

@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"time"
 
@@ -27,12 +28,17 @@ func (r *Runtime) probeServerPlugins(ctx context.Context, input ServerRuntimeExe
 			continue
 		}
 		pluginID := stringValue(instance["pluginId"])
-		if instance["status"] != "running" || pluginID == "iquops-deploy" || pluginID == "iquops-frps" {
+		pkg := pluginPackage(state, stringValue(instance["packageId"]))
+		manifest, manifestErr := pluginManifest(pkg)
+		if instance["status"] != "running" || pluginRequiresApproval(instance) || manifestErr != nil || manifest.ID != pluginID {
+			continue
+		}
+		if pkg["builtin"] == true && (slices.Contains(manifest.Capabilities, "application-deployment") || slices.Contains(manifest.Capabilities, "tunnel-server")) {
 			continue
 		}
 		observation := domain.Object{"checkedAt": result["checkedAt"], "status": "unavailable"}
 		observations[stringValue(instance["id"])] = observation
-		if pluginID == "iquops-health" {
+		if pkg["builtin"] == true && slices.Contains(manifest.Capabilities, "host-monitoring") {
 			observation["runtimeKind"] = monitoringPluginRuntime
 			if !monitoringPluginBound(state, instance) {
 				observation["status"], observation["runtimeKind"] = "pending_configuration", "legacy-health"
@@ -52,12 +58,6 @@ func (r *Runtime) probeServerPlugins(ctx context.Context, input ServerRuntimeExe
 		}
 		if err != nil {
 			observation["errorCode"] = "SSH_UNAVAILABLE"
-			cancel()
-			continue
-		}
-		manifest, manifestErr := pluginManifest(pluginPackage(state, stringValue(instance["packageId"])))
-		if manifestErr != nil {
-			observation["errorCode"] = "PLUGIN_PACKAGE_NOT_FOUND"
 			cancel()
 			continue
 		}
@@ -107,6 +107,10 @@ func serverPluginChecks(state domain.State, serverID string, health domain.Objec
 			continue
 		}
 		pluginID, instanceID := stringValue(instance["pluginId"]), stringValue(instance["id"])
+		capability := legacyInstanceCapability(instance)
+		if pluginRequiresApproval(instance) || state.PluginChoices[pluginID] != "" || state.PluginChoices[stringValue(instance["packageId"])] != "" {
+			continue
+		}
 		label := pluginID
 		if manifest, err := pluginManifest(pluginPackage(state, stringValue(instance["packageId"]))); err == nil {
 			label = manifest.Name
@@ -119,7 +123,7 @@ func serverPluginChecks(state domain.State, serverID string, health domain.Objec
 		case "failed":
 			status, summary = serverRuntimeCheckDanger, firstNonEmptyString(stringValue(instance["lastErrorCode"]), "PLUGIN_HEALTH_FAILED")
 		case "running":
-			if pluginID == "iquops-deploy" || pluginID == "iquops-frps" {
+			if capability == "application-deployment" || capability == "tunnel-server" {
 				status, summary = serverRuntimeCheckSuccess, "PLUGIN_MANAGED"
 			} else if observation := objectMapFromAny(observations[instanceID]); len(observation) > 0 {
 				details["checkedAt"] = observation["checkedAt"]
@@ -139,16 +143,16 @@ func serverPluginChecks(state domain.State, serverID string, health domain.Objec
 		if instance["status"] != "running" {
 			continue
 		}
-		switch pluginID {
-		case "iquops-deploy":
+		switch capability {
+		case "application-deployment":
 			checks = append(checks, pluginDriverCheck(instance, label, "container", []string{"docker", "docker_registry"}, components))
 			if deploymentPluginRole(objectMapFromAny(instance["config"])) == "build" {
 				checks = append(checks, pluginDriverCheck(instance, label, "build", []string{"jenkins"}, components))
 			}
-		case "iquops-tinyslb":
-			checks = append(checks, pluginDriverCheck(instance, label, "ingress", []string{"docker", "swarm", "traefik"}, components))
-		case "iquops-frps":
-			checks = append(checks, pluginDriverCheck(instance, label, "tunnel", []string{"docker", "swarm", "frps"}, components))
+		case "gateway":
+			checks = append(checks, pluginDriverCheck(instance, label, "ingress", []string{"docker", "traefik"}, components))
+		case "tunnel-server":
+			checks = append(checks, pluginDriverCheck(instance, label, "tunnel", []string{"docker", "frps"}, components))
 		}
 	}
 	return checks
@@ -195,24 +199,26 @@ func (r *Runtime) managedProbeComponents(ctx context.Context, serverID string) (
 	}
 	components := map[string]bool{"docker": true, "swarm": true}
 	for _, instance := range state.PluginInstances {
-		if instance["serverId"] != serverID || instance["status"] != "running" {
+		if instance["serverId"] != serverID || instance["status"] != "running" || pluginRequiresApproval(instance) {
 			continue
 		}
-		components["docker"] = true
-		switch instance["pluginId"] {
-		case "iquops-health":
+		pkg := pluginPackage(state, stringValue(instance["packageId"]))
+		manifest, decodeErr := pluginManifest(pkg)
+		if decodeErr != nil || manifest.ID != instance["pluginId"] {
+			continue
+		}
+		switch adapterCapability(manifest, pkg["builtin"] == true) {
+		case "host-monitoring":
 			components["agent"] = true
-		case "iquops-deploy":
+		case "application-deployment":
 			components["docker_registry"] = true
 			if deploymentPluginRole(objectMapFromAny(instance["config"])) == "build" {
 				components["jenkins"] = true
 			}
-		case "iquops-tinyslb":
-			components["swarm"], components["traefik"] = true, true
-		case "iquops-frps":
-			components["swarm"], components["frps"] = true, true
-		default:
-			components["swarm"] = true
+		case "gateway":
+			components["traefik"] = true
+		case "tunnel-server":
+			components["frps"] = true
 		}
 	}
 	return components, nil

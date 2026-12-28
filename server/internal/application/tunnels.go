@@ -43,7 +43,6 @@ type FrpTunnelExecutionInput struct {
 	FrpcDNSServer       string
 	StateDir            string
 	RepositoryRoot      string
-	TraefikNetwork      string
 	TraefikHTTPPort     int
 	TraefikHTTPSPort    int
 	LogStep             func(source string, phase string, level string, message string)
@@ -150,7 +149,7 @@ func (r *Runtime) previewFrpTunnelDraft(ctx context.Context, draft frpTunnelDraf
 	if err := validateFrpGatewayTarget(state, draft.ServerID, draft.GatewayServerID, draft.Mappings); err != nil {
 		blocked = append(blocked, err.Error())
 	}
-	if err := frpsPluginTunnelGuard(state, draft.ServerID); err != nil {
+	if err := frpsPluginTunnelGuard(state, draft.ServerID); preparation == nil && preparationErr == nil && err != nil {
 		blocked = append(blocked, err.Error())
 	}
 	if server == nil {
@@ -316,13 +315,9 @@ func (r *Runtime) createFrpTunnelRun(ctx context.Context, tunnel *domain.FrpTunn
 		GatewayServerID: domain.FrpGatewayServerID(tunnel.ServerID, tunnel.GatewayServerID, tunnel.Mappings),
 		Status:          frpTunnelStatusPendingConfirmation,
 		FrpsBindPort:    tunnel.FrpsBindPort,
-		FrpsImage:       r.Config.FrpsImage,
-		FrpVersion:      r.Config.FrpVersion,
 		Mappings:        cloneFrpTunnelMappings(tunnel.Mappings),
 		TokenSecretRef:  tokenSecretRef,
-		ContainerName:   frpTunnelContainerName(runID),
 		RemoteDir:       frpTunnelRemoteDir(runID),
-		ManagedFrps:     true,
 		CreatedAt:       now,
 		UpdatedAt:       now,
 	}
@@ -357,7 +352,7 @@ func (r *Runtime) createFrpTunnelRun(ctx context.Context, tunnel *domain.FrpTunn
 				task.Payload["prepareFrps"] = step
 			}
 		}
-		if err := frpsPluginTunnelGuard(*state, tunnel.ServerID); err != nil {
+		if err := frpsPluginTunnelGuard(*state, tunnel.ServerID); task.Payload["prepareFrps"] == nil && err != nil {
 			return err
 		}
 		if err := validateFrpGatewayBinding(*state, tunnel.ServerID, tunnel.GatewayServerID, tunnel.Mappings); err != nil {

@@ -12,14 +12,13 @@ import (
 func (r *Runtime) publicFrpTunnel(tunnel domain.FrpTunnel, state domain.State, hitCount int) domain.Object {
 	server := findObject(state.Servers, tunnel.ServerID)
 	runs := domain.FrpTunnelRunsFor(state.FrpTunnelRuns, tunnel.ID)
-	legacyIngress := len(runs) > 0 && runs[0].Status.NeedsCleanup() && !runs[0].ManagedFrps
 	result := domain.Object{
 		"id":              tunnel.ID,
 		"name":            tunnel.Name,
 		"serverId":        tunnel.ServerID,
 		"gatewayServerId": domain.FrpGatewayServerID(tunnel.ServerID, tunnel.GatewayServerID, tunnel.Mappings),
 		"frpsBindPort":    tunnel.FrpsBindPort,
-		"mappings":        publicFrpTunnelMappings(tunnel.Mappings, server, r.Config.TraefikHTTPPort, r.Config.TraefikHTTPSPort, legacyIngress),
+		"mappings":        r.publicFrpTunnelMappings(tunnel, server, state),
 		"status":          frpTunnelStatusStopped,
 		"runCount":        0,
 		"probeHitCount":   hitCount,
@@ -31,11 +30,6 @@ func (r *Runtime) publicFrpTunnel(tunnel domain.FrpTunnel, state domain.State, h
 	}
 	if gateway := findObject(state.Servers, domain.FrpGatewayServerID(tunnel.ServerID, tunnel.GatewayServerID, tunnel.Mappings)); gateway != nil {
 		result["gatewayServer"] = tunnelServerSummary(gateway)
-	}
-	for index, mapping := range tunnel.Mappings {
-		if mapping.PublicDomain != "" && tunnel.GatewayServerID != "" {
-			objectSlice(result["mappings"])[index]["publicUrl"] = frpTunnelPublicURL(frpPublicMappingServer(state, server, tunnel.GatewayServerID, mapping), mapping, r.Config.TraefikHTTPPort, r.Config.TraefikHTTPSPort, legacyIngress)
-		}
 	}
 	result["runCount"] = len(runs)
 	if len(runs) > 0 {
@@ -54,9 +48,6 @@ func publicFrpTunnelRun(run domain.FrpTunnelRun) domain.Object {
 		"status":          run.Status,
 		"createdAt":       run.CreatedAt,
 		"updatedAt":       run.UpdatedAt,
-	}
-	if run.Status.NeedsCleanup() && !run.ManagedFrps {
-		result["legacyIngress"] = true
 	}
 	if run.ErrorSummary != "" {
 		fallback := "FRP_TUNNEL_OPERATION_FAILED"
@@ -109,12 +100,12 @@ func publicFrpTunnelDraft(draft frpTunnelDraft) domain.Object {
 	}
 }
 
-func publicFrpTunnelMappings(mappings []domain.FrpTunnelMapping, server domain.Object, httpPort int, httpsPort int, legacyIngress bool) []domain.Object {
-	items := make([]domain.Object, 0, len(mappings))
-	for _, mapping := range mappings {
+func (r *Runtime) publicFrpTunnelMappings(tunnel domain.FrpTunnel, server domain.Object, state domain.State) []domain.Object {
+	items := make([]domain.Object, 0, len(tunnel.Mappings))
+	for _, mapping := range tunnel.Mappings {
 		item, _ := domain.EncodeObject(mapping)
-		if server != nil {
-			item["publicUrl"] = frpTunnelPublicURL(server, mapping, httpPort, httpsPort, legacyIngress)
+		if target := frpPublicMappingServer(state, server, tunnel.GatewayServerID, mapping); target != nil {
+			item["publicUrl"] = r.frpTunnelPublicURL(target, mapping)
 		}
 		items = append(items, item)
 	}
@@ -367,10 +358,6 @@ func uniqueStrings(values []string) []string {
 	return result
 }
 
-func frpTunnelContainerName(runID string) string {
-	return "iquops-frps-" + sanitizeRuntimeName(runID)
-}
-
 func frpTunnelRemoteDir(runID string) string {
 	return "/opt/iquops/tunnels/" + sanitizeRuntimeName(runID)
 }
@@ -380,19 +367,18 @@ func sanitizeRuntimeName(value string) string {
 }
 
 func (r *Runtime) frpTunnelPublicURL(server domain.Object, mapping domain.FrpTunnelMapping) string {
-	return frpTunnelPublicURL(server, mapping, r.Config.TraefikHTTPPort, r.Config.TraefikHTTPSPort, false)
+	return frpTunnelPublicURL(server, mapping, r.Config.TraefikHTTPPort, r.Config.TraefikHTTPSPort)
 }
 
-func frpTunnelPublicURL(server domain.Object, mapping domain.FrpTunnelMapping, fallbackHTTPPort int, fallbackHTTPSPort int, legacyIngress bool) string {
+func frpTunnelPublicURL(server domain.Object, mapping domain.FrpTunnelMapping, fallbackHTTPPort int, fallbackHTTPSPort int) string {
 	host := firstNonEmptyString(mapping.PublicDomain, serverPublicHost(server))
 	if host == "" {
 		return ""
 	}
-	scheme := frpMappingPublicScheme(mapping)
-	port := traefikExternalPort(server, scheme, fallbackHTTPPort, fallbackHTTPSPort)
-	if mapping.PublicDomain == "" && !legacyIngress {
-		scheme = "http"
-		port = mapping.FrpsProxyPort
+	scheme, port := "http", mapping.FrpsProxyPort
+	if mapping.PublicDomain != "" {
+		scheme = frpMappingPublicScheme(mapping)
+		port = traefikExternalPort(server, scheme, fallbackHTTPPort, fallbackHTTPSPort)
 	}
 	host = strings.Trim(host, "[]")
 	if (scheme == "http" && port != 80) || (scheme == "https" && port != 443) {

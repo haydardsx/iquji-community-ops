@@ -122,7 +122,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { target: macos-arm64, runner: macos-15, bundle: dmg }
+          - { target: macos-arm64, runner: macos-26, bundle: dmg }
           - { target: macos-x64, runner: macos-15-intel, bundle: dmg }
           - { target: windows-x64, runner: windows-2025, bundle: nsis }
           - { target: linux-amd64, runner: ubuntu-24.04, bundle: deb }
@@ -166,16 +166,35 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install --yes libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev pkg-config build-essential dbus-x11 xvfb xauth
+          sudo apt-get install --yes libgtk-4-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev libx11-dev libx11-xcb-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libxfixes-dev libxrandr-dev libxcomposite-dev libxdamage-dev libxext-dev libxi-dev libxrender-dev libxss-dev libxtst-dev libdrm-dev libgbm-dev libasound2-dev libnss3-dev libatk1.0-dev libatk-bridge2.0-dev libcups2-dev libdbus-1-dev pkg-config build-essential cmake ninja-build dbus-x11 xvfb xauth
       - name: Install Rust
         run: |
           rustup toolchain install 1.97.1 --profile minimal --component rust-docs
           rustup override set 1.97.1
           rustc --version
       - name: Build installer
+        env:
+          DESKTOP_TARGET: ${{ matrix.target }}
+          # 清除 Rust 依赖二进制的调试路径，保留发布包运行所需的动态符号。
+          CARGO_PROFILE_RELEASE_STRIP: debuginfo
         run: |
           bun install --cwd client --frozen-lockfile
-          bun run --cwd client desktop:build --bundles ${{ matrix.bundle }}
+          if [[ "$RUNNER_OS" == "macOS" && "$DESKTOP_TARGET" == "macos-x64" ]]; then
+            log="$RUNNER_TEMP/dmg-build.log"
+            for attempt in 1 2 3; do
+              set +e
+              bun run --cwd client desktop:build --bundles ${{ matrix.bundle }} 2>&1 | tee "$log"
+              status=${PIPESTATUS[0]}
+              set -e
+              if (( status == 0 )); then break; fi
+              if (( attempt == 3 )) || ! grep -Fq "hdiutil: couldn't eject" "$log" || ! grep -Fq "Resource busy" "$log"; then
+                exit "$status"
+              fi
+              sleep 5
+            done
+          else
+            bun run --cwd client desktop:build --bundles ${{ matrix.bundle }}
+          fi
       - name: Test desktop host
         run: |
           cargo test --locked --manifest-path desktop/Cargo.toml --release

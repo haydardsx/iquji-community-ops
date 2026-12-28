@@ -64,7 +64,7 @@ func TestTemplateInstallationProtectsApplicationAssetAndDeployment(t *testing.T)
 	if err := store.MutateState(ctx, func(state *domain.State) error {
 		state.ApplicationAssets = []domain.Object{{"id": "asset", "name": "应用", "projectId": domain.BuiltinProjectID}}
 		state.Applications = []domain.Object{{"id": "deployment", "parentApplicationId": "asset", "projectId": domain.BuiltinProjectID, "name": "应用", "deploymentName": "生产"}}
-		state.Tasks = []domain.Task{{ID: "install", Action: templateInstallAction, TargetKind: "application_asset", TargetID: "asset", Status: "executing", Payload: domain.Object{"plan": domain.Object{"applicationId": "asset", "deploymentId": "deployment"}}}}
+		state.Tasks = []domain.Task{{ID: "install", Action: templateInstallAction, TargetKind: "application_asset", TargetID: "asset", Status: "executing", Payload: domain.Object{"plan": domain.Object{"runtimeKind": "swarm", "applicationId": "asset", "deploymentId": "deployment"}}}}
 		return nil
 	}); err != nil {
 		t.Fatal(err)
@@ -91,7 +91,7 @@ func TestTemplateInstallationProtectsApplicationAssetAndDeployment(t *testing.T)
 
 func TestDeploymentBuildCannotReuseRuntimeRole(t *testing.T) {
 	state := domain.State{PluginInstances: []domain.Object{{"pluginId": "iquops-deploy", "serverId": "build", "status": "running", "config": domain.Object{}}}}
-	config := domain.Object{"buildServerId": "build"}
+	config := domain.Object{"runtimeKind": "swarm", "buildServerId": "build"}
 	if err := deploymentPluginGuard(state, config); err == nil || err.Error() != "DEPLOYMENT_PLUGIN_BUILD_ROLE_REQUIRED" {
 		t.Fatal("运行角色被误用为构建角色", err)
 	}

@@ -1,5 +1,5 @@
-import { IqujiIcon } from "@iquji-community/web-icons";
 import { useI18n } from "@/shared/i18n";
+import { OpsIcon as IqujiIcon } from "@/shared/ui/ops-icon";
 import { RecordSnippet } from "@/shared/ui/record-snippet";
 import type { ApplicationBuild } from "./build-api";
 import "./ApplicationBuildArtifacts.css";
@@ -11,7 +11,9 @@ export function ApplicationBuildArtifacts({ artifacts }: Pick<ApplicationBuild, 
   return (
     <div className="ops-build-artifacts">
       {artifacts.map((artifact) => {
-        const digests = [
+        const facts = [
+          ["projects.packageName", artifact.packageName, "boxes"],
+          ["projects.packageVersion", artifact.packageVersion, "code"],
           ["projects.registryRepository", artifact.registryImage, "container"],
           ["projects.registryDigest", artifact.registryDigest, "code"],
           ["projects.baseImage", artifact.baseImageDigest, "code"],
@@ -28,9 +30,12 @@ export function ApplicationBuildArtifacts({ artifacts }: Pick<ApplicationBuild, 
                 <span className="ops-build-artifact-card__slot-title">
                   {t("projects.serviceSlot")}:
                 </span>
-                <strong className="ops-build-artifact-card__slot-name">
-                  {artifact.serviceSlotKey}
-                </strong>
+                <RecordSnippet
+                  inline
+                  className="ops-build-artifact-card__slot-name"
+                  value={artifact.serviceSlotKey}
+                  label={t("projects.serviceSlot")}
+                />
               </div>
               {artifact.platform && (
                 <span className="ops-build-artifact-card__platform">
@@ -71,19 +76,7 @@ export function ApplicationBuildArtifacts({ artifacts }: Pick<ApplicationBuild, 
                 </div>
               )}
 
-              {artifact.packageName && (
-                <div className="ops-build-artifact-item">
-                  <span className="ops-build-artifact-label">
-                    <IqujiIcon decorative name="boxes" size={13} />
-                    {t("projects.packageName")}
-                  </span>
-                  <div className="ops-build-artifact-value ops-build-artifact-text">
-                    {artifact.packageName} {artifact.packageVersion}
-                  </div>
-                </div>
-              )}
-
-              {digests.map(
+              {facts.map(
                 ([label, value, icon]) =>
                   value && (
                     <div key={label} className="ops-build-artifact-item">

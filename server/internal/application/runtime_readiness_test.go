@@ -10,7 +10,7 @@ import (
 func TestDeploymentRuntimeReadinessRequiresManagedBuildAndSharedSwarmCluster(t *testing.T) {
 	state := domain.EmptyState()
 	state.Servers = []domain.Object{
-		readinessServer("srv_build", domain.Object{"ssh": true, "docker": true, "jenkins": true}),
+		readinessServer("srv_build", domain.Object{"ssh": true, "docker": true, "jenkins": true, "jenkinsBundleVersion": "v18-jenkins-example"}),
 		readinessServer("srv_gateway", domain.Object{
 			"ssh": true, "docker": true, "swarm": true, "swarmRole": "manager",
 			"swarmVerificationStatus": "verified", "swarmClusterId": "cluster_one", "traefik": true,
@@ -20,13 +20,16 @@ func TestDeploymentRuntimeReadinessRequiresManagedBuildAndSharedSwarmCluster(t *
 			"swarmVerificationStatus": "verified", "swarmClusterId": "cluster_one",
 		}),
 	}
-	config := domain.Object{
+	state.PluginInstances = []domain.Object{runningDeploymentInstance("srv_build", "build"), runningDeploymentInstance("srv_gateway", "runtime"), runningDeploymentInstance("srv_worker", "runtime")}
+	config := domain.Object{"runtimeKind": "swarm",
 		"applicationId":             "app_one",
 		"buildServerId":             "srv_build",
 		"deploymentManagerServerId": "srv_gateway",
-		"swarmRuntime": domain.Object{"services": []domain.Object{{
+		"services": []domain.Object{{
 			"slotKey": "web", "serverId": "srv_worker", "serviceName": "app-one",
-		}}},
+		}, {
+			"slotKey": "api", "serverId": "srv_gateway", "serviceName": "app-two",
+		}},
 	}
 
 	checks := deploymentRuntimeReadiness(state, config)
@@ -51,13 +54,14 @@ func TestDeploymentRuntimeReadinessReportsStableMissingCapabilityCodes(t *testin
 		readinessServer("srv_build", domain.Object{"ssh": true, "docker": true, "jenkins": false}),
 		readinessServer("srv_gateway", domain.Object{"ssh": true, "docker": true, "swarm": false, "swarmStatus": "inactive", "traefik": false}),
 	}
-	config := domain.Object{
+	state.PluginInstances = []domain.Object{runningDeploymentInstance("srv_build", "build"), runningDeploymentInstance("srv_gateway", "runtime")}
+	config := domain.Object{"runtimeKind": "swarm",
 		"applicationId":             "app_one",
 		"buildServerId":             "srv_build",
 		"deploymentManagerServerId": "srv_gateway",
-		"swarmRuntime": domain.Object{"services": []domain.Object{{
+		"services": []domain.Object{{
 			"slotKey": "web", "serverId": "srv_gateway", "serviceName": "app-one",
-		}}},
+		}},
 	}
 
 	failed := failedReadinessCodes(deploymentRuntimeReadiness(state, config))
@@ -78,11 +82,12 @@ func TestGitApplicationVolumesRequireVolumeAwareJenkinsBundle(t *testing.T) {
 	state.Servers = []domain.Object{
 		readinessServer("srv_build", domain.Object{"ssh": true, "docker": true, "jenkins": true, "jenkinsBundleVersion": "v10-jenkins-2.568.1"}),
 	}
-	config := domain.Object{
-		"applicationId": "app_one",
-		"sourceConfig":  domain.Object{"provider": "git"},
-		"buildServerId": "srv_build",
-		"swarmRuntime":  domain.Object{"volumes": []domain.Object{{"name": "data", "target": "/data"}}},
+	state.PluginInstances = []domain.Object{runningDeploymentInstance("srv_build", "build")}
+	config := domain.Object{"runtimeKind": "swarm",
+		"applicationId":   "app_one",
+		"sourceConfig":    domain.Object{"provider": "git"},
+		"buildServerId":   "srv_build",
+		"containerConfig": domain.Object{"volumes": []domain.Object{{"name": "data", "target": "/data"}}},
 	}
 	failed := failedReadinessCodes(deploymentRuntimeReadiness(state, config))
 	if !slices.Contains(failed, "JENKINS_APPLICATION_BUNDLE_UPDATE_REQUIRED") {

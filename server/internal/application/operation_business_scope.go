@@ -4,6 +4,21 @@ import "github.com/haydardsx/iquji-community-ops/server/internal/domain"
 
 // 从公开业务身份补齐新工作区的定位，不向前端交付任务输入或秘密材料。
 func operationBusinessScope(state domain.State, run domain.OperationRun, task *domain.Task, scope *OperationScope) {
+	if scope.TargetKind == "gateway_route" {
+		scope.PluginID, scope.Navigation = "iquops-tinyslb", "plugins"
+		for _, route := range state.GatewayRoutes {
+			if route.ID == run.TargetID {
+				scope.AssetApplicationID = route.ApplicationID
+				scope.ServerIDs = append(scope.ServerIDs, route.ServerID)
+				break
+			}
+		}
+		if task != nil {
+			scope.InstanceID = stringValue(task.Payload["instanceId"])
+			scope.AssetApplicationID = firstNonEmptyString(stringValue(task.Payload["assetApplicationId"]), scope.AssetApplicationID)
+		}
+		scope.ProjectID = stringValue(findObject(state.ApplicationAssets, scope.AssetApplicationID)["projectId"])
+	}
 	if scope.TargetKind == "certificate_account" {
 		scope.Category, scope.PluginID, scope.Navigation = "domain-certificates", "iquops-cert", "plugins"
 	}

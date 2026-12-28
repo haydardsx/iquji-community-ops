@@ -18,6 +18,7 @@ type Command struct {
 	Required    []string `json:"required"`
 	Confirm     bool     `json:"confirm"`
 	Guide       bool     `json:"guide"`
+	ExactTarget bool     `json:"exactTarget,omitempty"`
 }
 
 type Page struct {
@@ -56,6 +57,9 @@ var deploymentCommandsJSON []byte
 //go:embed tunnel-commands.json
 var tunnelCommandsJSON []byte
 
+//go:embed workspace-commands.json
+var workspaceCommandsJSON []byte
+
 //go:embed certificate-commands.json
 var certificateCommandsJSON []byte
 
@@ -93,6 +97,11 @@ func loadContract() Contract {
 		panic(err)
 	}
 	descriptor.Commands = append(descriptor.Commands, tunnelCommands...)
+	var workspaceCommands []Command
+	if err := json.Unmarshal(workspaceCommandsJSON, &workspaceCommands); err != nil {
+		panic(err)
+	}
+	descriptor.Commands = append(descriptor.Commands, workspaceCommands...)
 	var certificateCommands []Command
 	if err := json.Unmarshal(certificateCommandsJSON, &certificateCommands); err != nil {
 		panic(err)

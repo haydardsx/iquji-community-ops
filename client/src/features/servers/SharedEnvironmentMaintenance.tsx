@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import type { SharedEnvironmentResource } from "@/contracts/shared-environment";
 import type { ServerRuntimeMetrics } from "@/contracts/types";
 import { errorMessage } from "@/shared/api/client";
 import { useI18n } from "@/shared/i18n";
@@ -11,11 +12,13 @@ import type { EnvironmentCapability } from "./shared-environment-presentation";
 export function SharedEnvironmentMaintenance({
   serverId,
   capability,
+  resource,
   suspended,
   onBusyChange,
 }: {
   serverId: string;
   capability: EnvironmentCapability;
+  resource?: SharedEnvironmentResource;
   suspended?: boolean;
   onBusyChange?: (busy: boolean) => void;
 }) {
@@ -35,6 +38,7 @@ export function SharedEnvironmentMaintenance({
     <SharedEnvironmentSetup
       key={`${serverId}:${capability}`}
       capability={capability}
+      resource={resource}
       server={server}
       metrics={(server.health?.metrics ?? {}) as ServerRuntimeMetrics}
       servers={servers.data?.items ?? []}

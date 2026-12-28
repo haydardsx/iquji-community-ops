@@ -8,6 +8,35 @@ const instances = [
 ];
 
 describe("旧 Jenkins 入口目标迁移", () => {
+  it("同机多个候选时只接受精确部署实例，拒绝按列表顺序选择", () => {
+    const candidates = [
+      ...instances,
+      { id: "second", pluginId: "iquops-deploy", serverId: "build" },
+    ];
+    expect(() =>
+      jenkinsAccessDestination({ tab: "jenkins", serverId: "build" }, candidates),
+    ).toThrow("AUTOMATION_OBJECT_UNAVAILABLE");
+    expect(() =>
+      jenkinsAccessDestination({ tab: "jenkins", instanceId: "gateway" }, candidates),
+    ).toThrow("AUTOMATION_OBJECT_UNAVAILABLE");
+    expect(
+      jenkinsAccessDestination({ tab: "jenkins", instanceId: "second" }, candidates),
+    ).toMatchObject({ pluginId: "iquops-deploy", serverId: "build", instanceId: "second" });
+  });
+  it("不把外部插件的同名页签或其他业务分区改写为 Jenkins", () => {
+    expect(
+      jenkinsAccessDestination({ pluginId: "example-publisher", tab: "jenkins" }, instances),
+    ).toBeUndefined();
+    expect(
+      jenkinsAccessDestination({ tab: "tunnels", section: "jenkins" }, instances),
+    ).toBeUndefined();
+    expect(() =>
+      jenkinsAccessDestination({ tab: "jenkins", instanceId: "gateway" }, [
+        ...instances,
+        instances[0],
+      ]),
+    ).toThrow("AUTOMATION_OBJECT_UNAVAILABLE");
+  });
   it("保留服务器、部署和日志上下文，并映射同机部署实例", () => {
     expect(
       jenkinsAccessDestination(

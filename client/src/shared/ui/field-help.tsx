@@ -4,8 +4,8 @@ import {
   IqujiIconButton,
   IqujiPopover,
 } from "@iquji-community/web-component";
-import { IqujiIcon } from "@iquji-community/web-icons";
 import { useI18n } from "@/shared/i18n";
+import { OpsIcon as IqujiIcon } from "@/shared/ui/ops-icon";
 import "./field-help.css";
 
 type HelpProps = { label: string; help: string };
@@ -33,7 +33,7 @@ export function FieldHelp({ label, help }: HelpProps) {
 
 export function SettingFieldLabel({ label, help }: HelpProps) {
   return (
-    <span className="ops-setting-row__label ops-label-with-help">
+    <span className="ops-label-with-help">
       {label}
       <FieldHelp label={label} help={help} />
     </span>

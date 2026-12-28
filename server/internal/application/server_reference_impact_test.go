@@ -64,25 +64,25 @@ func TestUnreferencedServerDeleteSucceedsWithoutRemoteUninstall(t *testing.T) {
 	}
 }
 
-func TestServerDeletePrunesOrphanApplicationConfiguration(t *testing.T) {
+func TestServerDeletePreservesOrphanApplicationConfiguration(t *testing.T) {
 	ctx := context.Background()
 	runtime, store := newJenkinsReleaseTestRuntime(t, ctx)
 	if err := store.MutateState(ctx, func(state *domain.State) error {
 		state.Servers = []domain.Object{{"id": "srv_orphan", "name": "Orphan"}}
 		state.ApplicationDeploymentConfigs = []domain.Object{{
 			"id": "config_orphan", "applicationId": "app_missing",
-			"swarmRuntime": domain.Object{"services": []domain.Object{{"serverId": "srv_orphan"}}},
+			"services": []domain.Object{{"serverId": "srv_orphan"}},
 		}}
 		return nil
 	}); err != nil {
 		t.Fatalf("seed orphan configuration: %v", err)
 	}
-	if err := runtime.DeleteObject(ctx, "servers", "srv_orphan"); err != nil {
-		t.Fatalf("orphan configuration should not block server deletion: %v", err)
+	if err := runtime.DeleteObject(ctx, "servers", "srv_orphan"); err == nil || err.Error() != "SERVER_DELETE_BLOCKED" {
+		t.Fatalf("来源缺失的配置仍应保护服务器 %v", err)
 	}
 	state, err := store.LoadState(ctx)
-	if err != nil || len(state.ApplicationDeploymentConfigs) != 0 {
-		t.Fatal("orphan configuration was retained")
+	if err != nil || len(state.ApplicationDeploymentConfigs) != 1 || len(state.Servers) != 1 {
+		t.Fatal("来源缺失的配置或主机丢失")
 	}
 }
 

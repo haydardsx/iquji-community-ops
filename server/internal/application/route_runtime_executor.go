@@ -23,7 +23,7 @@ func NewSystemRouteRuntimeExecutor() *SystemRouteRuntimeExecutor {
 }
 
 func (e *SystemRouteRuntimeExecutor) Apply(ctx context.Context, input RouteRuntimeInput) (domain.Object, error) {
-	if tinySLBSocket(input.Gateway) != "" && input.LegacyRedirectHost == "" {
+	if tinySLBSocket(input.Gateway) != "" {
 		return applyTinySLBRoute(ctx, input, false)
 	}
 	ctx, cancel := context.WithTimeout(ctx, 120*time.Second)
@@ -40,9 +40,6 @@ func (e *SystemRouteRuntimeExecutor) Apply(ctx context.Context, input RouteRunti
 	defer release()
 	if err := checkRecoveredRoute(ctx, client, input, false); err != nil {
 		return nil, err
-	}
-	if input.LegacyRedirectHost != "" {
-		return retireRemoteLegacyRedirect(ctx, client, input)
 	}
 	var content []byte
 	if len(input.Redirect) > 0 {
@@ -85,7 +82,7 @@ func (e *SystemRouteRuntimeExecutor) Apply(ctx context.Context, input RouteRunti
 }
 
 func (e *SystemRouteRuntimeExecutor) Remove(ctx context.Context, input RouteRuntimeInput) (domain.Object, error) {
-	if tinySLBSocket(input.Gateway) != "" && input.LegacyRedirectHost == "" {
+	if tinySLBSocket(input.Gateway) != "" {
 		return applyTinySLBRoute(ctx, input, true)
 	}
 	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)

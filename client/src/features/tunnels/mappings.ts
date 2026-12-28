@@ -125,7 +125,7 @@ export function tunnelServerNeedsPreparation(server?: Server, instanceAbsent = f
   if (!metrics?.ssh || metrics.frpsExternal) return false;
   return (
     metrics.frpsStatus === "missing" ||
-    (!metrics.frpsStatus && instanceAbsent && metrics.docker === true && metrics.swarm === true)
+    (!metrics.frpsStatus && instanceAbsent && metrics.docker === true)
   );
 }
 

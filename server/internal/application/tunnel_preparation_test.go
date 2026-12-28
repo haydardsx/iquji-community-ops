@@ -70,7 +70,7 @@ func TestTunnelPreparationRequiresExplicitApprovalAndReusesRequest(t *testing.T)
 	}
 }
 
-func TestTunnelPreparationDoesNotEnableStoppedInstanceOrReinitializeSwarm(t *testing.T) {
+func TestTunnelPreparationWorksWithoutSwarmAndDoesNotEnableStoppedInstance(t *testing.T) {
 	r, store, ctx := newFrpRuntime(t)
 	seedFrpServer(t, ctx, store, true)
 	r.FrpExecutor = &fakeFrpExecutor{}
@@ -79,8 +79,8 @@ func TestTunnelPreparationDoesNotEnableStoppedInstanceOrReinitializeSwarm(t *tes
 	input := tunnelRequest(openLocalTCPPort(t))
 	input.PrepareFrps = true
 	preview, err := r.PreviewFrpTunnel(ctx, input)
-	if err != nil || processDecisionAllowed(preview["process"]) {
-		t.Fatal("准备穿透不应隐式初始化Swarm", err)
+	if err != nil || !processDecisionAllowed(preview["process"]) {
+		t.Fatal("Docker 已就绪时，FRPS 安装预检不应要求 Swarm", err, preview)
 	}
 	if err = store.MutateState(ctx, func(s *domain.State) error {
 		s.PluginInstances = append(s.PluginInstances, domain.Object{"id": "stopped", "serverId": "srv_gateway", "pluginId": "iquops-frps", "status": "stopped"})

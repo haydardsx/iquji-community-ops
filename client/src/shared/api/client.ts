@@ -1,6 +1,7 @@
 import { createIqujiHttpTransport } from "@iquji-community/web-network";
 import { z } from "zod";
 import { desktopSession } from "@/shared/desktop/window-session";
+import type { OpsMessageKey } from "@/shared/i18n";
 import { zhCNOperations } from "@/shared/i18n/locales/zh-CN/operations";
 import { domainRedirectImpact } from "./domain-errors";
 import { jenkinsInstallErrors, operationErrors } from "./operation-errors";
@@ -102,7 +103,9 @@ export async function fetchDownload(
   return { blob: await response.blob(), filename };
 }
 
-export function errorMessage(error: unknown, t?: (key: any, params?: any) => string): string {
+type ErrorTranslator = (key: OpsMessageKey, values?: Record<string, string>) => string;
+
+export function errorMessage(error: unknown, t?: ErrorTranslator): string {
   if (error instanceof z.ZodError) {
     return t ? t("common.responseInvalid") : "返回的数据格式有误，请刷新后重试。";
   }
@@ -145,19 +148,62 @@ const impactDetailsSchema = z
   .object({ reasons: z.array(impactReasonSchema).optional() })
   .passthrough();
 
+function catalogError(code: string, t?: ErrorTranslator) {
+  const key = `operations.error.${code}` as keyof typeof zhCNOperations;
+  if (!Object.hasOwn(zhCNOperations, key)) return undefined;
+  return t ? t(key) : zhCNOperations[key];
+}
+
 export function operationErrorMessage(
   value?: string,
   context?: unknown,
-  t?: (key: any, params?: any) => string,
+  t?: ErrorTranslator,
 ): string {
   if (!value) return t ? t("common.opFailedRetry") : "暂时无法获取原因，请刷新后重试。";
   const [code, ...suffix] = value.split(":");
-  const messageKey = `operations.error.${code}` as const;
-  if (Object.hasOwn(zhCNOperations, messageKey)) {
-    return t ? t(messageKey) : zhCNOperations[messageKey as keyof typeof zhCNOperations];
+  if (code === "ASSET_REFERENCE_BLOCKED") {
+    const details = z
+      .object({
+        references: z.array(
+          z.object({
+            pluginId: z.string(),
+            instanceId: z.string().optional(),
+            objectId: z.string().optional(),
+            purpose: z.string().optional(),
+          }),
+        ),
+      })
+      .safeParse(context);
+    const owners = details.success
+      ? details.data.references
+          .map((row) =>
+            [row.pluginId, row.instanceId, row.objectId, row.purpose].filter(Boolean).join(" / "),
+          )
+          .join(", ")
+      : "";
+    return [t ? t("operations.error.ASSET_REFERENCE_BLOCKED") : "请先在引用方解除绑定。", owners]
+      .filter(Boolean)
+      .join(" ");
   }
+  const translated = catalogError(code, t);
+  if (translated) return translated;
   if (Object.hasOwn(jenkinsInstallErrors, code)) {
     return jenkinsInstallErrors[code];
+  }
+  if (code === "RELEASE_PLAN_PREVIEW_BLOCKED") {
+    const parsed = previewDetailsSchema.safeParse(context);
+    const checks = parsed.data?.checks ?? [];
+    const messages = checks.map((item) => previewCheckMessage(item, t)).filter(Boolean);
+    const blockers = parsed.data?.blockers ?? [];
+    if (!messages.length) {
+      messages.push(...blockers.map((item) => operationBlockerMessage(item, t)));
+    }
+    if (!messages.length) messages.push(...operationBlockerMessages(value, t));
+    if (!messages.length)
+      return t ? t("operations.preview.blocked") : zhCNOperations["operations.preview.blocked"];
+    return [...new Set(messages)]
+      .map((message) => (/[。.！!]$/u.test(message) ? message : `${message}。`))
+      .join(" ");
   }
   const structured = structuredOperationDetails(code, context);
   if (structured.length > 0) return `${structured.join("；")}。`;
@@ -182,14 +228,6 @@ function structuredOperationDetails(code: string, value: unknown): string[] {
       if (names.length) return [`${operationErrors[code] ?? code} 受影响应用：${names.join("、")}`];
     }
   }
-  if (code === "RELEASE_PLAN_PREVIEW_BLOCKED") {
-    const parsed = previewDetailsSchema.safeParse(value);
-    if (!parsed.success) return [];
-    const checks = parsed.data.checks ?? [];
-    const messages = checks.map(previewCheckMessage).filter(Boolean);
-    if (messages.length > 0) return messages;
-    return (parsed.data.blockers ?? []).map(operationBlockerMessage);
-  }
   if (code.startsWith("SWARM_UNINSTALL_BLOCKED_")) {
     const impact = parseImpactDetails(value);
     if (!impact) return [];
@@ -206,7 +244,7 @@ function parseImpactDetails(value: unknown): z.infer<typeof impactDetailsSchema>
   return direct.success ? direct.data : null;
 }
 
-function previewCheckMessage(check: z.infer<typeof checkItemSchema>): string {
+function previewCheckMessage(check: z.infer<typeof checkItemSchema>, t?: ErrorTranslator): string {
   const code = check.code ?? "";
   const target = check.target?.name || check.target?.id;
   const details = check.details ?? {};
@@ -228,15 +266,16 @@ function previewCheckMessage(check: z.infer<typeof checkItemSchema>): string {
     GATEWAY_SERVER_TRAEFIK_UNAVAILABLE: "网关服务器 Traefik 不可用",
     GATEWAY_SWARM_MANAGER_REQUIRED: "网关服务器必须是可用的 Swarm manager",
     SWARM_SERVICE_REQUIRED: "至少需要一个 Swarm 服务",
-    DEPLOYMENT_SERVER_SSH_UNAVAILABLE: "部署服务器 SSH 不可用",
-    DEPLOYMENT_MANAGER_SSH_UNAVAILABLE: "部署管理节点 SSH 不可用",
-    DEPLOYMENT_MANAGER_DOCKER_UNAVAILABLE: "部署管理节点 Docker 不可用",
-    DEPLOYMENT_MANAGER_SWARM_MANAGER_REQUIRED: "部署管理节点 Swarm 未就绪",
-    DEPLOYMENT_MANAGER_ROLE_REQUIRED: "请在运行服务中选择可用的 Swarm 管理节点。",
-    DEPLOYMENT_SERVER_DOCKER_UNAVAILABLE: "部署服务器 Docker 不可用",
-    DEPLOYMENT_SERVER_SWARM_UNAVAILABLE: "部署服务器 Swarm 不可用",
-    DEPLOYMENT_SERVER_NOT_AVAILABLE_TO_PROJECT: "部署服务器不属于当前项目",
   };
+  const translated = catalogError(code, t);
+  if (translated) {
+    if (!target || check.target?.kind !== "server" || code === `${check.target.id}_REQUIRED`) {
+      return translated;
+    }
+    return t
+      ? t("operations.preview.serverReason", { target, message: translated })
+      : `服务器「${target}」：${translated}`;
+  }
   const message = labels[code] ?? operationErrors[code] ?? check.summary ?? code;
   return target && !message.includes(target) ? `服务器「${target}」：${message}` : message;
 }
@@ -271,7 +310,7 @@ export function swarmImpactReasonMessage(reason: z.infer<typeof impactReasonSche
 }
 
 /** 拆分 `FRP_TUNNEL_PREVIEW_BLOCKED:CODE,CODE` 这类复合阻断码并逐条翻译。 */
-export function operationBlockerMessages(value?: string): string[] {
+export function operationBlockerMessages(value?: string, t?: ErrorTranslator): string[] {
   const [code, ...rest] = (value ?? "").split(":");
   if (
     !["FRP_TUNNEL_INVALID", "FRP_TUNNEL_PREVIEW_BLOCKED", "RELEASE_PLAN_PREVIEW_BLOCKED"].includes(
@@ -286,10 +325,10 @@ export function operationBlockerMessages(value?: string): string[] {
     .split(",")
     .map((item) => item.trim())
     .filter(Boolean)
-    .map(operationBlockerMessage);
+    .map((item) => operationBlockerMessage(item, t));
 }
 
-export function operationBlockerMessage(code: string): string {
+export function operationBlockerMessage(code: string, t?: ErrorTranslator): string {
   const [head, detail] = code.split(":");
   if (head === "LOCAL_TCP_PORT_UNREACHABLE") {
     return detail
@@ -298,6 +337,6 @@ export function operationBlockerMessage(code: string): string {
   }
   if (!head) return code;
   // 错误码表里每条已经自带句号，拼成一句时去掉末尾标点避免「。；」。
-  const message = operationErrors[head] ?? code;
+  const message = catalogError(head, t) ?? operationErrors[head] ?? code;
   return message.replace(/。$/u, "");
 }

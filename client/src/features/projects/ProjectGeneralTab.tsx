@@ -13,7 +13,7 @@ export function ProjectGeneralTab({
   search,
   onSearchChange,
 }: {
-  workspace: ProjectWorkspace;
+  workspace: Pick<ProjectWorkspace, "project" | "applications">;
   onSelectApplication: (id: string) => void;
   search: string;
   onSearchChange: (value: string) => void;
@@ -33,11 +33,6 @@ export function ProjectGeneralTab({
       accessorKey: "description",
       header: t("common.description"),
       cell: ({ row }) => row.original.description || "—",
-    },
-    {
-      id: "deployments",
-      header: t("deployments.title"),
-      cell: ({ row }) => row.original.deployments?.length ?? 0,
     },
   ];
 
