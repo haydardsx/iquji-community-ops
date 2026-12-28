@@ -64,7 +64,7 @@ Use maintenance releases for persistent volumes, directly published ports, non-H
 | Certificate Issuance | ACME accounts, HTTP-01 validation, issuance, renewal and distribution |
 | Server monitoring | Independent monitoring agents for CPU, memory, disk and network metrics |
 
-Use the switcher at the top of the sidebar. **Servers & instances** belongs to Deployment. In Gateway, Tunneling and Certificate Issuance, select a server on the left to install or manage its instance on the right. These three plugins run in standalone Docker containers and work without Swarm. Import external plugins through **Manage packages** at the bottom. See the [plugin SDK and installable example](resources/plugins/README.md).
+Use the switcher at the top of the sidebar. **Servers & instances** belongs to Deployment. In Gateway, Tunneling and Certificate Issuance, select a server on the left to install or manage its instance on the right. These three plugins run in standalone Docker containers and work without Swarm. Import external plugins through **Manage packages** at the bottom. See the [plugin SDK and installable example](docs/plugins/README.md).
 
 ### Configure an application entry
 
