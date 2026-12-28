@@ -52,6 +52,13 @@ vi.mock("@iquji-community/web-component", async (original) => ({
     return <span>{props.label}</span>;
   },
 }));
+vi.mock("@iquji-community/web-component/patterns", () => ({
+  IqujiConfirmDialog: (props: Dialog) => {
+    state.kind = "danger";
+    state.dialog = props;
+    return <>{props.children}</>;
+  },
+}));
 beforeEach(() => {
   state.kind = "";
   state.dialog = undefined;

@@ -106,7 +106,7 @@
   font-size: 12px;
   overflow-wrap: anywhere;
   text-decoration: none;
-  transition: opacity 0.15s ease;
+  transition: opacity var(--iquji-motion-control) var(--iquji-ease-standard);
 }
 
 .ops-tunnel-mapping__url:hover {

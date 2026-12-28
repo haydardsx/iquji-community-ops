@@ -16,8 +16,10 @@ concurrency:
   cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
-  checks:
-    name: Web, Go and Jenkins tests
+  scope:
+    name: Verify source and select checks
+    outputs:
+      mode: ${{ steps.plan.outputs.mode }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -32,33 +34,83 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
-            python3 .github/scripts/release_branch.py pull
+            git show "${{ github.event.pull_request.base.sha }}:.github/scripts/release_branch.py" > "$RUNNER_TEMP/release_branch.py"
+            python3 -I "$RUNNER_TEMP/release_branch.py" pull
           elif [[ "$GITHUB_REF_TYPE" == tag ]]; then
             python3 .github/scripts/release_branch.py verify "$GITHUB_REF_NAME" "$(git rev-parse HEAD)"
           fi
-          python3 -B -m unittest discover -s .github/scripts -p 'test_release_branch.py'
-          python3 -B -m unittest discover -s .github/scripts -p 'test_verify_desktop.py'
+      - name: Verify documentation, assets and affected modules
+        id: plan
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          python3 -B -m unittest discover -s .github/scripts
+          guard=.github/scripts/preflight.py
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]] && git cat-file -e "$BASE_SHA:$guard" 2>/dev/null; then
+            git show "$BASE_SHA:$guard" > "$RUNNER_TEMP/preflight.py"
+            guard="$RUNNER_TEMP/preflight.py"
+          fi
+          mode=$(python3 -I "$guard" --ci)
+          case "$mode" in mode=full|mode=docs|mode=web|mode=server|mode=agent) ;; *) exit 1 ;; esac
+          printf '%s\n' "$mode" >> "$GITHUB_OUTPUT"
+
+  checks:
+    name: Web, Go and Jenkins tests
+    needs: scope
+    if: always() && !cancelled()
+    runs-on: ubuntu-24.04
+    env:
+      MODE: ${{ needs.scope.outputs.mode }}
+    steps:
+      - name: Require successful source and route checks
+        run: test "${{ needs.scope.result }}" = success
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        if: env.MODE != 'docs'
+        with:
+          persist-credentials: false
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        if: env.MODE == 'full' || env.MODE == 'server' || env.MODE == 'agent'
         with:
           go-version-file: server/go.mod
           cache-dependency-path: |
+            server/go.mod
             server/go.sum
             agent/go.mod
+            agent/go.sum
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        if: env.MODE == 'full' || env.MODE == 'server' || env.MODE == 'web'
         with:
           node-version: '26'
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        if: env.MODE == 'full' || env.MODE == 'web'
         with:
           bun-version: 1.3.14
-      - run: |
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        if: env.MODE == 'full' || env.MODE == 'web'
+        with:
+          path: ~/.bun/install/cache
+          key: bun-1.3.14-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('client/bun.lock') }}
+      - name: Check Web client
+        if: env.MODE == 'full' || env.MODE == 'web'
+        run: |
           bun install --cwd client --frozen-lockfile
           bun run --cwd client check:boundaries
           bun run --cwd client check
-          go -C agent test ./...
-          go -C server test ./...
+      - name: Test monitoring agent
+        if: env.MODE == 'full' || env.MODE == 'agent'
+        run: go -C agent test -mod=readonly ./...
+      - name: Test server and Jenkins
+        if: env.MODE == 'full' || env.MODE == 'server'
+        run: |
+          go -C server test -mod=readonly ./...
           node --test server/tests/jenkins/*.test.mjs
+      - name: Reject lockfile drift
+        if: env.MODE != 'docs'
+        run: git diff --exit-code -- client/bun.lock agent/go.mod agent/go.sum server/go.mod server/go.sum
 
+  # 两类受保护分支都要求四个平台实际构建和安装，分流仅限上面的源码测试。
   package:
+    needs: scope
     name: Package ${{ matrix.target }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
@@ -87,8 +139,10 @@ jobs:
         with:
           go-version-file: server/go.mod
           cache-dependency-path: |
+            server/go.mod
             server/go.sum
             agent/go.mod
+            agent/go.sum
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '26'
@@ -98,6 +152,16 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.12'
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-1.3.14-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('client/bun.lock') }}
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+          key: cargo-1.97.1-${{ matrix.target }}-${{ hashFiles('desktop/Cargo.lock') }}
       - name: Install native dependencies
         if: runner.os == 'Linux'
         run: |
@@ -113,7 +177,9 @@ jobs:
           bun install --cwd client --frozen-lockfile
           bun run --cwd client desktop:build --bundles ${{ matrix.bundle }}
       - name: Test desktop host
-        run: cargo test --locked --manifest-path desktop/Cargo.toml --release
+        run: |
+          cargo test --locked --manifest-path desktop/Cargo.toml --release
+          git diff --exit-code -- client/bun.lock agent/go.mod agent/go.sum server/go.mod server/go.sum desktop/Cargo.lock
       - name: Install and verify desktop app
         env:
           PYTHONIOENCODING: utf-8

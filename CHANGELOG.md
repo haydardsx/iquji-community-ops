@@ -45,6 +45,11 @@
 - Search and actions now share the list heading for secrets, domains, templates and certificates. Hover to inspect long image references, digests and IDs or copy the full value.
 - Apply a consistent Linear × Raycast visual baseline across every page, including neutral navigation layers, a centered content canvas, segmented tabs, spacious tables and property rows, and restrained status and hover states.
 
+## [0.3.2] - 2026-12-21
+
+- 桌面与 Web 客户端升级至 Community Web 1.1.1。工作台使用紧凑布局，保留各页栏宽，支持专注详情与窄窗抽屉。明暗偏好在首帧生效。
+- Update the desktop and web clients to Community Web 1.1.1. The compact workbench remembers pane widths per page, offers a focused detail view and uses a drawer in narrow windows. Color mode applies before the first paint.
+
 ## [0.3.1] - 2026-12-06
 
 - 修复 Windows 安装包的 Web 依赖许可收集，确保完整包含 React、终端组件及共享组件的许可正文。
