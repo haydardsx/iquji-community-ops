@@ -7,10 +7,10 @@ import shutil
 import subprocess
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from verify_desktop import (CLIENT_PACKAGES, check_build_paths, sanitize_linux_package,
-                            verify_client_notices, windows_host)
+                            verify_client_notices, verify_linux_host, windows_host)
 
 
 class ClientNoticeTests(unittest.TestCase):
@@ -75,6 +75,42 @@ class WindowsHostTests(unittest.TestCase):
             (install_dir / "runtime").mkdir()
             (install_dir / "runtime" / "iquops-desktop.exe").touch()
             self.assertEqual(windows_host(install_dir), install_dir / "iquops-desktop.exe")
+
+
+class LinuxHostTests(unittest.TestCase):
+    def setUp(self):
+        self.host = Mock()
+        self.host.name = "desktop"
+        self.binary = Path("/usr/share/Example App/desktop")
+        self.host.resolve.return_value = self.binary
+        self.host.is_symlink.return_value = True
+        self.config = {"productName": "Example App"}
+        self.helper = Mock(st_mode=0o104755, st_uid=0, st_gid=0)
+        self.loaded = "  libcef.so => /usr/share/Example App/libcef.so (0xabc)\n"
+
+    def check_host(self):
+        with (
+            patch.object(Path, "is_file", return_value=True),
+            patch.object(Path, "is_symlink", return_value=False),
+            patch.object(Path, "exists", return_value=True),
+            patch.object(Path, "lstat", return_value=self.helper),
+            patch("verify_desktop.subprocess.run", return_value=Mock(returncode=0, stdout=self.loaded)),
+        ):
+            verify_linux_host(self.host, self.config)
+
+    def test_accepts_same_directory_with_spaces(self):
+        self.check_host()
+
+    def test_rejects_unusable_sandbox_helper(self):
+        for mode, uid in [(0o100755, 0), (0o104755, 1000), (0o124755, 0)]:
+            with self.subTest(mode=mode, uid=uid), self.assertRaisesRegex(RuntimeError, "沙箱助手"):
+                self.helper.st_mode, self.helper.st_uid = mode, uid
+                self.check_host()
+
+    def test_rejects_missing_or_external_library(self):
+        for self.loaded in ["libcef.so => not found", "libcef.so => /usr/lib/libcef.so (0xabc)"]:
+            with self.subTest(loaded=self.loaded), self.assertRaises(RuntimeError):
+                self.check_host()
 
 
 @unittest.skipUnless(shutil.which("dpkg-deb") and shutil.which("md5sum"), "需要 dpkg-deb 和 md5sum")

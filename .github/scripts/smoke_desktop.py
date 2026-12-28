@@ -14,6 +14,21 @@ import urllib.request
 
 LOOPBACK = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 PUBLIC_TEMPLATES = {"demo-backend", "demo-frontend", "pmail", "gitea"}
+STARTUP_MARKERS = {
+    "dynamic-loader": (b"error while loading shared libraries", b"dyld:", b"symbol lookup error"),
+    "cef-sandbox": (b"no usable sandbox", b"suid sandbox helper",
+                    b"failed to move to new namespace", b"check failed: namespace_sandbox"),
+    "display": (b"cannot open display", b"failed to initialize gtk",
+                b"missing x server", b"failed to open x display"),
+    "cef-resources": (b"invalid file descriptor to icu data", b"failed to load icu",
+                      b"failed to load locale.pak", b"unable to load resources.pak"),
+    "desktop-paths": ("路径解析失败".encode(),),
+    "desktop-proxy": ("代理设置初始化失败".encode(),),
+    "desktop-runtime": ("运行时启动失败".encode(),),
+    "tauri-setup": (b"failed to setup app",),
+    "tauri-build": (b'"event":"desktop.startup_failed"',),
+    "rust-panic": (b"panicked at",),
+}
 
 
 def require(condition, message):
@@ -51,10 +66,28 @@ def request(port, endpoint, token=None, data=None):
         return response.read()
 
 
-def wait_ready(process, state, message):
+def startup_failure(message, process, logs):
+    categories = set()
+    for path in logs:
+        try:
+            with path.open("rb") as stream:
+                # 日志可能含本机路径或授权数据，只读取末尾并回报固定分类。
+                stream.seek(max(0, path.stat().st_size - 256 * 1024))
+                sample = stream.read(256 * 1024).lower()
+        except OSError:
+            continue
+        categories.update(category for category, markers in STARTUP_MARKERS.items()
+                          if any(marker in sample for marker in markers))
+    status = process.poll()
+    description = "仍在运行" if status is None else f"退出码 {status}"
+    return RuntimeError(f"{message}（{description}，分类 {', '.join(sorted(categories)) or 'unknown'}）")
+
+
+def wait_ready(process, state, message, logs):
     deadline = time.monotonic() + 90
     while time.monotonic() < deadline:
-        require(process.poll() is None, message)
+        if process.poll() is not None:
+            raise startup_failure(message, process, logs)
         try:
             port = int((state / "automation.port").read_text())
             if json.loads(request(port, "/health")).get("ok") is True:
@@ -62,10 +95,10 @@ def wait_ready(process, state, message):
         except (OSError, ValueError):
             pass
         time.sleep(0.3)
-    raise RuntimeError(message)
+    raise startup_failure(message, process, logs)
 
 
-def smoke(host, resources, work):
+def smoke(host, resources, work, identifier):
     host, resources, work = host.resolve(), resources.resolve(), work.resolve()
     state = work / "state"
     state.mkdir()
@@ -74,6 +107,12 @@ def smoke(host, resources, work):
     mcp = resources / "runtime" / ("iquops-mcp" + suffix)
     env = {key: value for key, value in os.environ.items() if not key.startswith("IQUOPS_")}
     env["IQUOPS_STATE_DIR"] = str(state)
+    host_log = work / "desktop.log"
+    host_logs = [host_log]
+    if sys.platform == "linux":
+        cache = work / "cache"
+        env["XDG_CACHE_HOME"] = str(cache)
+        host_logs.append(cache / identifier / "cef" / "cef.log")
     owner_key = secrets.token_hex(32)
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
@@ -88,8 +127,9 @@ def smoke(host, resources, work):
         "IQUOPS_REPOSITORY_ROOT": str(resources),
         "IQUOPS_FRONTEND_DIR": str(resources / "client"),
     }
-    with running(server, fixture_env, work / "provision.log") as fixture:
-        port = wait_ready(fixture, state, "随包授权服务启动失败")
+    provision_log = work / "provision.log"
+    with running(server, fixture_env, provision_log) as fixture:
+        port = wait_ready(fixture, state, "随包授权服务启动失败", [provision_log])
         grant = {"name": "Release verification", "permissions": [
             {"command": "templates_list", "mode": "direct", "targets": []}
         ]}
@@ -98,9 +138,8 @@ def smoke(host, resources, work):
         require(Path(client["command"]) == mcp, "MCP 授权返回的程序与安装包不符")
         require(Path(client["env"]["IQUOPS_STATE_DIR"]) == state, "MCP 配置指向错误的状态目录")
     (state / "automation.port").unlink(missing_ok=True)
-    host_log = work / "desktop.log"
     with running(host, env, host_log) as desktop:
-        port = wait_ready(desktop, state, "安装后的桌面宿主未启动 API")
+        port = wait_ready(desktop, state, "安装后的桌面宿主未启动 API", host_logs)
         require(b"iQuji Ops" in request(port, "/"), "桌面入口没有提供产品页面")
         expected = {"worker.started", "desktop.window_ready"}
         deadline = time.monotonic() + 45
@@ -113,9 +152,11 @@ def smoke(host, resources, work):
                     continue
             if expected <= observed:
                 break
-            require(desktop.poll() is None, "桌面进程提前退出")
+            if desktop.poll() is not None:
+                raise startup_failure("桌面进程提前退出", desktop, host_logs)
             time.sleep(0.25)
-        require(expected <= observed, "窗口或 Worker 未就绪")
+        if not expected <= observed:
+            raise startup_failure("窗口或 Worker 未就绪", desktop, host_logs)
         client_env = env | client["env"]
         def call(command):
             return subprocess.run([mcp, "call", command], env=client_env,

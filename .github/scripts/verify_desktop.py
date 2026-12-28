@@ -11,6 +11,7 @@ import platform
 import plistlib
 import re
 import shutil
+import stat
 import subprocess
 import tarfile
 import tempfile
@@ -72,6 +73,30 @@ def linux_arch(file):
 def windows_host(install_dir):
     # NSIS 安装目录可能还包含 CEF 辅助程序。按 Cargo 声明的主程序名精确定位。
     return exactly_one(install_dir.glob("iquops-desktop.exe"), "无法确定 Windows 桌面宿主")
+
+
+def verify_linux_host(host, config):
+    binary = host.resolve(strict=True)
+    expected = Path("/usr/share") / config["productName"] / host.name
+    require(host.is_symlink() and binary == expected, "Linux 桌面入口未指向已安装的 CEF 宿主")
+    library = binary.with_name("libcef.so")
+    require(library.is_file() and not library.is_symlink(), "Linux 桌面宿主缺少同目录 CEF 库")
+
+    # Debian 包必须保留原生沙箱助手的归属和执行权限。
+    helper = binary.with_name("chrome-sandbox")
+    metadata = helper.lstat() if helper.exists() else None
+    require(metadata is not None and stat.S_ISREG(metadata.st_mode)
+            and metadata.st_uid == metadata.st_gid == 0 and stat.S_IMODE(metadata.st_mode) == 0o4755,
+            "Linux CEF 沙箱助手应为 root:root 的 4755 普通文件")
+
+    result = subprocess.run(["ldd", binary], capture_output=True, text=True,
+                            env=os.environ | {"LC_ALL": "C"})
+    require(result.returncode == 0 and "=> not found" not in result.stdout,
+            "Linux 桌面宿主存在无法解析的动态库")
+    loaded = re.findall(r"^\s*libcef\.so\s+=>\s+(.+?)\s+\(0x[0-9a-f]+\)\s*$",
+                        result.stdout, re.MULTILINE)
+    require(len(loaded) == 1 and Path(loaded[0]).resolve() == library,
+            "Linux 桌面宿主未链接安装包内的 CEF 库")
 
 
 # Tauri CLI 3.0.0-alpha.7 内嵌的 Linux x64 GStreamer 插件。升级后须重新核对上游文件。
@@ -152,6 +177,7 @@ def installed(package, work, config):
         entries = [Path(s) for s in output("dpkg-query", "-L", package_name).splitlines()]
         host = exactly_one((p for p in entries if p.parent == Path("/usr/bin") and p.is_file()),
                            "无法唯一确定 Linux 桌面宿主")
+        verify_linux_host(host, config)
         contract = exactly_one((p for p in entries if p.parts[-3:] == ("config", "app", "app.json")),
                                "无法确定 Linux 资源目录")
         yield host, contract.parents[2]
@@ -287,7 +313,7 @@ def main():
             sanitize_linux_package(package, work)
         with installed(package, work, config) as (host, resources):
             verify_resources(host, resources, config)
-            smoke(host, resources, work)
+            smoke(host, resources, work, config["identifier"])
     destination = Path("dist-release")
     require(not destination.is_symlink() and destination.is_dir() and not any(destination.iterdir()),
             "暂存目录必须是本次作业准备的空目录")
