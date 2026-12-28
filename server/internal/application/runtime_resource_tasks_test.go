@@ -74,24 +74,29 @@ func TestLegacyTraefikActionsCannotBypassGatewayLifecycle(t *testing.T) {
 	}
 }
 
-func TestSwarmDepartureRejectsStoppedPluginInstance(t *testing.T) {
-	state := domain.State{
-		Servers:         []domain.Object{{"id": "server-one"}},
-		PluginInstances: []domain.Object{{"id": "gateway-one", "serverId": "server-one", "pluginId": "iquops-tinyslb", "status": "stopped"}},
-	}
-	impact, err := swarmUninstallReferenceImpact(state, "server-one", "")
-	if err == nil || err.Error() != "SWARM_UNINSTALL_BLOCKED_PLUGIN" || impact.Counts["pluginInstance"] != 1 {
-		t.Fatal("停止的实例仍依赖 Swarm，退出必须阻断", impact, err)
+func TestSwarmDepartureDoesNotAffectStandaloneDockerPlugins(t *testing.T) {
+	for _, id := range []string{"iquops-tinyslb", "iquops-frps", "iquops-cert"} {
+		state := domain.State{Servers: []domain.Object{{"id": "server-one"}}, PluginInstances: []domain.Object{{"id": "instance", "serverId": "server-one", "pluginId": id, "status": "stopped"}}}
+		impact, err := swarmUninstallReferenceImpact(state, "server-one", "")
+		if err != nil || impact.Counts["pluginInstance"] != 0 || !instanceUsesEnvironment(state, state.PluginInstances[0], "docker") {
+			t.Fatal("独立容器只应占用 Docker", id, impact, err)
+		}
 	}
 }
 
-func TestSwarmDepartureProtectsPersistedGatewayAndGenerationWithoutMetrics(t *testing.T) {
+func TestSwarmDepartureIgnoresGatewayContainer(t *testing.T) {
+	state := domain.State{Servers: []domain.Object{{"id": "server-one"}}, Applications: []domain.Object{{"deploymentLocation": domain.Object{"runtimeKind": "docker", "deploymentManagerServerId": "server-one"}}}, GatewayRoutes: []domain.GatewayRoute{{ID: "route", ServerID: "server-one", Applied: domain.GatewayRouteRevision{Revision: "current"}}}}
+	if _, err := swarmUninstallReferenceImpact(state, "server-one", ""); err != nil {
+		t.Fatal("独立网关容器不应阻止退出 Swarm", err)
+	}
+}
+
+func TestSwarmDepartureProtectsPersistedDeploymentAndGenerationWithoutMetrics(t *testing.T) {
 	for _, scenario := range []struct {
 		name  string
 		state domain.State
 	}{
-		{"网关已生效路由", domain.State{Routes: []domain.Object{{"lastApplied": domain.Object{"gatewayServerId": "server-one"}}}}},
-		{"部署管理节点", domain.State{Applications: []domain.Object{{"deploymentLocation": domain.Object{"deploymentManagerServerId": "server-one"}}}}},
+		{"部署管理节点", domain.State{Applications: []domain.Object{{"deploymentLocation": domain.Object{"runtimeKind": "swarm", "deploymentManagerServerId": "server-one"}}}}},
 		{"保留旧代节点", domain.State{Applications: []domain.Object{{"deploymentGenerations": domain.Object{"previous": domain.Object{"services": []domain.Object{{"serverId": "server-one"}}}}}}}},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {

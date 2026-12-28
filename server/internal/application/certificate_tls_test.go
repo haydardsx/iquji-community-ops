@@ -6,44 +6,11 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
-	"encoding/json"
 	"math/big"
 	"net"
 	"testing"
 	"time"
 )
-
-func TestCertificateProbeRequestsOneCertificateCoveringAllDomains(t *testing.T) {
-	hosts := []string{"api.example.test", "web.example.test"}
-	content, err := buildCertificateProbeConfig("certificate_probe_one", CertificateVerifyInput{Domains: hosts, ResolverName: "managed", HTTPPort: 80})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var config struct {
-		HTTP struct {
-			Routers map[string]struct {
-				TLS struct {
-					Domains []struct {
-						Main string
-						Sans []string
-					}
-				}
-			}
-		}
-	}
-	if err := json.Unmarshal(content, &config); err != nil {
-		t.Fatal(err)
-	}
-	if len(config.HTTP.Routers) != 2 {
-		t.Fatal("每个主机名都需要触发 TLS 路由")
-	}
-	for _, name := range []string{"certificate_probe_one-0", "certificate_probe_one-1"} {
-		router, ok := config.HTTP.Routers[name]
-		if !ok || len(router.TLS.Domains) != 1 || router.TLS.Domains[0].Main != hosts[0] || len(router.TLS.Domains[0].Sans) != 1 || router.TLS.Domains[0].Sans[0] != hosts[1] {
-			t.Fatal("多域名申请未形成相同 SAN 集合或路由名称冲突")
-		}
-	}
-}
 
 func TestCertificateTLSRejectsUntrustedExpiredAndWrongHostname(t *testing.T) {
 	public, key, err := ed25519.GenerateKey(rand.Reader)

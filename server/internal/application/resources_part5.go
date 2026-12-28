@@ -83,17 +83,6 @@ func numericValue(value any) (float64, bool) {
 	}
 }
 
-func placementServerIDs(config domain.Object) []string {
-	switch placement := config["placement"].(type) {
-	case domain.Object:
-		return objectStringSlice(placement["eligibleServerIds"])
-	case map[string]any:
-		return objectStringSlice(placement["eligibleServerIds"])
-	default:
-		return []string{}
-	}
-}
-
 func firstString(values []string) string {
 	if len(values) == 0 {
 		return ""
@@ -131,8 +120,6 @@ func SlugPrefix(name string) string {
 		return "ingress"
 	case "release-plans", "release_plans":
 		return "rel"
-	case "routes":
-		return "route"
 	}
 	return "obj"
 }

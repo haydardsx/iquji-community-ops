@@ -63,6 +63,9 @@ func (r *Runtime) ServerSharedEnvironment(ctx context.Context, serverID string) 
 		}
 		resource := domain.Object{"id": resourceID, "name": name, "capability": capability, "manager": "host", "scope": scope, "status": sharedEnvironmentStatus(metrics, component), "version": stringValue(metrics["dockerVersion"]), "ownership": ownership, "members": resourceMembers, "users": users,
 			"maintenance": domain.Object{"canRemove": false, "reasonCodes": reasons, "affectedServerIds": ids}}
+		if source := environmentInstallationSource(server, component); source != nil {
+			resource["installationSource"] = source
+		}
 		if component == "swarm" {
 			resource["clusterId"], resource["role"] = clusterID, firstNonEmptyString(stringValue(metrics["swarmRole"]), "unknown")
 		}
@@ -100,31 +103,36 @@ func sharedEnvironmentUsers(state domain.State, serverIDs []string, component st
 		}
 	}
 	for _, instance := range state.PluginInstances {
-		if instance["pluginId"] == "iquops-health" && !monitoringPluginLegacyService(instance) {
-			continue
-		}
 		id := stringValue(instance["serverId"])
-		if !slices.Contains(serverIDs, id) || component == "swarm" && instance["pluginId"] == "iquops-deploy" && deploymentPluginRole(objectMapFromAny(instance["config"])) == "build" {
+		if !slices.Contains(serverIDs, id) {
 			continue
 		}
-		name := stringValue(instance["pluginId"])
-		if manifest, err := pluginManifest(pluginPackage(state, stringValue(instance["packageId"]))); err == nil {
-			name = manifest.Name
+		manifest := instanceEnvironmentManifest(state, instance)
+		if !manifestUsesEnvironment(instance, manifest, component) {
+			continue
 		}
-		if instance["pluginId"] == "iquops-health" {
-			name = "历史健康服务"
-		}
+		name := firstNonEmptyString(manifest.Name, stringValue(instance["pluginId"]))
 		add(domain.Object{"kind": "plugin", "id": instance["id"], "name": name, "pluginId": instance["pluginId"], "instanceId": instance["id"], "serverId": id, "resourceId": pluginServiceName(instance)})
 	}
 	for _, serverID := range serverIDs {
 		for _, reason := range calculateServerReferenceImpact(state, serverID).Reasons {
+			// 关联只描述 DNS 解析目标，只有转发和跳转规则会使用网关容器。
+			if reason["code"] == "SERVER_REFERENCED_BY_DOMAIN" {
+				continue
+			}
+			if component == "swarm" {
+				switch reason["code"] {
+				case "SERVER_REFERENCED_BY_TUNNEL", "SERVER_HAS_ACTIVE_TUNNEL_RUN", "SERVER_REFERENCED_BY_ROUTE_GATEWAY":
+					continue
+				}
+				if reason["field"] == "buildServerId" {
+					continue
+				}
+			}
 			kind, id := stringValue(reason["resourceKind"]), stringValue(reason["resourceId"])
 			name, reference := stringValue(reason["resourceName"]), id
 			switch kind {
 			case "applicationDeploymentConfig":
-				if component == "swarm" && reason["field"] == "buildServerId" {
-					continue
-				}
 				cfg := findObject(state.ApplicationDeploymentConfigs, id)
 				if cfg == nil {
 					cfg = findObjectBy(state.ApplicationDeploymentConfigs, "applicationId", id)
@@ -150,7 +158,7 @@ func sharedEnvironmentUsers(state domain.State, serverIDs []string, component st
 					}
 				}
 				kind = "tunnel"
-			case "route", "domain", "jenkinsAccess":
+			case "gateway_route", "domain", "jenkinsAccess":
 				name, kind = firstNonEmptyString(name, id), "gateway"
 			default:
 				continue
@@ -160,18 +168,62 @@ func sharedEnvironmentUsers(state domain.State, serverIDs []string, component st
 			}
 		}
 	}
+	addPersistedEnvironmentUsers(state, serverIDs, component, add)
+	sort.Slice(users, func(i, j int) bool { return deploymentDigest(users[i]) < deploymentDigest(users[j]) })
+	return users
+}
+
+// 探测缓存与计划都可能先于现场清理。只投影服务器和代际标识，不复制配置或路由内容。
+func addPersistedEnvironmentUsers(state domain.State, serverIDs []string, component string, add func(domain.Object)) {
+	plans := make(map[string]domain.Object, len(state.ReleasePlans))
+	for _, plan := range state.ReleasePlans {
+		if id := stringValue(plan["id"]); id != "" {
+			plans[id] = plan
+		}
+	}
 	for _, app := range state.Applications {
+		id := stringValue(app["id"])
+		if id == "" {
+			continue
+		}
+		name := firstNonEmptyString(stringValue(app["name"]), id)
+		record := func(serverID, reference string) {
+			if serverID != "" && slices.Contains(serverIDs, serverID) {
+				add(domain.Object{"kind": "application", "id": id, "name": name, "serverId": serverID, "resourceId": firstNonEmptyString(reference, id)})
+			}
+		}
+		collect := func(snapshot domain.Object, reference string) {
+			record(stringValue(snapshot["deploymentManagerServerId"]), reference)
+			for _, service := range objectSlice(snapshot["services"]) {
+				record(stringValue(service["serverId"]), reference)
+			}
+		}
+		for _, snapshot := range []domain.Object{objectMapFromAny(app["deploymentLocation"]), objectMapFromAny(app["runtimeSnapshot"])} {
+			config := objectMapFromAny(snapshot["config"])
+			if component == "swarm" && firstNonEmptyString(stringValue(snapshot["runtimeKind"]), stringValue(config["runtimeKind"])) == runtimeKindDocker {
+				continue
+			}
+			reference := firstNonEmptyString(stringValue(snapshot["releasePlanId"]), stringValue(config["releasePlanId"]))
+			collect(snapshot, reference)
+			collect(config, reference)
+		}
 		generations := objectMapFromAny(app["deploymentGenerations"])
 		for _, field := range []string{"current", "previous", "pending"} {
 			generation := objectMapFromAny(generations[field])
-			plan := findObject(state.ReleasePlans, stringValue(generation["id"]))
-			for _, serverID := range serverIDs {
-				if plan != nil && applicationConfigReferencesServer(releasePlanRuntimeConfig(plan), serverID) {
-					add(domain.Object{"kind": "application", "id": app["id"], "name": app["name"], "serverId": serverID, "resourceId": stringValue(plan["id"])})
-				}
+			reference := stringValue(generation["id"])
+			plan := plans[reference]
+			if component == "swarm" && plan != nil && configuredRuntimeKind(plan) == runtimeKindDocker {
+				continue
+			}
+			collect(generation, reference)
+			if plan == nil {
+				continue
+			}
+			collect(plan, reference)
+			collect(objectMapFromAny(plan["buildSnapshot"]), reference)
+			if component == "docker" {
+				record(releasePlanBuildServerID(plan), reference)
 			}
 		}
 	}
-	sort.Slice(users, func(i, j int) bool { return deploymentDigest(users[i]) < deploymentDigest(users[j]) })
-	return users
 }

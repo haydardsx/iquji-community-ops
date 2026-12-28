@@ -1,10 +1,10 @@
 import { IqujiButton, IqujiDropdownMenu, IqujiIconButton } from "@iquji-community/web-component";
 import { IqujiTour } from "@iquji-community/web-component/patterns";
-import { IqujiIcon } from "@iquji-community/web-icons";
 import { useRouter } from "@tanstack/react-router";
 import { useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { workspacePages } from "@/contracts/pages";
 import { useI18n } from "@/shared/i18n";
+import { OpsIcon as IqujiIcon } from "@/shared/ui/ops-icon";
 import {
   bindTutorialHost,
   closeTutorial,

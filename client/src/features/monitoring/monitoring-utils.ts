@@ -116,7 +116,7 @@ export function calculateSystemHealth(
     } else {
       title = `检测到 ${offlineServers} 台主机离线，${offlineAgents + staleAgents} 个探针采集异常`;
       description =
-        "部分受管服务器无法持续上报运行时资源数据，建议检查主机网络或重新安装监控 Agent。";
+        "部分服务器无法持续上报资源数据。请检查主机网络和 Agent 状态，若监控已停用，请重新启用监控。";
     }
   } else if (
     unknownServers > 0 ||

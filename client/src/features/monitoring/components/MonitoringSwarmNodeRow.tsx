@@ -1,11 +1,10 @@
 import { IqujiBadge, IqujiButton } from "@iquji-community/web-component";
-import { IqujiIcon } from "@iquji-community/web-icons";
 import { useNavigate } from "@tanstack/react-router";
-import { useCallback, useState } from "react";
 import { workspacePages } from "@/contracts/pages";
 import { swarmSampleConnectionFacts } from "@/features/servers/swarm-connection";
 import { useI18n } from "@/shared/i18n";
 import { OperationActivityDot } from "@/shared/operations/activity";
+import { RecordSnippet } from "@/shared/ui/record-snippet";
 import type { MonitoringServer } from "../api";
 import type { SwarmNodeRecord, SwarmTaskRecord } from "../swarm-types";
 
@@ -26,17 +25,6 @@ export function MonitoringSwarmNodeRow({
 }: MonitoringSwarmNodeRowProps) {
   const { t } = useI18n();
   const navigate = useNavigate();
-  const [copiedText, setCopiedText] = useState<string | null>(null);
-
-  const handleCopy = useCallback(async (text: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopiedText(text);
-      setTimeout(() => setCopiedText(null), 2000);
-    } catch {
-      // 忽略剪贴板错误
-    }
-  }, []);
 
   const isManager = node.role === "manager";
   const isStale = node.sampleStatus === "stale";
@@ -59,7 +47,14 @@ export function MonitoringSwarmNodeRow({
   );
 
   return (
-    <tr key={node.id || node.hostname}>
+    <tr
+      key={node.id || node.hostname}
+      className={
+        isManager
+          ? "ops-swarm-node-row ops-swarm-node-row--manager"
+          : "ops-swarm-node-row ops-swarm-node-row--worker"
+      }
+    >
       <td>
         <div className="ops-node-server-cell">
           <div className="ops-node-server-title-row">
@@ -102,32 +97,27 @@ export function MonitoringSwarmNodeRow({
           <div className="ops-node-server-sub-row">
             {linkedServer?.publicHost || node.publicHost ? (
               <span className="ops-node-server-ip">
-                {t("monitoring.ip")} {linkedServer?.publicHost || node.publicHost}
+                {t("monitoring.ip")}{" "}
+                <RecordSnippet
+                  inline
+                  value={linkedServer?.publicHost || node.publicHost}
+                  label={t("monitoring.hostAddress")}
+                />
               </span>
             ) : null}
             <span className="ops-node-hostname-tag">
-              {t("monitoring.hostname")} {node.hostname || "—"}
+              {t("monitoring.hostname")}{" "}
+              <RecordSnippet inline value={node.hostname} label={t("swarm.colNode")} />
             </span>
             <span className="ops-node-id-group">
-              <span className="ops-node-id-tag">
-                {t("monitoring.nodeId")} {node.id ? node.id.slice(0, 10) : "—"}
-              </span>
-              {node.id ? (
-                <IqujiButton
-                  compact
-                  variant="ghost"
-                  type="button"
-                  className="ops-copy-mini-btn"
-                  onClick={() => void handleCopy(node.id ?? "")}
-                  title={copiedText === node.id ? t("common.copied") : t("monitoring.copyNodeId")}
-                >
-                  <IqujiIcon
-                    decorative
-                    name={copiedText === node.id ? "check" : "copy"}
-                    size={11}
-                  />
-                </IqujiButton>
-              ) : null}
+              {t("monitoring.nodeId")}
+              <RecordSnippet
+                inline
+                alwaysCopy
+                value={node.id}
+                label={t("monitoring.nodeIdentifier")}
+                truncateLength={14}
+              />
             </span>
           </div>
         </div>
@@ -157,9 +147,10 @@ export function MonitoringSwarmNodeRow({
       </td>
       <td>
         <div className="ops-node-status-cell">
-          <span
-            className="ops-status-dot"
-            data-tone={
+          <IqujiBadge
+            variant="dot"
+            aria-hidden="true"
+            tone={
               isStale
                 ? "warning"
                 : isUnverified
@@ -187,7 +178,13 @@ export function MonitoringSwarmNodeRow({
       </td>
       <td>
         <span className="ops-swarm-mono-text">
-          {node.engineVersion ? `v${node.engineVersion}` : "—"}
+          {node.engineVersion ? "v" : null}
+          <RecordSnippet
+            inline
+            value={node.engineVersion}
+            truncateLength={12}
+            label={t("swarm.colEngine")}
+          />
         </span>
       </td>
       <td>
@@ -203,15 +200,28 @@ export function MonitoringSwarmNodeRow({
                     key={task.id}
                     className="ops-node-task-chip"
                     data-tone={isRunning ? "success" : "warning"}
-                    title={`${task.serviceName || "task"} · ID: ${task.id?.slice(0, 10)}`}
                   >
-                    <span
-                      className="ops-status-dot"
-                      data-tone={isRunning ? "success" : "warning"}
+                    <IqujiBadge
+                      variant="dot"
+                      aria-hidden="true"
+                      tone={isRunning ? "success" : "warning"}
                     />
-                    <span className="ops-node-task-chip__name">
-                      {task.serviceName || task.id?.slice(0, 8)}
-                    </span>
+                    {task.serviceName && (
+                      <RecordSnippet
+                        inline
+                        className="ops-node-task-chip__name"
+                        value={task.serviceName}
+                        label={t("projects.serviceName")}
+                      />
+                    )}
+                    {task.id && (
+                      <RecordSnippet
+                        inline
+                        value={task.id}
+                        label={t("swarm.colTaskId")}
+                        truncateLength={10}
+                      />
+                    )}
                     <span className="ops-node-task-chip__state">
                       {task.currentState || "unknown"}
                     </span>

@@ -12,7 +12,7 @@ func TestReleasePlanPreviewBlockedErrorKeepsStableCodeAndSafeCheckDetails(t *tes
 		Checks: []domain.CheckItem{
 			{
 				Code: "SWARM_CLUSTER_MISMATCH", Outcome: domain.CheckOutcomeFailed, Blocking: true,
-				Details: domain.Object{
+				Details: domain.Object{"runtimeKind": "swarm",
 					"deploymentManagerServerId": "srv_gateway", "deploymentManagerServerName": "网关",
 					"deploymentClusterId": "cluster_one", "serverClusterId": "cluster_two",
 					"secretValue": "must-not-leak", "configSnapshot": domain.Object{"password": "secret"},

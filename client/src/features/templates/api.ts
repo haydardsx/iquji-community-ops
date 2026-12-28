@@ -21,6 +21,7 @@ export type TemplateInstallPreview = {
       serverId: string;
       status: string;
       packageSnapshot: { id: string };
+      action?: string;
       permissions: string[] | null;
     }[];
   };

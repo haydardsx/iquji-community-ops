@@ -50,14 +50,20 @@ func pickDeploymentFields(src domain.Object, keys ...string) domain.Object {
 func deploymentConfigSnapshot(state domain.State, config domain.Object) (domain.Object, []string) {
 	config = domain.CloneObjectWithoutUserReferences(config)
 	missing := []string{}
-	result := domain.Object{}
+	result := pickDeploymentFields(config, "releaseStrategy", "readiness", "coexistenceConfirmed")
+	if kind := stringValue(config["runtimeKind"]); kind != "" {
+		result["runtimeKind"] = kind
+	}
+	if kind := stringValue(config["sourceKind"]); kind != "" {
+		result["sourceKind"] = kind
+	}
 	remap := func(id string) string {
 		if s := findObject(state.Servers, id); s != nil {
 			return remoteDeploymentServerID(s)
 		}
 		return id
 	}
-	for _, key := range []string{"deploymentManagerServerId", "gatewayServerId", "buildServerId"} {
+	for _, key := range []string{"deploymentManagerServerId", "buildServerId"} {
 		if v := stringValue(config[key]); v != "" {
 			result[key] = remap(v)
 		}
@@ -69,23 +75,25 @@ func deploymentConfigSnapshot(state domain.State, config domain.Object) (domain.
 	}
 	result["sourceConfig"] = portableSource
 	swarm := objectMapFromAny(config["swarmRuntime"])
-	portableSwarm := pickDeploymentFields(swarm, "containerPort", "publishedPort", "overlayNetwork", "ports", "volumes", "command", "shellEntrypoint", "initializeCommand", "healthCommand", "logCommand", "updateConfig", "rollbackConfig", "releaseStrategy", "readiness", "coexistenceConfirmed")
+	portableSwarm := pickDeploymentFields(swarm, "overlayNetwork", "replicas", "updateConfig", "rollbackConfig")
+	container := objectMapFromAny(config["containerConfig"])
+	portableContainer := pickDeploymentFields(container, "command", "shellEntrypoint", "initializeCommand", "healthCommand", "logCommand")
 	services := []domain.Object{}
-	for _, s := range objectSlice(swarm["services"]) {
-		service := pickDeploymentFields(s, "slotKey", "serviceName", "replicas", "publishedPort")
+	for _, s := range objectSlice(config["services"]) {
+		service := pickDeploymentFields(s, "slotKey", "serviceName")
 		if id := stringValue(s["serverId"]); id != "" {
 			service["serverId"] = remap(id)
 		}
 		services = append(services, service)
 	}
-	portableSwarm["services"] = services
+	result["services"] = services
 	for key, allowed := range map[string][]string{"ports": {"name", "protocol", "targetPort", "publishedPort"}, "volumes": {"name", "target"}} {
-		if _, ok := swarm[key]; ok {
+		if _, ok := container[key]; ok {
 			rows := []domain.Object{}
-			for _, v := range objectSlice(swarm[key]) {
+			for _, v := range objectSlice(container[key]) {
 				rows = append(rows, pickDeploymentFields(v, allowed...))
 			}
-			portableSwarm[key] = rows
+			portableContainer[key] = rows
 		}
 	}
 	for _, key := range []string{"updateConfig", "rollbackConfig"} {
@@ -93,12 +101,15 @@ func deploymentConfigSnapshot(state domain.State, config domain.Object) (domain.
 			portableSwarm[key] = pickDeploymentFields(objectMapFromAny(raw), "parallelism", "order", "failureAction")
 		}
 	}
-	result["swarmRuntime"] = portableSwarm
+	result["containerConfig"] = portableContainer
+	if configuredRuntimeKind(config) == runtimeKindSwarm {
+		result["swarmRuntime"] = portableSwarm
+	}
 	for _, commands := range []struct {
 		obj    domain.Object
 		prefix string
 		fields []string
-	}{{portableSource, "sourceConfig", []string{"command"}}, {portableSwarm, "swarmRuntime", []string{"command", "initializeCommand", "healthCommand", "logCommand"}}} {
+	}{{portableSource, "sourceConfig", []string{"command"}}, {portableContainer, "containerConfig", []string{"command", "initializeCommand", "healthCommand", "logCommand"}}} {
 		for _, k := range commands.fields {
 			if args, ok := stringArguments(commands.obj[k]); ok {
 				for _, arg := range args {
@@ -113,13 +124,6 @@ func deploymentConfigSnapshot(state domain.State, config domain.Object) (domain.
 				}
 			}
 		}
-	}
-	if placement := objectMapFromAny(config["placement"]); len(placement) > 0 {
-		ids := []string{}
-		for _, id := range objectStringSlice(placement["eligibleServerIds"]) {
-			ids = append(ids, remap(id))
-		}
-		result["placement"] = domain.Object{"eligibleServerIds": ids}
 	}
 	for _, group := range []string{"environmentVariables", "outputVariables"} {
 		vars := []domain.Object{}
@@ -184,7 +188,10 @@ func decodeDeploymentManifest(raw, appID string) (domain.Object, error) {
 	if !sameManifestFields(cfg, safe) {
 		return nil, errors.New("DEPLOYMENT_MANIFEST_INVALID")
 	}
-	if err := validateContainerRuntime(objectMapFromAny(safe["swarmRuntime"])); err != nil {
+	if err := validateRuntimeKind(safe); err != nil {
+		return nil, errors.New("DEPLOYMENT_MANIFEST_INVALID")
+	}
+	if err := validateContainerRuntime(deploymentRuntime(safe)); err != nil {
 		return nil, err
 	}
 	if mgr := stringValue(doc["deploymentManagerServerId"]); mgr != "" && !deploymentID(mgr) {

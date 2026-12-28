@@ -5,11 +5,12 @@ import {
   IqujiEmptyState,
   IqujiLoadingState,
 } from "@iquji-community/web-component";
-import { IqujiIcon } from "@iquji-community/web-icons";
 import { useNavigate } from "@tanstack/react-router";
-import { useCallback, useMemo, useState } from "react";
+import { useMemo } from "react";
 import { workspacePages } from "@/contracts/pages";
 import { useI18n } from "@/shared/i18n";
+import { OpsIcon as IqujiIcon } from "@/shared/ui/ops-icon";
+import { RecordSnippet } from "@/shared/ui/record-snippet";
 import type { MonitoringServer, SwarmOverview } from "../api";
 import type {
   SwarmNetworkRecord,
@@ -32,17 +33,6 @@ export function MonitoringSwarmView({
 }) {
   const { t } = useI18n();
   const navigate = useNavigate();
-  const [copiedText, setCopiedText] = useState<string | null>(null);
-
-  const handleCopy = useCallback(async (text: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopiedText(text);
-      setTimeout(() => setCopiedText(null), 2000);
-    } catch {
-      // 忽略剪贴板错误
-    }
-  }, []);
 
   const rawNodes = (swarm.nodes ?? []) as unknown as SwarmNodeRecord[];
   const rawServices = (swarm.services ?? []) as unknown as SwarmServiceRecord[];
@@ -314,40 +304,33 @@ export function MonitoringSwarmView({
                     <tr key={service.id || service.name}>
                       <td>
                         <div className="ops-service-cell">
-                          <span className="ops-service-name">{service.name || "—"}</span>
+                          <RecordSnippet
+                            inline
+                            className="ops-service-name"
+                            value={service.name}
+                            label={t("projects.serviceName")}
+                          />
                           {service.id ? (
                             <span className="ops-service-id-sub">
-                              ID: {service.id.slice(0, 10)}
+                              ID{" "}
+                              <RecordSnippet
+                                inline
+                                value={service.id}
+                                label={t("monitoring.serviceIdentifier")}
+                                truncateLength={12}
+                              />
                             </span>
                           ) : null}
                         </div>
                       </td>
                       <td>
-                        <div className="ops-service-image-cell">
-                          <span className="ops-service-image-text" title={service.image}>
-                            {service.image || "—"}
-                          </span>
-                          {service.image ? (
-                            <IqujiButton
-                              compact
-                              variant="ghost"
-                              type="button"
-                              className="ops-copy-mini-btn"
-                              onClick={() => handleCopy(service.image ?? "")}
-                              title={
-                                copiedText === service.image
-                                  ? t("common.copied")
-                                  : t("monitoring.copyImage")
-                              }
-                            >
-                              <IqujiIcon
-                                decorative
-                                name={copiedText === service.image ? "check" : "copy"}
-                                size={11}
-                              />
-                            </IqujiButton>
-                          ) : null}
-                        </div>
+                        <RecordSnippet
+                          inline
+                          alwaysCopy
+                          value={service.image}
+                          label={t("swarm.colImage")}
+                          truncateLength={18}
+                        />
                       </td>
                       <td>
                         <div className="ops-service-replicas-cell">
@@ -396,8 +379,13 @@ export function MonitoringSwarmView({
                     <tr key={net.id || net.name}>
                       <td>
                         <div className="ops-swarm-net-name-cell">
-                          <span className="ops-status-dot" data-tone="success" />
-                          <span className="ops-swarm-net-name">{net.name || "—"}</span>
+                          <IqujiBadge variant="dot" aria-hidden="true" tone="success" />
+                          <RecordSnippet
+                            inline
+                            className="ops-swarm-net-name"
+                            value={net.name}
+                            label={t("swarm.colNetworkName")}
+                          />
                         </div>
                       </td>
                       <td>
@@ -407,31 +395,13 @@ export function MonitoringSwarmView({
                         </div>
                       </td>
                       <td>
-                        <div className="ops-swarm-net-id-cell">
-                          <span className="ops-swarm-mono-text">
-                            {net.id ? net.id.slice(0, 10) : "—"}
-                          </span>
-                          {net.id ? (
-                            <IqujiButton
-                              compact
-                              variant="ghost"
-                              type="button"
-                              className="ops-copy-mini-btn"
-                              onClick={() => handleCopy(net.id ?? "")}
-                              title={
-                                copiedText === net.id
-                                  ? t("common.copied")
-                                  : t("monitoring.copyNetworkId")
-                              }
-                            >
-                              <IqujiIcon
-                                decorative
-                                name={copiedText === net.id ? "check" : "copy"}
-                                size={11}
-                              />
-                            </IqujiButton>
-                          ) : null}
-                        </div>
+                        <RecordSnippet
+                          inline
+                          alwaysCopy
+                          value={net.id}
+                          label={t("swarm.colNetworkId")}
+                          truncateLength={12}
+                        />
                       </td>
                     </tr>
                   ))}

@@ -1,0 +1,10 @@
+{
+  "productName": "iQuji-Ops",
+  "bundle": {
+    "linux": {
+      "deb": {
+        "desktopTemplate": "build_support/linux.desktop"
+      }
+    }
+  }
+}

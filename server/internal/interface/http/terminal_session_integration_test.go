@@ -267,7 +267,7 @@ func TestTerminalWebSocketSSHAcrossNodes(t *testing.T) {
 			s.SecretAssets = append(s.SecretAssets, domain.Object{"id": id + "_key", "purpose": "deployment_server", "assetType": "ssh_key", "secretRef": id + "_ref"})
 		}
 		s.Applications = []domain.Object{{"id": "app", "projectId": "project"}}
-		s.ApplicationDeploymentConfigs = []domain.Object{{"applicationId": "app", "deploymentManagerServerId": "manager", "deploymentClusterId": "cluster"}}
+		s.ApplicationDeploymentConfigs = []domain.Object{{"runtimeKind": "swarm", "applicationId": "app", "deploymentManagerServerId": "manager", "deploymentClusterId": "cluster"}}
 		return nil
 	})
 	if err != nil {

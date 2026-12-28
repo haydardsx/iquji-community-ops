@@ -1,4 +1,8 @@
 export const zhCNSecrets = {
+  "secrets.basicInfo": "基本信息",
+  "secrets.credentialMeta": "CREDENTIAL",
+  "secrets.usageBound": "BOUND",
+  "secrets.readOnlyMetadata": "只读元数据",
   "secrets.technicalDetails": "技术资料",
   "secrets.usageTitle": "使用位置",
   "secrets.chooseTags": "选择标签，可多选",
@@ -25,6 +29,14 @@ export const zhCNSecrets = {
   "secrets.tagFilterSummary": "已筛选当前标签下的 {count} 项凭据。",
   // 密钥与凭据管理
   "secrets.credentialValue": "凭据值",
+  "secrets.createNamePlaceholder": "例如：生产网关 SSH 密钥",
+  "secrets.createValuePlaceholder": "粘贴私钥、密码或访问令牌...",
+  "secrets.detectedSshKey": "已识别 SSH 私钥",
+  "secrets.detectedToken": "已识别访问令牌",
+  "secrets.supportedFormats": "支持",
+  "secrets.characters": "字符",
+  "secrets.multiSelectHint": "可多选",
+  "secrets.createRemarkPlaceholder": "补充用途、环境或轮换说明（可选）",
   "secrets.emptyRegistryDesc": "添加镜像仓库密码或令牌，然后在 Git 应用的发布配置中选择。",
   "secrets.sectionRegistryApps": "推送镜像的应用",
   "secrets.noRegistryApps": "尚无应用使用此凭据推送镜像。",

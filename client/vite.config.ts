@@ -13,13 +13,15 @@ export default defineConfig({
     webNotices(),
     {
       name: "ops-theme-prepaint",
-      transformIndexHtml: () => [
-        {
-          tag: "script",
-          children: createIqujiThemePrepaintScript(opsTheme),
-          injectTo: "head-prepend",
-        },
-      ],
+      transformIndexHtml() {
+        return [
+          {
+            tag: "script",
+            children: createIqujiThemePrepaintScript(opsTheme),
+            injectTo: "head-prepend",
+          },
+        ];
+      },
     },
   ],
   resolve: {
@@ -46,6 +48,7 @@ export default defineConfig({
         target: process.env.IQUOPS_API_PROXY_TARGET ?? "http://127.0.0.1:3001",
         changeOrigin: false,
         ws: true,
+        rewrite: (path) => path.replace(/^\/api(?=\/|$)/, ""),
       },
     },
   },

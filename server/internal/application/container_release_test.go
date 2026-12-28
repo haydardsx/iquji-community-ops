@@ -28,7 +28,7 @@ func TestApplicationTemplatesCreateIndependentDrafts(t *testing.T) {
 			t.Fatal(err)
 		}
 		cfg := findObjectBy(state.ApplicationDeploymentConfigs, "applicationId", stringValue(app["id"]))
-		swarm := objectMapFromAny(cfg["swarmRuntime"])
+		swarm := deploymentRuntime(cfg)
 		if _, err := validateApplicationSourceConfig(objectMapFromAny(cfg["sourceConfig"])); err != nil {
 			t.Fatal(id, err)
 		}
@@ -41,7 +41,7 @@ func TestApplicationTemplatesCreateIndependentDrafts(t *testing.T) {
 				wantPort, wantSlots = 3000, 2
 			}
 			source := objectMapFromAny(cfg["sourceConfig"])
-			if source["provider"] != "git" || source["ref"] != "main" || source["jenkinsfilePath"] != "Jenkinsfile" || numberValue(swarm["containerPort"]) != wantPort || len(objectSlice(swarm["services"])) != wantSlots || len(objectSlice(cfg["environmentVariables"])) < 3 || len(state.Tasks) != 0 {
+			if source["provider"] != "git" || source["ref"] != "main" || source["jenkinsfilePath"] != "Jenkinsfile" || numberValue(findObjectBy(objectSlice(swarm["ports"]), "name", "web")["targetPort"]) != wantPort || len(objectSlice(swarm["services"])) != wantSlots || len(objectSlice(cfg["environmentVariables"])) < 3 || len(state.Tasks) != 0 {
 				t.Fatal(id, "演示模板缺少 Git 配置、运行槽位或变量")
 			}
 			if err := validateApplicationTemplate(tmpl); err != nil {
@@ -55,15 +55,7 @@ func TestApplicationTemplatesCreateIndependentDrafts(t *testing.T) {
 		if len(state.Tasks) != 0 {
 			t.Fatal("实例化模板不应调度远端工作")
 		}
-		if id == "gitea" {
-			name, e := routeHTTPPort(swarm, "")
-			if e != nil || name == "" {
-				t.Fatal(id, e)
-			}
-			if _, e = routeHTTPPort(swarm, "ssh"); e == nil {
-				t.Fatal("原生 TCP 端口不能发布 HTTP 路由")
-			}
-		}
+
 	}
 	if err := r.DeleteObject(ctx, "projects", domain.BuiltinProjectID); err == nil {
 		t.Fatal("内置项目可删除")
@@ -72,9 +64,9 @@ func TestApplicationTemplatesCreateIndependentDrafts(t *testing.T) {
 
 func TestPMailTemplateOnlyPublishesMailProtocols(t *testing.T) {
 	template := findObject(domain.DefaultApplicationTemplates(), "pmail")
-	swarm := objectMapFromAny(objectMapFromAny(template["config"])["swarmRuntime"])
+	swarm := deploymentRuntime(objectMapFromAny(template["config"]))
 	labels := domain.Object{}
-	ports := buildServiceEndpoints(swarm, domain.Object{}, labels)
+	ports := buildServiceEndpoints(swarm, labels)
 	if labels["iquops.port.web"] != "http/80" || len(ports) != 5 {
 		t.Fatal("Web 应通过网关访问，仅发布邮件端口")
 	}
@@ -94,7 +86,7 @@ func TestPMailTemplateOnlyPublishesMailProtocols(t *testing.T) {
 func TestTemplateDraftValidatesStructureBeforeBindingCredentials(t *testing.T) {
 	state := domain.EmptyState()
 	app := domain.Object{"id": "app_example", "projectId": domain.BuiltinProjectID}
-	config := domain.Object{
+	config := domain.Object{"runtimeKind": "swarm",
 		"sourceConfig":         domain.Object{"provider": "image", "image": "example/service:1"},
 		"swarmRuntime":         domain.Object{"overlayNetwork": "example"},
 		"environmentVariables": []domain.Object{{"key": "TOKEN", "valueSource": "secret_ref", "stage": "runtime", "scope": "global", "isRequired": true}},
@@ -104,7 +96,7 @@ func TestTemplateDraftValidatesStructureBeforeBindingCredentials(t *testing.T) {
 	if err := createTemplateDraft(&state, app, bad); err == nil || len(state.ApplicationDeploymentConfigs) != 0 {
 		t.Fatal("无效输出被保存为应用草稿")
 	}
-	for _, field := range []string{"swarmRuntime", "sourceConfig"} {
+	for _, field := range []string{"runtimeKind", "sourceConfig"} {
 		bad = cloneObject(config)
 		delete(bad, field)
 		if err := createTemplateDraft(&state, app, bad); err == nil {
@@ -217,7 +209,7 @@ func TestContainerStartupKeepsImageEntrypointUnlessScriptOverridesIt(t *testing.
 	if err := validateContainerRuntime(domain.Object{"shellEntrypoint": true, "command": []string{"run"}}); err == nil {
 		t.Fatal("允许无解释器的脚本覆盖")
 	}
-	if err := normalizeApplicationSwarm(domain.EmptyState(), "project", domain.Object{"stackName": "retired"}); err == nil {
+	if err := normalizeDeploymentRuntimeConfig(domain.EmptyState(), "project", domain.Object{"runtimeKind": "swarm", "swarmRuntime": domain.Object{"stackName": "retired"}}); err == nil {
 		t.Fatal("允许写入已移除的栈名称")
 	}
 }
@@ -230,13 +222,14 @@ func TestImageReleaseQueuesWithoutJenkinsAndFreezesInputs(t *testing.T) {
 	}
 	id := stringValue(app["id"])
 	err = store.MutateState(ctx, func(state *domain.State) error {
+		state.PluginInstances = []domain.Object{runningDeploymentInstance("server_one", "runtime")}
 		state.Servers = []domain.Object{{"id": "server_one", "health": domain.Object{"metrics": domain.Object{"ssh": true, "docker": true, "swarm": true, "swarmRole": "manager", "swarmVerificationStatus": "verified", "swarmClusterId": "cluster_example", "swarmNodeId": "node_example", "traefik": true}}}}
 		return nil
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg := domain.Object{"sourceConfig": domain.Object{"provider": "image", "image": "sample:1.0"}, "deploymentManagerServerId": "server_one", "swarmRuntime": domain.Object{"services": []domain.Object{{"serverId": "server_one", "slotKey": "main", "serviceName": "sample-main", "replicas": 1}}}}
+	cfg := domain.Object{"runtimeKind": "swarm", "sourceConfig": domain.Object{"provider": "image", "image": "sample:1.0"}, "deploymentManagerServerId": "server_one", "services": []domain.Object{{"serverId": "server_one", "slotKey": "main", "serviceName": "sample-main"}}}
 	if _, err = r.UpsertApplicationConfig(ctx, id, cfg); err != nil {
 		t.Fatal(err)
 	}
@@ -273,9 +266,9 @@ func TestPinImageDigestByRequestedRepository(t *testing.T) {
 }
 
 func TestGitReadbackBindsArtifactToReleaseAndSlot(t *testing.T) {
-	plan := domain.Object{"applicationId": "app_demo", "buildSnapshot": domain.Object{"swarmRuntime": domain.Object{"services": []domain.Object{
+	plan := domain.Object{"runtimeKind": "swarm", "applicationId": "app_demo", "buildSnapshot": domain.Object{"runtimeKind": "swarm", "services": []domain.Object{
 		{"slotKey": "web", "serverId": "server_one"},
-	}}}}
+	}}}
 	config := "sha256:" + strings.Repeat("a", 64)
 	manifest := "sha256:" + strings.Repeat("b", 64)
 	fact := domain.Object{"serviceSlotKey": "web", "serverId": "server_one", "image": "iquops/app_demo:run_demo-0-arm64", "platform": "linux/arm64", "imageDigest": manifest, "configDigest": config, "manifestDigest": manifest}

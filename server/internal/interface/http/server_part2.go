@@ -9,6 +9,11 @@ import (
 )
 
 func (s *Server) handleDomains(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodGet && r.URL.Query().Get("view") == "asset" {
+		value, err := s.runtime.ListObjects(r.Context(), "domainAssets")
+		writeResult(w, r, value, err)
+		return
+	}
 	s.collection(w, r, "domains")
 }
 
@@ -97,7 +102,7 @@ func (s *Server) handleProjectsNested(w http.ResponseWriter, r *http.Request) {
 	}
 	switch parts[1] {
 	case "workspace":
-		value, err := s.runtime.Workspace(r.Context(), projectID, r.URL.Query().Get("applicationId"))
+		value, err := s.runtime.ProjectAssetWorkspace(r.Context(), projectID)
 		writeResult(w, r, value, err)
 	case "applications":
 		if r.Method == http.MethodGet {
@@ -188,7 +193,8 @@ func (s *Server) handleDeploymentActions(w http.ResponseWriter, r *http.Request,
 		}
 		s.writeOperationRun(w, r, task.ID, err)
 	case leaf == "deployment-eligibility" && r.Method == http.MethodGet:
-		value, err := s.runtime.ApplicationDeploymentEligibility(r.Context(), id, strings.TrimSpace(r.URL.Query().Get("deploymentManagerServerId")))
+		q := r.URL.Query()
+		value, err := s.runtime.ApplicationDeploymentEligibility(r.Context(), id, strings.TrimSpace(q.Get("phase")), strings.TrimSpace(q.Get("runtimeKind")), strings.TrimSpace(q.Get("deploymentManagerServerId")))
 		writeResult(w, r, value, err)
 	case leaf == "runtime" && r.Method == http.MethodGet:
 		value, err := s.runtime.ApplicationRuntime(r.Context(), id)
@@ -231,8 +237,6 @@ func (s *Server) handleDeploymentActions(w http.ResponseWriter, r *http.Request,
 		}
 		value, err := s.runtime.CreateReleasePlan(r.Context(), id, input)
 		writeResult(w, r, value, err)
-	case strings.HasPrefix(leaf, "routes"):
-		s.handleApplicationRouteCollection(w, r, id, parts[1:])
 	case isApplicationAction(leaf) && r.Method == http.MethodPost:
 		if leaf == "uninstall/preview" {
 			value, err := s.runtime.ApplicationRuntime(r.Context(), id)
@@ -240,14 +244,15 @@ func (s *Server) handleDeploymentActions(w http.ResponseWriter, r *http.Request,
 			return
 		}
 		var request struct {
-			RemoveVolumes bool `json:"removeVolumes"`
+			RemoveVolumes   bool   `json:"removeVolumes"`
+			ServiceSlotKey string `json:"serviceSlotKey"`
 		}
 		if r.ContentLength != 0 {
 			if !decodeStrict(w, r, &request) {
 				return
 			}
 		}
-		task, err := s.runtime.CreateApplicationOperation(r.Context(), id, leaf, request.RemoveVolumes)
+		task, err := s.runtime.CreateApplicationOperation(r.Context(), id, leaf, request.RemoveVolumes, request.ServiceSlotKey)
 		s.writeOperationRun(w, r, task.ID, err)
 	default:
 		writeError(w, r, http.StatusNotFound, "ROUTE_NOT_FOUND")

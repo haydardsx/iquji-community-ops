@@ -79,11 +79,6 @@ export function TemplateInstallDrawer({
     queryFn: fetchServers,
     enabled: Boolean(template),
   });
-  const secrets = useQuery({
-    queryKey: ["secrets", "assets"],
-    queryFn: fetchSecretAssets,
-    enabled: Boolean(template),
-  });
   useEffect(() => {
     if (template) {
       setInput({
@@ -105,17 +100,25 @@ export function TemplateInstallDrawer({
     setPreview(null);
   };
   const source = template?.config.sourceConfig as Record<string, unknown> | undefined;
-  const swarm = template?.config.swarmRuntime as { services?: { slotKey: string }[] } | undefined;
-  const slots = swarm?.services?.length ? swarm.services : [{ slotKey: "main" }];
+  const services = template?.config.services as
+    | { slotKey: string; serviceName: string }[]
+    | undefined;
+  const providerAction = template?.plugins?.some((item) => item.role === "runtime" && item.action);
+  const slots = providerAction ? [] : (services ?? []);
   const variables = (template?.config.environmentVariables ?? []) as Record<string, unknown>[];
-  const secretFields = variables
+  const secretFields = (providerAction ? [] : variables)
     .filter((v) => v.valueSource === "secret_ref")
     .map((v) => ({
       key: `${v.stage ?? "runtime"}:${v.scope ?? "global"}:${v.serviceSlotKey ?? ""}:${v.key}`,
       label: String(v.key),
     }));
-  if (source?.provider === "git")
+  if (!providerAction && source?.provider === "git")
     secretFields.unshift({ key: "source", label: t("templateInstall.sourceSecret") });
+  const secrets = useQuery({
+    queryKey: ["secrets", "assets"],
+    queryFn: fetchSecretAssets,
+    enabled: secretFields.length > 0,
+  });
   const serverOptions = (servers.data?.items ?? []).map((server) => ({
     value: server.id,
     label: server.name,
@@ -211,7 +214,7 @@ export function TemplateInstallDrawer({
                 }))}
                 onValueChange={(id) => {
                   setProjectId(id ?? "");
-                  update({ applicationId: "" });
+                  update({ applicationId: "", pluginBindings: [], secretBindings: {} });
                 }}
               />
             </IqujiField>
@@ -222,7 +225,9 @@ export function TemplateInstallDrawer({
                   value: app.id,
                   label: app.name,
                 }))}
-                onValueChange={(id) => update({ applicationId: id ?? "" })}
+                onValueChange={(id) =>
+                  update({ applicationId: id ?? "", pluginBindings: [], secretBindings: {} })
+                }
               />
             </IqujiField>
             <IqujiField label={t("deployments.name")} required>
@@ -260,7 +265,7 @@ export function TemplateInstallDrawer({
               {slots.map((slot) => (
                 <IqujiField
                   key={slot.slotKey}
-                  label={t("templateInstall.slot", { name: slot.slotKey })}
+                  label={t("templateInstall.slot", { name: slot.serviceName })}
                 >
                   <IqujiSelect
                     value={input.slotServers[slot.slotKey] || input.roles.runtime || null}
@@ -306,7 +311,7 @@ export function TemplateInstallDrawer({
           )}
           {template && (
             <TemplatePluginBindings
-              key={JSON.stringify([template.id, input.roles])}
+              key={JSON.stringify([template.id, input.applicationId, input.roles])}
               template={template}
               roles={input.roles}
               servers={servers.data?.items ?? []}
@@ -331,7 +336,10 @@ export function TemplateInstallDrawer({
             <p>{preview.plan.name}</p>
             {preview.plan.plugins.map((item) => (
               <div className="ops-template-plugin" key={`${item.pluginId}:${item.serverId}`}>
-                <strong>{item.pluginId}</strong>
+                <strong>
+                  {item.packageSnapshot.id}
+                  {item.action ? ` · ${item.action}` : ""}
+                </strong>
                 <span>
                   {preview.plan.servers.find((server) => server.id === item.serverId)?.name}
                 </span>

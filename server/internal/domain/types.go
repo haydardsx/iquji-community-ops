@@ -95,17 +95,6 @@ type SecretAsset struct {
 	UpdatedAt     string `json:"updatedAt,omitempty"`
 }
 
-type Route struct {
-	ID            string   `json:"id"`
-	ApplicationID string   `json:"applicationId"`
-	Status        string   `json:"status,omitempty"`
-	Domains       []Object `json:"domains,omitempty"`
-	Service       Object   `json:"service,omitempty"`
-	Rules         []Object `json:"rules,omitempty"`
-	CreatedAt     string   `json:"createdAt,omitempty"`
-	UpdatedAt     string   `json:"updatedAt,omitempty"`
-}
-
 type ReleasePlan struct {
 	ID            string `json:"id"`
 	ApplicationID string `json:"applicationId"`

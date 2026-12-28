@@ -1,0 +1,29 @@
+.ops-runtime-generations {
+  display: grid;
+  gap: var(--iquji-space-1);
+  min-width: 0;
+}
+
+.ops-runtime-generation,
+.ops-runtime-generation__status,
+.ops-runtime-generation__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  min-width: 0;
+  gap: var(--iquji-space-1) var(--iquji-space-2);
+}
+
+.ops-runtime-generation {
+  font-size: var(--iquji-font-size-body-sm);
+}
+
+.ops-runtime-generation__actions {
+  margin-inline-start: auto;
+}
+
+.ops-runtime-generation__hint {
+  color: var(--iquji-color-muted);
+  font-size: var(--iquji-font-size-caption);
+  overflow-wrap: anywhere;
+}

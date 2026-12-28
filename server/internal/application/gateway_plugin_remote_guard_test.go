@@ -54,18 +54,18 @@ func TestTinySLBLifecycleVerifiesRemoteRoutesBeforeMutation(t *testing.T) {
 					mu.Lock()
 					defer mu.Unlock()
 					switch {
-					case strings.HasPrefix(command, "docker service ls"):
+					case strings.HasPrefix(command, "docker container ls"):
 						if tc.missing {
 							return "", 0
 						}
 						return pluginServiceName(instance), 0
-					case strings.Contains(command, "{{json .Spec.Labels}}"):
+					case strings.Contains(command, "{{json .Config.Labels}}"):
 						return `{"iquops.owner":"iquops","iquops.plugin-instance":"plugin-gateway","iquops.plugin-id":"iquops-tinyslb"}`, 0
-					case strings.Contains(command, "{{.Spec.Mode.Replicated.Replicas}}"):
+					case strings.Contains(command, "{{.State.Running}}"):
 						if tc.stopped {
-							return "0", 0
+							return "false", 0
 						}
-						return "1", 0
+						return "true", 0
 					case strings.HasPrefix(command, "curl "):
 						var request struct{ ID, Method string }
 						if err := json.NewDecoder(input).Decode(&request); err != nil {
@@ -89,10 +89,10 @@ func TestTinySLBLifecycleVerifiesRemoteRoutesBeforeMutation(t *testing.T) {
 							}
 						}
 						return tc.offline, 0
-					case strings.HasPrefix(command, "docker service rm "):
+					case strings.HasPrefix(command, "docker container rm "):
 						calls = append(calls, "remove")
 						return "", 0
-					case strings.HasPrefix(command, "docker service scale "):
+					case strings.HasPrefix(command, "docker container stop "):
 						calls = append(calls, "scale")
 						return "", 0
 					default:

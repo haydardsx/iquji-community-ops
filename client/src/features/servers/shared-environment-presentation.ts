@@ -15,6 +15,30 @@ export function environmentName(resource: SharedEnvironmentResource, t: Translat
   );
 }
 
+/** 初装或入群需要独立记录，管理状态和当前使用者都不能证明来源。 */
+export function environmentSource(resource: SharedEnvironmentResource, t: TranslateFn) {
+  const cluster = resource.scope === "cluster";
+  if (resource.status === "missing")
+    return t(cluster ? "environmentOverview.clusterNone" : "environmentOverview.sourceNone");
+  const source = resource.installationSource;
+  switch (source?.kind) {
+    case "ops":
+      return t("environmentOverview.sourceOps");
+    case "plugin":
+      return source.pluginName
+        ? t("environmentOverview.sourcePlugin", { name: source.pluginName })
+        : t("environmentOverview.sourcePluginUnknown");
+    case "swarm-init":
+      return t("environmentOverview.sourceInit");
+    case "swarm-join":
+      return t("environmentOverview.sourceJoin");
+    default:
+      return t(
+        cluster ? "environmentOverview.clusterUnknown" : "environmentOverview.sourceUnknown",
+      );
+  }
+}
+
 export function environmentStatus(status: EnvironmentStatus, cluster: boolean, t: TranslateFn) {
   return {
     label: t(

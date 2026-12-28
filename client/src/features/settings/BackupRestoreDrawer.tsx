@@ -1,24 +1,10 @@
-import {
-  IqujiAlert,
-  IqujiBadge,
-  IqujiButton,
-  IqujiDiagnosticBanner,
-  IqujiField,
-  IqujiInput,
-} from "@iquji-community/web-component";
-import {
-  IqujiFormSteps,
-  IqujiSettingsSelectRow,
-  IqujiSettingsSwitchRow,
-} from "@iquji-community/web-component/patterns";
+import { IqujiButton, IqujiDiagnosticBanner } from "@iquji-community/web-component";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { errorMessage } from "@/shared/api/client";
 import { useI18n } from "@/shared/i18n";
 import { toOperationRun } from "@/shared/operations/task-response";
 import { useConfirmedOperation } from "@/shared/operations/use-confirmed-operation";
-import { FileSelector } from "@/shared/ui/file-selector";
-import { InspectorDrawer } from "@/shared/ui/inspector-drawer";
 import { useOperationNotice } from "@/shared/ui/use-operation-feedback";
 import {
   type BackupScope,
@@ -28,23 +14,28 @@ import {
   type RestoreUpload,
   uploadRestore,
 } from "./api";
-import { formatArchiveTimestamp, formatScopeLabel } from "./backup-maintenance-format";
 import {
-  BackupDependencyList,
-  BackupDiagnosticBanners,
-  BackupScopeGrid,
-} from "./backup-maintenance-ui";
+  BackupRestoreOptions,
+  BackupRestoreReview,
+  type ConflictPolicy,
+} from "./BackupRestoreSteps";
+import { BackupRestoreUpload } from "./BackupRestoreUpload";
+import { MaintenanceStepDialog } from "./MaintenanceStepDialog";
 import "./backup-maintenance.css";
+import "./backup-restore.css";
 
 type RestoreStepId = "upload" | "scope" | "execute";
-type ConflictPolicy = "abort_on_conflict" | "overwrite_selected";
 
 type BackupRestoreDrawerProps = {
   open: boolean;
   onClose: () => void;
 };
 
-/** 从备份恢复抽屉：分步完成文件解析、范围与冲突策略配置、影响核验与提交 */
+function scrollToStepStart(element: HTMLDivElement | null) {
+  element?.parentElement?.scrollTo({ top: 0 });
+}
+
+/** 分步完成文件解析、范围与冲突策略配置、影响核验与提交。 */
 export function BackupRestoreDrawer({ open, onClose }: BackupRestoreDrawerProps) {
   const { t } = useI18n();
   const queryClient = useQueryClient();
@@ -65,10 +56,8 @@ export function BackupRestoreDrawer({ open, onClose }: BackupRestoreDrawerProps)
 
   const busy = uploading || previewing || operation.isPending;
 
-  const resetAll = () => {
-    setStep("upload");
-    setSelectedFile(null);
-    setPassphrase("");
+  // 文件或口令变化后，原归档和预览不能再用于直接跳步执行。
+  const invalidateArchive = () => {
     setUploadResult(null);
     setSelectedScopes([]);
     setIncludeLogsAndAudit(false);
@@ -78,6 +67,13 @@ export function BackupRestoreDrawer({ open, onClose }: BackupRestoreDrawerProps)
     operation.reset();
   };
 
+  const resetAll = () => {
+    setStep("upload");
+    setSelectedFile(null);
+    setPassphrase("");
+    invalidateArchive();
+  };
+
   const handleClose = () => {
     if (busy) return;
     resetAll();
@@ -85,9 +81,9 @@ export function BackupRestoreDrawer({ open, onClose }: BackupRestoreDrawerProps)
   };
 
   const handleUpload = async () => {
-    if (!selectedFile) return;
+    if (!selectedFile || busy) return;
+    invalidateArchive();
     setUploading(true);
-    setErrorMsg(null);
     try {
       const uploaded = await uploadRestore(selectedFile, passphrase);
       const initialScopes =
@@ -107,7 +103,8 @@ export function BackupRestoreDrawer({ open, onClose }: BackupRestoreDrawerProps)
   };
 
   const handlePreview = async () => {
-    if (!uploadResult) return;
+    if (!uploadResult || !selectedScopes.length || busy) return;
+    setPreview(null);
     setPreviewing(true);
     setErrorMsg(null);
     try {
@@ -129,7 +126,7 @@ export function BackupRestoreDrawer({ open, onClose }: BackupRestoreDrawerProps)
   };
 
   const handleExecute = async () => {
-    if (!uploadResult || !preview) return;
+    if (!uploadResult || !preview || preview.blockers.length || busy) return;
     setErrorMsg(null);
     try {
       const action =
@@ -164,54 +161,53 @@ export function BackupRestoreDrawer({ open, onClose }: BackupRestoreDrawerProps)
     }
   };
 
-  const toggleScope = (scope: BackupScope, checked: boolean) => {
-    setSelectedScopes((prev) =>
-      checked ? Array.from(new Set([...prev, scope])) : prev.filter((item) => item !== scope),
-    );
-    setPreview(null);
-  };
-
   const steps = [
     {
       id: "upload" as const,
       label: t("backup.stepUpload"),
-      description: t("backup.stepUploadDesc"),
-      completed: uploadResult !== null,
+      completed: step !== "upload" && uploadResult !== null,
     },
     {
       id: "scope" as const,
       label: t("backup.stepOptions"),
-      description: t("backup.stepOptionsDesc"),
       disabled: uploadResult === null,
-      completed: preview !== null,
+      completed: step === "execute" && preview !== null,
     },
     {
       id: "execute" as const,
       label: t("backup.stepConfirm"),
-      description: t("backup.stepConfirmDesc"),
       disabled: preview === null,
     },
   ];
 
-  const archiveScopes = uploadResult?.manifest.effectiveScopes ?? [];
+  const navigate = (next: RestoreStepId) => {
+    if (busy || step === next) return;
+    setErrorMsg(null);
+    setStep(next);
+  };
 
   const renderFooter = () => {
     if (step === "upload") {
       return (
-        <IqujiButton
-          disabled={!selectedFile || busy}
-          loading={uploading}
-          onClick={() => void handleUpload()}
-          variant="primary"
-        >
-          {t("backup.uploadAndVerifyBtn")}
-        </IqujiButton>
+        <>
+          <IqujiButton variant="secondary" disabled={busy} onClick={handleClose}>
+            {t("common.cancel")}
+          </IqujiButton>
+          <IqujiButton
+            disabled={!selectedFile || busy}
+            loading={uploading}
+            onClick={() => void handleUpload()}
+            variant="primary"
+          >
+            {t("backup.uploadAndVerifyBtn")}
+          </IqujiButton>
+        </>
       );
     }
     if (step === "scope") {
       return (
         <>
-          <IqujiButton disabled={busy} onClick={() => setStep("upload")} variant="secondary">
+          <IqujiButton disabled={busy} onClick={() => navigate("upload")} variant="secondary">
             {t("backup.prevStepBtn")}
           </IqujiButton>
           <IqujiButton
@@ -227,10 +223,11 @@ export function BackupRestoreDrawer({ open, onClose }: BackupRestoreDrawerProps)
     }
     return (
       <>
-        <IqujiButton disabled={busy} onClick={() => setStep("scope")} variant="secondary">
+        <IqujiButton disabled={busy} onClick={() => navigate("scope")} variant="secondary">
           {t("backup.prevStepBtn")}
         </IqujiButton>
         <IqujiButton
+          key="execute"
           disabled={!preview || preview.blockers.length > 0 || busy}
           loading={operation.isPending}
           onClick={() => void handleExecute()}
@@ -242,218 +239,85 @@ export function BackupRestoreDrawer({ open, onClose }: BackupRestoreDrawerProps)
     );
   };
 
+  const hint =
+    step === "upload"
+      ? undefined
+      : t("backup.restoringCount", {
+          count:
+            step === "execute" && preview ? preview.selectedScopes.length : selectedScopes.length,
+        });
   return (
-    <InspectorDrawer
-      actionBarLayout="end"
-      description={t("backup.restoreDrawerDesc")}
-      footer={renderFooter()}
-      onClose={handleClose}
-      open={open}
-      size="lg"
+    <MaintenanceStepDialog<RestoreStepId>
+      className="ops-backup-restore"
       title={t("backup.restoreDrawerTitle")}
+      tag="RESTORE"
+      open={open}
+      busy={busy}
+      onClose={handleClose}
+      hint={hint}
+      ready={Boolean(!errorMsg && selectedScopes.length && !preview?.blockers.length)}
+      navigation={{
+        label: t("backup.stepsAriaLabel"),
+        steps,
+        value: step,
+        onChange: navigate,
+      }}
+      actions={renderFooter()}
     >
-      <div className="ops-form-stack">
-        <IqujiFormSteps
-          label={t("backup.stepsAriaLabel")}
-          onChange={(next) => {
-            if (!busy) setStep(next);
-          }}
-          steps={steps}
-          value={step}
-        />
-
-        {errorMsg ? <IqujiDiagnosticBanner title={errorMsg} tone="danger" /> : null}
+      <div key={step} ref={scrollToStepStart} className="ops-form-stack ops-restore-body">
+        {errorMsg && step !== "execute" && <IqujiDiagnosticBanner title={errorMsg} tone="danger" />}
 
         {step === "upload" ? (
-          <div className="ops-form-stack">
-            <section className="ops-form-section">
-              <h3 className="ops-form-section__title">{t("backup.selectFileLabel")}</h3>
-              <p className="ops-form-section__description">{t("backup.selectFileHint")}</p>
-              <FileSelector
-                accept=".iquops-backup,.iquops"
-                ariaLabel={t("backup.selectFileLabel")}
-                buttonLabel={t("backup.selectFileButton")}
-                disabled={busy}
-                file={selectedFile}
-                fullWidth
-                onFileChange={(file) => {
-                  setSelectedFile(file);
-                  setErrorMsg(null);
-                }}
-                placeholder={t("backup.selectFilePlaceholder")}
-              />
-            </section>
-
-            <section className="ops-form-section">
-              <IqujiField
-                description={t("backup.restorePassphraseDesc")}
-                id="ops-backup-restore-passphrase"
-                label={t("backup.restorePassphraseLabel")}
-              >
-                <IqujiInput
-                  autoComplete="off"
-                  id="ops-backup-restore-passphrase"
-                  onChange={(event) => setPassphrase(event.target.value)}
-                  placeholder={t("backup.restorePassphrasePlaceholder")}
-                  type="password"
-                  value={passphrase}
-                />
-              </IqujiField>
-            </section>
-          </div>
+          <BackupRestoreUpload
+            key={open ? "open" : "closed"}
+            file={selectedFile}
+            passphrase={passphrase}
+            disabled={busy}
+            onFileChange={(file) => {
+              invalidateArchive();
+              setSelectedFile(file);
+              if (selectedFile) setPassphrase("");
+            }}
+            onPassphraseChange={(value) => {
+              if (uploadResult || errorMsg) invalidateArchive();
+              setPassphrase(value);
+            }}
+          />
         ) : null}
 
-        {step === "scope" && uploadResult ? (
-          <div className="ops-form-stack">
-            <section className="ops-form-section">
-              <h3 className="ops-form-section__title">{t("backup.uploadedArchiveTitle")}</h3>
-              <dl className="ops-detail-meta-grid">
-                <div className="ops-detail-meta-item">
-                  <dt>{t("backup.appVersionLabel")}</dt>
-                  <dd className="ops-font-mono">{uploadResult.manifest.applicationVersion}</dd>
-                </div>
-                <div className="ops-detail-meta-item">
-                  <dt>{t("backup.schemaVersionLabel")}</dt>
-                  <dd className="ops-font-mono">{uploadResult.manifest.schemaVersion}</dd>
-                </div>
-                <div className="ops-detail-meta-item">
-                  <dt>{t("backup.archiveCreatedAt")}</dt>
-                  <dd>{formatArchiveTimestamp(uploadResult.manifest.createdAt)}</dd>
-                </div>
-                <div className="ops-detail-meta-item">
-                  <dt>{t("backup.archiveContainsSecrets")}</dt>
-                  <dd>
-                    {uploadResult.manifest.includesSensitiveData
-                      ? t("backup.boolYes")
-                      : t("backup.boolNo")}
-                  </dd>
-                </div>
-                <div className="ops-detail-meta-item">
-                  <dt>{t("backup.archiveContainsLogs")}</dt>
-                  <dd>
-                    {uploadResult.manifest.includesLogsAndAudit
-                      ? t("backup.boolYes")
-                      : t("backup.boolNo")}
-                  </dd>
-                </div>
-              </dl>
-            </section>
+        {step === "scope" && uploadResult && selectedFile && (
+          <BackupRestoreOptions
+            manifest={uploadResult.manifest}
+            filename={selectedFile.name}
+            selected={selectedScopes}
+            busy={busy}
+            includeLogs={includeLogsAndAudit}
+            policy={conflictPolicy}
+            onScopesChange={(scopes) => {
+              setSelectedScopes(scopes);
+              setPreview(null);
+            }}
+            onLogsChange={(include) => {
+              setIncludeLogsAndAudit(include);
+              setPreview(null);
+            }}
+            onPolicyChange={(policy) => {
+              setConflictPolicy(policy);
+              setPreview(null);
+            }}
+          />
+        )}
 
-            <section className="ops-form-section">
-              <h3 className="ops-form-section__title">{t("backup.restoreScopesLabel")}</h3>
-              <BackupScopeGrid
-                onToggle={toggleScope}
-                scopes={archiveScopes}
-                selected={selectedScopes}
-              />
-            </section>
-
-            <section className="ops-form-section">
-              <div className="ops-bm-switch-list">
-                <IqujiSettingsSwitchRow
-                  checked={includeLogsAndAudit}
-                  description={
-                    uploadResult.manifest.includesLogsAndAudit
-                      ? t("backup.restoreIncludeLogsDesc")
-                      : t("backup.restoreLogsUnavailableDesc")
-                  }
-                  disabled={!uploadResult.manifest.includesLogsAndAudit}
-                  label={t("backup.includeLogs")}
-                  onChange={(event) => {
-                    setIncludeLogsAndAudit(event.target.checked);
-                    setPreview(null);
-                  }}
-                />
-                <IqujiSettingsSelectRow
-                  description={t("backup.conflictPolicyDesc")}
-                  label={t("backup.conflictPolicyLabel")}
-                  onValueChange={(value) => {
-                    if (value === "abort_on_conflict" || value === "overwrite_selected") {
-                      setConflictPolicy(value);
-                      setPreview(null);
-                    }
-                  }}
-                  options={[
-                    { label: t("backup.conflictAbort"), value: "abort_on_conflict" },
-                    { label: t("backup.conflictOverwrite"), value: "overwrite_selected" },
-                  ]}
-                  value={conflictPolicy}
-                />
-              </div>
-              {conflictPolicy === "overwrite_selected" ? (
-                <IqujiDiagnosticBanner
-                  compact
-                  title={t("backup.conflictOverwriteAlert")}
-                  tone="warning"
-                />
-              ) : null}
-            </section>
-          </div>
-        ) : null}
-
-        {step === "execute" && preview ? (
-          <div className="ops-form-stack">
-            <BackupDiagnosticBanners blockers={preview.blockers} warnings={preview.warnings} />
-
-            {preview.blockers.length === 0 && preview.conflicts.length === 0 ? (
-              <IqujiDiagnosticBanner
-                compact
-                title={t("backup.restoreNoConflictsTitle")}
-                tone="success"
-              />
-            ) : null}
-
-            <section className="ops-form-section">
-              <h3 className="ops-form-section__title">{t("backup.selectedScopesLabel")}</h3>
-              <div className="ops-bm-badge-row">
-                {preview.selectedScopes.map((scope) => (
-                  <IqujiBadge key={scope} tone="info">
-                    {formatScopeLabel(scope, t)}
-                  </IqujiBadge>
-                ))}
-              </div>
-            </section>
-
-            {preview.dependencyReasons.length > 0 ? (
-              <section className="ops-form-section">
-                <h3 className="ops-form-section__title">{t("backup.dependenciesTitle")}</h3>
-                <BackupDependencyList dependencies={preview.dependencyReasons} title="" />
-              </section>
-            ) : null}
-
-            {preview.conflicts.length > 0 ? (
-              <section className="ops-form-section">
-                <h3 className="ops-form-section__title">{t("backup.conflictsTitle")}</h3>
-                <ul className="ops-flat-list ops-bm-plain-list">
-                  {preview.conflicts.map((conflict) => (
-                    <li className="ops-flat-row" key={conflict.id}>
-                      <span>{conflict.summary || conflict.kind}</span>
-                      <span className="ops-bm-conflict-key">{conflict.naturalKey}</span>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ) : null}
-
-            {preview.missingSecretRefs.length > 0 ? (
-              <section className="ops-form-section">
-                <IqujiAlert title={t("backup.missingSecretsTitle")} tone="warning">
-                  <div className="ops-form-stack">
-                    <span>{t("backup.missingSecretsDesc")}</span>
-                    <div className="ops-bm-badge-row">
-                      {preview.missingSecretRefs.map((ref) => (
-                        <IqujiBadge className="ops-font-mono" key={ref} tone="warning">
-                          {ref}
-                        </IqujiBadge>
-                      ))}
-                    </div>
-                  </div>
-                </IqujiAlert>
-              </section>
-            ) : null}
-          </div>
-        ) : null}
+        {step === "execute" && preview && selectedFile && (
+          <BackupRestoreReview
+            preview={preview}
+            error={errorMsg}
+            filename={selectedFile.name}
+            includeLogs={includeLogsAndAudit}
+            policy={conflictPolicy}
+          />
+        )}
       </div>
-    </InspectorDrawer>
+    </MaintenanceStepDialog>
   );
 }

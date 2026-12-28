@@ -1,6 +1,7 @@
 import { IqujiButton, IqujiField, IqujiInput, IqujiTextarea } from "@iquji-community/web-component";
 import { useMutation } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { flushSync } from "react-dom";
 import type { Application } from "@/contracts/types";
 import { useEntityEditorGuard } from "@/features/domains/use-entity-editor-guard";
 import { useAutomationForm } from "@/shared/desktop/automation-controls";
@@ -39,9 +40,9 @@ export function ApplicationDialog({
         ? updateApplication(application.id, { name: name.trim(), description: description.trim() })
         : createApplication(projectId, { name: name.trim(), description: description.trim() }),
     onSuccess: async (saved) => {
-      await onSaved(saved);
+      flushSync(() => onOpenChange(false));
       notify(application ? t("projects.dialogAppRenamed") : t("projects.dialogAppCreated"));
-      onOpenChange(false);
+      await onSaved(saved);
     },
   });
   useOperationError(mutation.error, t("common.opFailed"));
@@ -89,7 +90,7 @@ export function ApplicationDialog({
         description={
           application
             ? t("assetOverview.editApplicationDescription")
-            : t("deployments.assetDescription")
+            : t("assetOverview.createApplicationDescription")
         }
         onOpenChange={(next) => {
           if (!next) guard.close();

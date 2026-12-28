@@ -1,18 +1,28 @@
 import type { zhCNProjects } from "../zh-CN/projects";
 
 export const enUSProjects: { [K in keyof typeof zhCNProjects]: string } = {
-  "projects.releaseReadiness": "Release strategy and readiness",
-  "projects.releaseReadinessHint":
-    "Continuous releases support gateway HTTP/HTTPS applications within one Swarm. Use maintenance releases for exclusive volumes, published ports, or incompatible migrations.",
   "projects.releaseStrategy": "Release strategy",
   "projects.maintenanceRelease": "Maintenance release",
-  "projects.continuousRelease": "Continuous release with two generations",
+  "projects.continuousRelease": "Dual-generation release",
   "projects.readinessPath": "HTTP readiness path",
   "projects.readinessCodes": "Expected status codes",
   "projects.coexistenceConfirmed":
     "Confirm both versions may run together and data migrations are backward compatible",
   "projects.readinessPolicy":
-    "Probe every 5 seconds with a 2-second timeout. Admit after 2 successes and remove after 3 failures. Keep the previous generation until explicitly cleaned up.",
+    "Check each service’s HTTP ports on release. Clear the path to turn off checks.",
+  "projects.healthRequired": "Dual-generation releases require a service health check.",
+  "projects.configureHealth": "Configure health check",
+  "projects.healthPortRequired": "Add an HTTP port in the container settings.",
+  "projects.dualPorts":
+    "Dual-generation releases require unpublished HTTP ports and no persistent volumes.",
+  "projects.maintenanceReleaseHint":
+    "Replace the current version progressively. Suitable for volumes or fixed ports.",
+  "projects.continuousReleaseHint":
+    "Run old and new versions together, then switch entry points manually.",
+  "projects.healthInherited": "Following the service check {path} · {codes}",
+  "projects.healthPathInvalid": "Use an HTTP path beginning with /.",
+  "projects.healthStatusInvalid": "Use comma-separated 200–399 status codes.",
+  "projects.confirmMigration": "Confirm that both versions may run together.",
 
   "projects.mirrorRole.build": "Build node",
   "projects.mirrorRole.deploy": "Deployment node",
@@ -38,6 +48,10 @@ export const enUSProjects: { [K in keyof typeof zhCNProjects]: string } = {
   "projects.registryAnonymous": "Anonymous push",
   "projects.registryCredentialPair": "Provide both a registry username and a credential",
   "projects.registryDigest": "Verified registry digest",
+  "projects.deploymentLocationTitle": "Deployment location",
+  "projects.deploymentLocationSingleDesc": "Choose the server that runs this deployment.",
+  "projects.deploymentLocationClusterDesc":
+    "Choose the Swarm manager, then the nodes allowed to run services.",
   "projects.placementTitle": "Deployment placement",
   "projects.configuredSlots": "Service slots",
   "projects.containerSettings": "Container settings",
@@ -53,8 +67,6 @@ export const enUSProjects: { [K in keyof typeof zhCNProjects]: string } = {
   "projects.slotPublishedPort": "Published port override (empty inherits default)",
   "projects.clearLegacyMappings":
     "Clear existing single-port mappings in Gateway before adding named ports.",
-  "projects.portRedeployHint":
-    "Leave the published port empty to disable direct access. Save and redeploy the application to apply port mappings.",
   // Project Management
   "projects.title": "Projects",
   "projects.searchPlaceholder": "Search projects",
@@ -62,11 +74,12 @@ export const enUSProjects: { [K in keyof typeof zhCNProjects]: string } = {
   "projects.newProject": "New Project",
   "projects.loading": "Loading projects",
   "projects.emptyTitle": "No projects",
-  "projects.emptyBody": "Click the plus button above to create a project.",
+  "projects.emptyBody": "Open the project actions menu to create a project.",
   "projects.emptySearchTitle": "No matching projects",
   "projects.emptySearchBody": "Try a different name.",
   "projects.emptySelectionTitle": "Projects & Applications",
-  "projects.emptySelectionBody": "Select a project from the left, or click plus to create one.",
+  "projects.emptySelectionBody":
+    "Expand a project and select a specific application, or use the project actions menu to create one.",
   "projects.deleteDialogTitle": "Delete project?",
   "projects.deleteDialogDesc":
     "Project “{name}” will be deleted. Active applications or resource references will block deletion; clean up associated resources first.",
@@ -74,12 +87,12 @@ export const enUSProjects: { [K in keyof typeof zhCNProjects]: string } = {
   "projects.deleteConfirmLabel": "Delete project",
   "projects.deleteSuccess": "Project deleted.",
   "projects.deleteError": "Failed to delete project",
+  "projects.appsLoadFailed": "Could not load applications",
   "projects.loadError": "Failed to load project list",
   "projects.workspaceLoadError": "Failed to load project details",
   "projects.selectProjectPrompt": "Please select a project.",
   "projects.tabApplications": "Applications",
   "projects.tabOperations": "Operations",
-  "projects.resizeLabel": "Resize project list width",
   "projects.addApp": "New Application",
   "projects.editProject": "Edit Project",
 
@@ -122,7 +135,8 @@ export const enUSProjects: { [K in keyof typeof zhCNProjects]: string } = {
   "projects.logReplica": "Running replica",
   "projects.logTruncated": "Output was truncated. Only the latest lines are shown.",
   "projects.healthCommand": "Health check command",
-  "projects.healthCommandDesc": "Execute periodic probe commands to detect container readiness.",
+  "projects.healthCommandDesc":
+    "Leave blank to follow the service health check, or enter a custom container probe.",
   "projects.initializeCommand": "Idempotent initialization command",
   "projects.initializeCommandDesc":
     "Idempotent migration or init script executed during first run.",
@@ -130,7 +144,7 @@ export const enUSProjects: { [K in keyof typeof zhCNProjects]: string } = {
   "projects.httpPort": "HTTP port",
   "projects.findApp": "Search applications",
   "projects.noApps": "No applications",
-  "projects.createFromTree": "Choose New application in the project tree.",
+  "projects.createFromTree": "Choose New Application next to the project name.",
   "projects.noMatchingApps": "No matching applications",
   "projects.releaseRecords": "Release history",
   "projects.confirmReleaseTitle": "Confirm release",
@@ -157,7 +171,7 @@ export const enUSProjects: { [K in keyof typeof zhCNProjects]: string } = {
   "projects.imageDefaultCommand": "Default image command",
   "projects.template": "Application template",
   "projects.blankApplication": "Blank application",
-  "apps.tabSource": "Source & release",
+  "apps.tabSource": "Source configuration",
   "apps.tabRuntime": "Runtime Service",
   "apps.tabRoutes": "Access Endpoints",
   "apps.tabVariables": "Variable settings",
@@ -210,7 +224,7 @@ export const enUSProjects: { [K in keyof typeof zhCNProjects]: string } = {
   "apps.varInlet": "Route",
   "apps.varBuildResultHelp":
     "Write a public string under this key in .iquops/outputs.json during the build. Other applications can reference it after a successful release.",
-  "apps.tabLogs": "Runtime Logs",
+  "apps.tabLogs": "Runtime and logs",
   "apps.manage": "Manage Application",
   "apps.saveConfig": "Save Config",
   "apps.saving": "Saving…",
@@ -302,7 +316,7 @@ export const enUSProjects: { [K in keyof typeof zhCNProjects]: string } = {
   "projects.swarmServices": "Swarm Service Specs",
   "projects.addService": "Add Service",
   "projects.serviceSlotKey": "Service Identifier",
-  "projects.serviceName": "Swarm Service Name",
+  "projects.serviceName": "Service name",
   "projects.serviceReplicas": "Replicas",
   "projects.serviceServer": "Target Host (optional)",
   "projects.servicePublishedPort": "Published Port (optional)",
@@ -402,13 +416,12 @@ export const enUSProjects: { [K in keyof typeof zhCNProjects]: string } = {
   "projects.retryBuildConfirm": "Retry Build Confirmation",
   "projects.saveFirstPrompt": "Please save configuration first before building.",
   "projects.activeBuildPrompt": "A release is currently running; view or cancel in build records.",
-  "projects.incompleteConfigPrompt":
-    "Save the source, deployment cluster and runtime services before deploying.",
-  "projects.readyToBuildPrompt": "Configuration is ready for release.",
+  "projects.incompleteConfigPrompt": "Save source details and runtime services before releasing.",
+  "projects.readyToBuildPrompt": "The application is ready to deploy.",
   "projects.readyToBuildTitle": "Ready for Release",
   "projects.incompleteConfigTitle": "Incomplete Configuration",
   "projects.saveFirstTitle": "Unsaved Changes",
-  "projects.sourceGit": "Git repository",
+  "projects.sourceGit": "Git + Jenkins build",
   "projects.targetCluster": "Swarm cluster",
   "projects.refreshRecords": "Refresh Records",
   "projects.readingRecords": "Reading build records…",
@@ -444,16 +457,16 @@ export const enUSProjects: { [K in keyof typeof zhCNProjects]: string } = {
   "projects.actionUninstall": "Uninstall Services",
   "projects.actualRuntimeState": "Actual Runtime State",
   "projects.actualRuntimeStateDesc":
-    "View live swarm replica scheduling, port status, and task states.",
+    "Review containers, ports, and runtime status on the deployment hosts.",
   "projects.runOperations": "Runtime Actions",
+  "projects.runServiceOperations": "Service actions",
   "projects.retryLastRunOp": "Retry Last Action",
   "projects.uninstallServiceDisableRoutesFirst": "Uninstall Services (disable ingress first)",
-  "projects.checkingRemoteSwarm": "Checking remote Swarm services…",
+  "projects.checkingRemoteSwarm": "Checking remote services",
   "projects.readRuntimeStateFailed": "Failed to read runtime state",
   "projects.serviceNotDeployed": "Services Not Deployed",
   "projects.runtimeUnavailable": "Runtime State Unavailable",
-  "projects.checkConfigPrompt":
-    "Please check saved service names, servers, and Swarm configuration.",
+  "projects.checkConfigPrompt": "Check the saved service name, server and runtime.",
   "projects.actualServices": "Live Application Services",
   "projects.checkedAt": "Checked at {time}",
   "projects.saveFirstRunOpPrompt": "Save configuration first before performing remote actions.",
@@ -461,7 +474,7 @@ export const enUSProjects: { [K in keyof typeof zhCNProjects]: string } = {
     "Before uninstalling services, please disable active ingress rules first.",
   "projects.confirmOpTitle": "Confirm {action}",
   "projects.confirmUninstallDesc":
-    "Will remove remote Swarm services while preserving volumes and application configuration.",
+    "Remove the remote services and keep their volumes and configuration.",
   "projects.confirmOpDesc": "Will perform {action} on deployed services of this application.",
   "projects.closeRunOpConfirm": "Close runtime operation confirmation",
   "projects.runningReplicasHeader": "Replicas (Running / Desired)",
@@ -476,7 +489,7 @@ export const enUSProjects: { [K in keyof typeof zhCNProjects]: string } = {
   "projects.serviceNotDeployedTitle": "Service Not Deployed",
   "projects.serviceLogsUnavailable": "Runtime Logs Unavailable",
   "projects.checkRemoteStatusPrompt": "Please check remote servers and service status.",
-  "projects.swarmServiceLog": "Container logs",
+  "projects.swarmServiceLog": "Service logs",
   "projects.swarmServiceLogDesc": "Inspect real-time and historical container output logs.",
   "projects.pageSize": "Page size",
   "projects.linesPerPage": "{count} / page",
@@ -544,38 +557,4 @@ export const enUSProjects: { [K in keyof typeof zhCNProjects]: string } = {
   "projects.dialogAppDescRename": "Update the display name of the application.",
   "projects.dialogDescUpdate": "Update basic project information.",
   "projects.dialogDescCreate": "Create project and continue configuring applications and releases.",
-  "projects.routeWeightsTitle": "Service weights",
-  "projects.routeWeightsDescription":
-    "Weights apply to this entry only. Values 1 and 3 send about 25% and 75% of traffic; 0 excludes a service from this entry.",
-  "projects.routeWeightLabel": "Non-negative integer; at least one service must be positive",
-  "projects.routeWeightInteger": "Weight must be an integer",
-  "projects.routeWeightNonNegative": "Weight cannot be negative",
-  "projects.routeServiceRequired": "Select at least one service",
-  "projects.routeServiceDuplicate": "Services cannot be duplicated",
-  "projects.routeWeightPositive": "At least one target service weight must be greater than 0",
-  "projects.routeDomainRequired": "Select at least one domain",
-  "projects.routePathSlash": "Path must start with /",
-  "projects.routeRewriteSlash": "Rewrite path must start with /",
-  "projects.valServiceSlotRequired": "Service key is required",
-  "projects.valServiceNameRequired": "Swarm service name is required",
-  "projects.valReplicasMin": "Replicas must be at least 1",
-  "projects.valVarKeyPattern":
-    "Must use letters, numbers, underscores, and cannot start with a number",
-  "projects.valRefRequired": "Branch, tag, or commit is required",
-  "projects.valJenkinsfileRequired": "Jenkinsfile path is required",
-  "projects.valSourcePathRequired": "Source path is required",
-  "projects.valRepoUrlPattern": "Use an HTTPS or SSH Git address without credentials",
-  "projects.valPortMin": "Port must be at least 1",
-  "projects.valPortMax": "Port cannot be greater than 65535",
-  "projects.valServiceSlotDuplicate": "Service key cannot be duplicated",
-  "projects.valVarKeyRequired": "Variable name is required",
-  "projects.valVarKeyDuplicate": "Variable name cannot be duplicated in the same scope",
-  "projects.valSecretRefRequired": "Please select a secret reference",
-  "projects.valConfigureServicesFirst": "Please configure services above first",
-  "projects.valServiceValueRequired": "Set a variable value for at least one service",
-  "projects.valServiceSecretRequired": "Please select valid service and secret reference",
-  "projects.gatewayUnconfiguredPrompt":
-    "Please select and save a gateway server first to forward HTTP traffic.",
-  "projects.gatewayConfiguredPrompt":
-    "Associated active gateway server is ready to forward application route traffic.",
 };

@@ -122,34 +122,13 @@ func TestRedirectPreservesRequestURIAndSharesHTTPSBackend(t *testing.T) {
 	}
 }
 
-func TestLegacyRedirectCleanupPreservesApplicationRouter(t *testing.T) {
-	id, host := "route", "example.test"
-	prefix := "iquops-" + routeRevision(id)
-	base := prefix + "-d0-r0"
-	marker := prefix + "-revision"
-	document := domain.Object{"http": domain.Object{"routers": domain.Object{base + "-http": domain.Object{"rule": `Host("example.test") && PathPrefix("/")`, "middlewares": []string{marker, base + "-https"}}, base + "-https": domain.Object{"service": "web"}}, "middlewares": domain.Object{marker: domain.Object{"headers": domain.Object{"customResponseHeaders": domain.Object{"X-IQuOps-Route": routeRevision(id) + ":before"}}}, base + "-https": domain.Object{"redirectScheme": domain.Object{"scheme": "https"}}, base + "-path": domain.Object{"stripPrefix": domain.Object{"prefixes": []string{"/prefix"}}}}}}
-	raw, _ := json.Marshal(document)
-	next, old, revision, err := retireLegacyDocument(raw, id, host)
-	if err != nil || old != "before" || old == revision || strings.Contains(string(next), "redirectScheme") || !strings.Contains(string(next), "stripPrefix") || !strings.Contains(string(next), `"service":"web"`) {
-		t.Fatal("旧中间件清理有误")
-	}
-	again, _, second, err := retireLegacyDocument(next, id, host)
-	if err != nil || len(again) > 0 || second != revision {
-		t.Fatal("无法重复迁移", err)
-	}
-}
-
-func TestDomainRedirectMigrationBackupAndRestore(t *testing.T) {
+func TestDomainRedirectBackupAndRestore(t *testing.T) {
 	state := domain.EmptyState()
-	state.Domains = []domain.Object{{"id": "source", "name": "example.test", "certificateId": "cert", "httpsRedirectEnabled": true}}
+	state.Domains = []domain.Object{{"id": "source", "name": "example.test", "certificateId": "cert", "redirect": domain.Object{"gatewayServerId": "gateway", "targetDomainId": "source", "scheme": "https", "mode": "permanent"}}}
 	state.Certificates = []domain.Object{{"id": "cert", "resolverId": "resolver"}}
 	state.Resolvers = []domain.Object{{"id": "resolver", "ingressId": "ingress"}}
 	state.Ingresses = []domain.Object{{"id": "ingress", "serverIds": []string{"gateway"}}}
 	state.Servers = []domain.Object{{"id": "gateway", "publicHost": "192.0.2.1"}}
-	domain.MigrateDomainRedirects(&state)
-	if state.Domains[0]["httpsRedirectEnabled"] != nil || objectMapFromAny(state.Domains[0]["redirect"])["targetDomainId"] != "source" {
-		t.Fatal("旧开关未迁移")
-	}
 	runtime := domain.Object{"lastApplied": domain.Object{"gatewayServerId": "gateway", "revision": "actual"}}
 	state.Domains[0]["redirectRuntime"] = runtime
 	scopes, reasons, err := domain.ResolveBackupScopeClosure(state, []domain.BackupScope{domain.BackupScopeDomainsCertificates})

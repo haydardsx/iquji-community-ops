@@ -2,13 +2,17 @@
   "id": "gitea",
   "name": "Gitea",
   "description": "提供 Git 仓库、HTTP 与 SSH 访问。",
+  "plugins": [
+    { "pluginId": "iquops-deploy", "version": "1.0.0", "role": "runtime" }
+  ],
   "config": {
+    "runtimeKind": "swarm",
     "sourceConfig": {
       "provider": "image",
       "image": "docker.gitea.com/gitea:28.4.0"
     },
-    "swarmRuntime": {
-      "overlayNetwork": "iquops-public",
+    "services": [],
+    "containerConfig": {
       "ports": [
         {
           "name": "web",
@@ -39,6 +43,10 @@
         "-ec",
         "umask 077\nstamp=/data/.iquops-gitea-admin-init-v1\nadmins=$(su-exec git gitea --config /data/gitea/conf/app.ini admin user list --admin)\nread_admin() {\n  printf '%s\\n' \"$admins\" | awk -v name=\"$GITEA_ADMIN_USERNAME\" '$1 ~ /^[0-9]+$/ && tolower($2) == tolower(name) && $4 == \"true\" {print $1}'\n}\nadmin_id=$(read_admin)\nif [ -z \"$admin_id\" ]; then\n  [ ! -e \"$stamp\" ]\n  su-exec git gitea --config /data/gitea/conf/app.ini admin user create --username \"$GITEA_ADMIN_USERNAME\" --email \"$GITEA_ADMIN_EMAIL\" --password \"$GITEA_ADMIN_PASSWORD\" --admin --must-change-password=true >/dev/null\n  admins=$(su-exec git gitea --config /data/gitea/conf/app.ini admin user list --admin)\n  admin_id=$(read_admin)\n  [ -n \"$admin_id\" ]\nfi\n# 数据卷仅保存已验证初始化输入的摘要。用户自行改密后，例行重启沿用既有初始化记录。\nfingerprint=$(printf '%s\\0' \"$admin_id\" \"$GITEA_ADMIN_USERNAME\" \"$GITEA_ADMIN_EMAIL\" \"$GITEA_ADMIN_PASSWORD\" | sha256sum | cut -d ' ' -f 1)\n[ ! -L \"$stamp\" ]\nif [ -f \"$stamp\" ] && [ \"$(cat \"$stamp\")\" = \"$fingerprint\" ]; then exit 0; fi\nprintf '%s\\n' \"$admins\" | awk -v id=\"$admin_id\" -v email=\"$GITEA_ADMIN_EMAIL\" '$1 == id && tolower($3) == tolower(email) {found=1} END {exit !found}'\nbody=$(mktemp)\nnext=$(mktemp /data/.iquops-gitea-admin-init.XXXXXX)\ntrap 'rm -f \"$body\" \"$next\"' EXIT\nauth=$(printf '%s:%s' \"$GITEA_ADMIN_USERNAME\" \"$GITEA_ADMIN_PASSWORD\" | base64 | tr -d '\\n')\nstatus=$(printf 'Authorization: Basic %s\\n' \"$auth\" | curl --silent --show-error --max-time 8 --header @- --output \"$body\" --write-out '%{http_code}' http://127.0.0.1:3000/api/v1/user)\ncase \"$status\" in\n  200) grep -Eq '\"is_admin\"[[:space:]]*:[[:space:]]*true' \"$body\" ;;\n  403) grep -Fq 'You must change your password. Change it at:' \"$body\" ;;\n  *) exit 1 ;;\nesac\nprintf '%s\\n' \"$fingerprint\" >\"$next\"\nmv -f \"$next\" \"$stamp\""
       ]
+    },
+    "swarmRuntime": {
+      "replicas": {},
+      "overlayNetwork": "iquops-public"
     },
     "environmentVariables": [
       {

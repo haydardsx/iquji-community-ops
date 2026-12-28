@@ -91,10 +91,6 @@ func swarmTaskTouchesServer(state domain.State, task domain.Task, serverID strin
 	if task.Action == string(domain.TaskActionVerifyCertificate) && certificateUsesSwarmServer(state, task.TargetID, serverID) {
 		return true
 	}
-	switch domain.TaskAction(task.Action) {
-	case domain.TaskActionStartFrpTunnel, domain.TaskActionStopFrpTunnel, domain.TaskActionDeleteFrpTunnel:
-		return swarmServersRelated(state, stringValue(task.Payload["serverId"]), serverID)
-	}
 	if applicationID := taskApplicationID(state, task); applicationID != "" && applicationUsesSwarmServer(state, applicationID, serverID) {
 		return true
 	}
@@ -102,9 +98,7 @@ func swarmTaskTouchesServer(state domain.State, task domain.Task, serverID strin
 		return false
 	}
 	switch domain.TaskAction(task.Action) {
-	case domain.TaskActionInstallFrps, domain.TaskActionUninstallFrps:
-		return swarmServersRelated(state, task.TargetID, serverID)
-	case domain.TaskActionInstallDockerEngine, domain.TaskActionUninstallDockerEngine, domain.TaskActionInstallDockerSwarm, domain.TaskActionUninstallDockerSwarm, domain.TaskActionReconfigureDockerSwarm, domain.TaskActionRebuildDockerSwarm, domain.TaskActionRecoverDockerSwarmRebuild, domain.TaskActionInstallTraefikGateway, domain.TaskActionUninstallTraefikGateway:
+	case domain.TaskActionInstallDockerEngine, domain.TaskActionUninstallDockerEngine, domain.TaskActionInstallDockerSwarm, domain.TaskActionUninstallDockerSwarm, domain.TaskActionReconfigureDockerSwarm, domain.TaskActionRebuildDockerSwarm, domain.TaskActionRecoverDockerSwarmRebuild:
 		return swarmServersRelated(state, task.TargetID, serverID) || swarmServersRelated(state, stringValue(task.Payload["managerServerId"]), serverID)
 	}
 	return false
@@ -112,10 +106,15 @@ func swarmTaskTouchesServer(state domain.State, task domain.Task, serverID strin
 
 func applicationUsesSwarmServer(state domain.State, applicationID, serverID string) bool {
 	config := findObjectBy(state.ApplicationDeploymentConfigs, "applicationId", applicationID)
-	if swarmServersRelated(state, stringValue(config["deploymentManagerServerId"]), serverID) || swarmServersRelated(state, stringValue(config["gatewayServerId"]), serverID) {
+	app := findObject(state.Applications, applicationID)
+	if configuredRuntimeKind(config) == runtimeKindDocker || objectMapFromAny(app["deploymentLocation"])["runtimeKind"] == runtimeKindDocker {
+		return false
+	}
+	manager := firstNonEmptyString(stringValue(config["deploymentManagerServerId"]), stringValue(objectMapFromAny(app["deploymentLocation"])["deploymentManagerServerId"]))
+	if swarmServersRelated(state, manager, serverID) {
 		return true
 	}
-	for _, service := range objectSlice(objectMapFromAny(config["swarmRuntime"])["services"]) {
+	for _, service := range objectSlice(config["services"]) {
 		if swarmServersRelated(state, stringValue(service["serverId"]), serverID) {
 			return true
 		}

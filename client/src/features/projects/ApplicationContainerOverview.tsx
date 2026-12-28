@@ -1,18 +1,19 @@
-import { IqujiButton, IqujiDiagnosticBanner, IqujiTag } from "@iquji-community/web-component";
+import { IqujiButton, IqujiTag } from "@iquji-community/web-component";
 import {
   IqujiDataTable,
   type IqujiDataTableColumn,
 } from "@iquji-community/web-component/data-table";
-import { IqujiIcon } from "@iquji-community/web-icons";
 import { useMemo, useState } from "react";
 import type { ApplicationDeploymentConfig } from "@/contracts/types";
 import { useI18n } from "@/shared/i18n";
 import { FieldHelp } from "@/shared/ui/field-help";
+import { OpsIcon as IqujiIcon } from "@/shared/ui/ops-icon";
+import { PropertyRow } from "@/shared/ui/property-row";
+import { RecordSnippet } from "@/shared/ui/record-snippet";
 import {
   ContainerCommandDialog,
   type ContainerCommandName,
   ContainerPortsDialog,
-  ContainerReadinessDialog,
   ContainerVolumesDialog,
 } from "./ContainerEditDialogs";
 import { type ApplicationForm, formValues } from "./model";
@@ -35,7 +36,7 @@ const COMMAND_KEYS: ContainerCommandName[] = [
   "initializeCommand",
 ];
 
-/** 容器设置只读概览页签：按分区直观展示就绪策略、端口、持久卷与命令，并在各自弹窗内保存。 */
+/** 端口、持久卷和命令各自编辑，留空的健康命令沿用服务检查。 */
 export function ApplicationContainerOverview({
   config,
   disabled,
@@ -48,7 +49,6 @@ export function ApplicationContainerOverview({
   onSave: (patch: Partial<ApplicationForm>) => Promise<void>;
 }) {
   const { t } = useI18n();
-  const [readinessOpen, setReadinessOpen] = useState(false);
   const [portsOpen, setPortsOpen] = useState(false);
   const [volumesOpen, setVolumesOpen] = useState(false);
   const [editingCommand, setEditingCommand] = useState<ContainerCommandName | null>(null);
@@ -56,8 +56,6 @@ export function ApplicationContainerOverview({
   const values = useMemo(() => formValues(config), [config]);
   const ports = values.ports;
   const volumes = values.volumes;
-  const legacyPort = values.containerPort;
-  const strategy = values.releaseStrategy;
 
   const portColumns: IqujiDataTableColumn<NamedPortRow>[] = useMemo(
     () => [
@@ -89,12 +87,16 @@ export function ApplicationContainerOverview({
       {
         id: "name",
         header: t("projects.volumeName"),
-        cell: ({ row }) => <span className="ops-overview-code">{row.original.name}</span>,
+        cell: ({ row }) => (
+          <RecordSnippet inline value={row.original.name} label={t("projects.volumeName")} />
+        ),
       },
       {
         id: "target",
         header: t("projects.mountTarget"),
-        cell: ({ row }) => <code className="ops-overview-code">{row.original.target}</code>,
+        cell: ({ row }) => (
+          <RecordSnippet inline value={row.original.target} label={t("projects.mountTarget")} />
+        ),
       },
     ],
     [t],
@@ -102,86 +104,6 @@ export function ApplicationContainerOverview({
 
   return (
     <div className="ops-workspace-stack">
-      {disabled ? (
-        <IqujiDiagnosticBanner
-          compact
-          tone="warning"
-          title={t("projects.saveBeforeOtherTabEdit")}
-        />
-      ) : null}
-
-      <section className="iquji-settings-section" aria-label={t("projects.releaseReadiness")}>
-        <header className="iquji-settings-section__header">
-          <div>
-            <h2 className="ops-label-with-help">
-              <span>{t("projects.releaseReadiness")}</span>
-              <FieldHelp
-                label={t("projects.releaseReadiness")}
-                help={t("projects.releaseReadinessHint")}
-              />
-            </h2>
-          </div>
-          <div className="iquji-settings-section__actions">
-            <IqujiButton
-              compact
-              variant="secondary"
-              iconStart={<IqujiIcon decorative name="pencil" size={14} />}
-              disabled={disabled}
-              onClick={() => setReadinessOpen(true)}
-            >
-              {t("common.edit")}
-            </IqujiButton>
-          </div>
-        </header>
-        <div className="iquji-settings-section__rows ops-overview-rows">
-          <div className="iquji-settings-row">
-            <div className="iquji-settings-row__copy">
-              <span className="iquji-settings-row__label">{t("projects.releaseStrategy")}</span>
-            </div>
-            <div className="iquji-settings-row__control ops-overview-row__value">
-              <IqujiTag size="sm" tone={strategy === "continuous" ? "info" : "neutral"}>
-                {strategy === "continuous"
-                  ? t("projects.continuousRelease")
-                  : t("projects.maintenanceRelease")}
-              </IqujiTag>
-            </div>
-          </div>
-          {strategy === "continuous" ? (
-            <>
-              <div className="iquji-settings-row">
-                <div className="iquji-settings-row__copy">
-                  <span className="iquji-settings-row__label">{t("projects.readinessPath")}</span>
-                </div>
-                <div className="iquji-settings-row__control ops-overview-row__value">
-                  <span className="ops-overview-inline-meta">
-                    <code className="ops-overview-code">{values.readinessPath || "/"}</code>
-                    <IqujiTag size="sm" tone="neutral">
-                      {values.readinessCodes || "200"}
-                    </IqujiTag>
-                  </span>
-                </div>
-              </div>
-              <div className="iquji-settings-row">
-                <div className="iquji-settings-row__copy">
-                  <span className="iquji-settings-row__label">
-                    {t("projects.coexistenceConfirmed")}
-                  </span>
-                </div>
-                <div className="iquji-settings-row__control ops-overview-row__value">
-                  <IqujiTag size="sm" tone={values.coexistenceConfirmed ? "success" : "warning"}>
-                    {t(
-                      values.coexistenceConfirmed
-                        ? "projects.readinessCoexistenceYes"
-                        : "projects.readinessCoexistenceNo",
-                    )}
-                  </IqujiTag>
-                </div>
-              </div>
-            </>
-          ) : null}
-        </div>
-      </section>
-
       <section className="iquji-settings-section" aria-label={t("projects.ports")}>
         <header className="iquji-settings-section__header">
           <div>
@@ -211,20 +133,12 @@ export function ApplicationContainerOverview({
           />
         ) : (
           <div className="iquji-settings-section__rows ops-overview-rows">
-            <div className="iquji-settings-row">
-              <div className="iquji-settings-row__copy">
-                <span className="iquji-settings-row__label">
-                  {legacyPort ? t("projects.containerPort") : t("projects.ports")}
-                </span>
-              </div>
-              <div className="iquji-settings-row__control ops-overview-row__value">
-                {legacyPort ? (
-                  <code className="ops-overview-code">{legacyPort}</code>
-                ) : (
-                  <span className="ops-muted">{t("projects.emptyPorts")}</span>
-                )}
-              </div>
-            </div>
+            <PropertyRow
+              icon="network"
+              label={t("projects.ports")}
+              mono
+              value={<span className="ops-muted">{t("projects.emptyPorts")}</span>}
+            />
           </div>
         )}
       </section>
@@ -258,14 +172,11 @@ export function ApplicationContainerOverview({
           />
         ) : (
           <div className="iquji-settings-section__rows ops-overview-rows">
-            <div className="iquji-settings-row">
-              <div className="iquji-settings-row__copy">
-                <span className="iquji-settings-row__label">{t("projects.volumes")}</span>
-              </div>
-              <div className="iquji-settings-row__control ops-overview-row__value">
-                <span className="ops-muted">{t("projects.emptyVolumes")}</span>
-              </div>
-            </div>
+            <PropertyRow
+              icon="hard-drive"
+              label={t("projects.volumes")}
+              value={<span className="ops-muted">{t("projects.emptyVolumes")}</span>}
+            />
           </div>
         )}
       </section>
@@ -295,6 +206,11 @@ export function ApplicationContainerOverview({
                       <code className="ops-overview-code ops-overview-code--truncate">
                         {draft.text}
                       </code>
+                    ) : cmdName === "healthCommand" && config.readiness ? (
+                      t("projects.healthInherited", {
+                        path: config.readiness.path,
+                        codes: config.readiness.statusCodes.join(", "),
+                      })
                     ) : (
                       t(`projects.${cmdName}Desc`)
                     )}
@@ -324,13 +240,6 @@ export function ApplicationContainerOverview({
         </div>
       </section>
 
-      <ContainerReadinessDialog
-        open={readinessOpen}
-        config={config}
-        saving={saving}
-        onOpenChange={setReadinessOpen}
-        onSave={onSave}
-      />
       <ContainerPortsDialog
         open={portsOpen}
         config={config}

@@ -13,6 +13,7 @@ import (
 type monitoringPluginTestExecutor struct {
 	fakeServerRuntimeExecutor
 	status                      string
+	probes                      int
 	installs, changes, removals int
 }
 
@@ -24,6 +25,7 @@ func (e *monitoringPluginTestExecutor) result(in ServerRuntimeExecutionInput) do
 	return result
 }
 func (e *monitoringPluginTestExecutor) ProbeMonitoringAgent(_ context.Context, in ServerRuntimeExecutionInput) (domain.Object, error) {
+	e.probes++
 	return e.result(in), nil
 }
 func (e *monitoringPluginTestExecutor) SetMonitoringAgentRunning(_ context.Context, in ServerRuntimeExecutionInput, running bool) (domain.Object, error) {
@@ -51,7 +53,7 @@ func TestMonitoringPluginOwnsAgentWithoutDockerOrGateway(t *testing.T) {
 	executor := &monitoringPluginTestExecutor{status: "not_installed"}
 	executor.probeErr = errors.New("禁止探测共享容器环境")
 	r.ServerRuntimeExecutor = executor
-	install, err := r.RequestPluginOperation(ctx, "srv_gateway", PluginOperationInput{Action: "install_plugin", PackageID: "iquops-health@1.0.0", Permissions: []string{"status-read"}})
+	install, err := r.RequestPluginOperation(ctx, "srv_gateway", PluginOperationInput{Action: "install_plugin", PackageID: "iquops-health@1.0.0", Permissions: []string{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +67,7 @@ func TestMonitoringPluginOwnsAgentWithoutDockerOrGateway(t *testing.T) {
 	instance := state.PluginInstances[0]
 	id := stringValue(instance["id"])
 	agentID := state.MonitoringAgents[0]["id"]
-	if executor.installs != 1 || !monitoringPluginBound(state, instance) || objectMapFromAny(instance["health"])["runtimeKind"] != monitoringPluginRuntime {
+	if executor.probes != 1 || executor.installs != 1 || !monitoringPluginBound(state, instance) || objectMapFromAny(instance["health"])["runtimeKind"] != monitoringPluginRuntime {
 		t.Fatal("Agent未绑定到真实插件实例", instance)
 	}
 	if dependencies := pluginEnvironmentBindings(state, instance); len(dependencies) != 0 {
@@ -108,13 +110,139 @@ func TestMonitoringPluginOwnsAgentWithoutDockerOrGateway(t *testing.T) {
 	}
 }
 
+func TestEnableMonitoringReusesVerifiedAgentWithoutReinstall(t *testing.T) {
+	for _, fixture := range []struct {
+		name             string
+		status           string
+		wantInstallCount int
+		wantChangeCount  int
+		wantAgentID      string
+	}{
+		{name: "已有 Agent", status: "online", wantAgentID: "existing-agent"},
+		{name: "已有停止的 Agent", status: "stopped", wantChangeCount: 1, wantAgentID: "existing-agent"},
+		{name: "缺少 Agent", status: "not_installed", wantInstallCount: 1},
+	} {
+		t.Run(fixture.name, func(t *testing.T) {
+			r, store, ctx := newFrpRuntime(t)
+			seedFrpServer(t, ctx, store, true)
+			executor := &monitoringPluginTestExecutor{status: fixture.status}
+			r.ServerRuntimeExecutor = executor
+			if fixture.wantAgentID != "" {
+				if err := store.MutateState(ctx, func(state *domain.State) error {
+					state.MonitoringAgents = []domain.Object{{"id": fixture.wantAgentID, "serverId": "srv_gateway", "status": "online", "version": "linux-amd64"}}
+					return nil
+				}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, err := r.executeInstallMonitoringAgent(ctx, domain.Task{ID: "enable-monitoring", TargetID: "srv_gateway"}); err != nil {
+				t.Fatal(err)
+			}
+			state, err := store.LoadState(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if executor.probes != 1 || executor.installs != fixture.wantInstallCount || executor.changes != fixture.wantChangeCount {
+				t.Fatalf("启用前未正确探测或重复安装，探测 %d 次，安装 %d 次，启停 %d 次", executor.probes, executor.installs, executor.changes)
+			}
+			if got := stringValue(state.MonitoringAgents[0]["id"]); got != fixture.wantAgentID && fixture.wantAgentID != "" {
+				t.Fatalf("已有 Agent 身份被替换，得到 %q", got)
+			}
+			if stringValue(state.MonitoringAgents[0]["status"]) != "online" {
+				t.Fatal("启用监控后 Agent 未处于在线状态")
+			}
+		})
+	}
+}
+
+func TestEnableMonitoringAdoptsRemoteAgentWithoutRebindingHistory(t *testing.T) {
+	r, store, ctx := newFrpRuntime(t)
+	seedFrpServer(t, ctx, store, true)
+	executor := &monitoringPluginTestExecutor{status: "online"}
+	r.ServerRuntimeExecutor = executor
+	if err := store.MutateState(ctx, func(state *domain.State) error {
+		state.MonitoringAgents = []domain.Object{{"id": "historical-agent", "serverId": "old-server", "status": "offline"}}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	task, err := r.RequestPluginOperation(ctx, "srv_gateway", PluginOperationInput{Action: "install_plugin", PackageID: "iquops-health@1.0.0", Permissions: []string{}})
+	if err != nil || task.Status != "pending_confirmation" {
+		t.Fatal("启用监控需要确认", err)
+	}
+	if _, err := r.executePluginTask(ctx, task); err != nil {
+		t.Fatal(err)
+	}
+	state, err := store.LoadState(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if executor.probes != 1 || executor.installs != 0 || executor.changes != 0 {
+		t.Fatal("接管运行中的 Agent 不应重新安装或启停服务")
+	}
+	old := findObject(state.MonitoringAgents, "historical-agent")
+	current := findObjectBy(state.MonitoringAgents, "serverId", "srv_gateway")
+	if len(state.MonitoringAgents) != 2 || old["serverId"] != "old-server" || old["status"] != "offline" || stringValue(old["pluginInstanceId"]) != "" {
+		t.Fatal("启用监控更改了历史 Agent 的归属或状态")
+	}
+	if current["status"] != "online" || current["pluginInstanceId"] != task.Payload["instanceId"] {
+		t.Fatal("已有远端 Agent 未纳入当前插件实例")
+	}
+}
+
+func TestEnableMonitoringRequiresVerifiedProbe(t *testing.T) {
+	r, store, ctx := newFrpRuntime(t)
+	seedFrpServer(t, ctx, store, true)
+	r.ServerRuntimeExecutor = &fakeServerRuntimeExecutor{}
+	task := domain.Task{ID: "enable-monitoring", TargetID: "srv_gateway"}
+	if _, err := r.executeInstallMonitoringAgent(ctx, task); err == nil || err.Error() != "SERVER_RUNTIME_EXECUTOR_NOT_CONFIGURED" {
+		t.Fatal("缺少探测能力时不应尝试安装", err)
+	}
+
+	executor := &monitoringPluginTestExecutor{status: "unknown"}
+	r.ServerRuntimeExecutor = executor
+	if _, err := r.executeInstallMonitoringAgent(ctx, task); err == nil || err.Error() != "MONITORING_AGENT_SERVICE_PROBE_FAILED" {
+		t.Fatal("未知状态不应当作未安装或已停止处理", err)
+	}
+	input := withServerRuntimeLogStep(ServerRuntimeExecutionInput{Server: domain.Object{"id": task.TargetID}})
+	for _, status := range []string{"online", "stopped", "not_installed"} {
+		probe := monitoringAgentProbeResult("another-server", nil, status, nil)
+		if _, err := r.enableProbedMonitoringAgent(ctx, input, executor, probe); err == nil || err.Error() != "MONITORING_AGENT_SERVER_MISMATCH" {
+			t.Fatal("不应使用其他服务器的探测结果", status, err)
+		}
+	}
+	if executor.installs != 0 || executor.changes != 0 {
+		t.Fatal("未核验 Agent 时执行了安装或启停")
+	}
+}
+
+func TestEnableMonitoringRejectsLegacyPathForPluginOwnedAgent(t *testing.T) {
+	r, store, ctx := newFrpRuntime(t)
+	seedFrpServer(t, ctx, store, true)
+	executor := &monitoringPluginTestExecutor{status: "online"}
+	r.ServerRuntimeExecutor = executor
+	if err := store.MutateState(ctx, func(state *domain.State) error {
+		state.PluginInstances = []domain.Object{{"id": "health-instance", "serverId": "srv_gateway", "pluginId": "iquops-health"}}
+		state.MonitoringAgents = []domain.Object{{"id": "owned-agent", "serverId": "srv_gateway", "pluginInstanceId": "health-instance", "status": "online"}}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.executeInstallMonitoringAgent(ctx, domain.Task{ID: "legacy-enable", TargetID: "srv_gateway"}); err == nil || err.Error() != "PLUGIN_INSTANCE_IN_USE" {
+		t.Fatal("旧入口操作了已由插件实例管理的 Agent", err)
+	}
+	if executor.probes != 0 || executor.installs != 0 {
+		t.Fatal("拒绝旧入口后仍访问了远端 Agent")
+	}
+}
+
 func TestLegacyHealthInstanceAdoptsExistingAgentOnlyOnExplicitStart(t *testing.T) {
 	r, store, ctx := newFrpRuntime(t)
 	seedFrpServer(t, ctx, store, true)
 	executor := &monitoringPluginTestExecutor{status: "online"}
 	r.ServerRuntimeExecutor = executor
 	if err := store.MutateState(ctx, func(s *domain.State) error {
-		s.PluginInstances = []domain.Object{{"id": "legacy-health", "serverId": "srv_gateway", "pluginId": "iquops-health", "packageId": "iquops-health@1.0.0", "version": "1.0.0", "status": "running", "config": domain.Object{}, "permissions": []string{"status-read"}}}
+		s.PluginInstances = []domain.Object{{"id": "legacy-health", "serverId": "srv_gateway", "pluginId": "iquops-health", "packageId": "iquops-health@1.0.0", "version": "1.0.0", "status": "running", "config": domain.Object{}, "permissions": []string{}}}
 		s.MonitoringAgents = []domain.Object{{"id": "existing-agent", "serverId": "srv_gateway", "status": "online", "version": "linux-amd64"}}
 		return nil
 	}); err != nil {
@@ -127,7 +255,7 @@ func TestLegacyHealthInstanceAdoptsExistingAgentOnlyOnExplicitStart(t *testing.T
 	if objectMapFromAny(objectSlice(listed["items"])[0]["health"])["runtimeKind"] != "legacy-health" {
 		t.Fatal("旧实例查询被伪装成已接管")
 	}
-	configure, err := r.RequestPluginOperation(ctx, "srv_gateway", PluginOperationInput{Action: "configure_plugin", InstanceID: "legacy-health", Permissions: []string{"status-read"}})
+	configure, err := r.RequestPluginOperation(ctx, "srv_gateway", PluginOperationInput{Action: "configure_plugin", InstanceID: "legacy-health", Permissions: []string{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,7 +263,7 @@ func TestLegacyHealthInstanceAdoptsExistingAgentOnlyOnExplicitStart(t *testing.T
 		t.Fatal(err)
 	}
 	state, _ := store.LoadState(ctx)
-	if monitoringPluginBound(state, state.PluginInstances[0]) || executor.installs != 0 || executor.changes != 0 {
+	if monitoringPluginBound(state, state.PluginInstances[0]) || executor.probes != 1 || executor.installs != 0 || executor.changes != 0 {
 		t.Fatal("普通配置隐式接管")
 	}
 	start, err := r.RequestPluginOperation(ctx, "srv_gateway", PluginOperationInput{Action: "start_plugin", InstanceID: "legacy-health"})
@@ -146,7 +274,7 @@ func TestLegacyHealthInstanceAdoptsExistingAgentOnlyOnExplicitStart(t *testing.T
 		t.Fatal(err)
 	}
 	state, _ = store.LoadState(ctx)
-	if state.MonitoringAgents[0]["id"] != "existing-agent" || state.PluginInstances[0]["id"] != "legacy-health" || executor.installs != 0 || executor.removals != 0 {
+	if executor.probes != 2 || state.MonitoringAgents[0]["id"] != "existing-agent" || state.PluginInstances[0]["id"] != "legacy-health" || executor.installs != 0 || executor.removals != 0 {
 		t.Fatal("接管未保留身份或擅自更改远端")
 	}
 	if objectMapFromAny(state.PluginInstances[0]["health"])["legacyServiceRetained"] != true {
@@ -177,11 +305,11 @@ func TestMonitoringDependenciesAreIndependentAndConsumerReferencesBlockRemoval(t
 	if len(manifest.Dependencies) != 0 || len(manifest.EnvironmentRequirements) != 0 || len(pluginEnvironmentRequirements(manifest)) != 0 {
 		t.Fatal("监控仍依赖网关或容器")
 	}
-	// 已确认的旧任务可能仍携带旧 manifest；执行独立 Agent 时不再要求这些依赖。
+	// 已确认任务的依赖变化必须阻断，不能按来源绕过声明。
 	manifest.Dependencies = []plugins.Dependency{{ID: "iquops-tinyslb", Version: "1.0.0"}}
 	manifest.EnvironmentRequirements = []plugins.EnvironmentRequirement{{Capability: "container.runtime", MinimumVersion: "28.0.0"}}
-	if err := pluginDependencies(domain.State{}, "server", manifest); err != nil || len(pluginEnvironmentRequirements(manifest)) != 0 {
-		t.Fatal("旧快照仍要求共享容器或网关", err)
+	if err := pluginDependencies(domain.State{}, "server", manifest); err == nil || len(pluginEnvironmentRequirements(manifest)) != 1 {
+		t.Fatal("忽略了显式依赖", err)
 	}
 	state := domain.State{Servers: []domain.Object{{"id": "server"}}, ApplicationDeploymentConfigs: []domain.Object{{"gatewayServerId": "server"}}}
 	instance := domain.Object{"id": "health", "serverId": "server", "pluginId": "iquops-health", "packageId": "iquops-health@1.0.0"}
@@ -228,7 +356,7 @@ func TestMonitoringStoppedAgentRejectsOlderProbeAndCollection(t *testing.T) {
 
 func TestMonitoringTemplateRetainsExplicitIDWithoutGatewayDependency(t *testing.T) {
 	state := domain.State{Servers: []domain.Object{{"id": "server"}}}
-	template := domain.Object{"config": domain.Object{}, "plugins": []domain.Object{{"pluginId": "iquops-health", "version": "1.0.0", "role": "runtime", "permissions": []string{"status-read"}}}}
+	template := domain.Object{"config": domain.Object{}, "plugins": []domain.Object{{"pluginId": "iquops-health", "version": "1.0.0", "role": "runtime", "permissions": []string{}}}}
 	steps, err := templatePluginSteps(state, template, TemplateInstallInput{Roles: map[string]string{"runtime": "server"}})
 	if err != nil {
 		t.Fatal("独立监控模板要求Docker/Swarm", err)

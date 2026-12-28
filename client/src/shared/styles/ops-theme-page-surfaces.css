@@ -1,0 +1,484 @@
+/* 通用表单、日志和部署页面族的真实表面。 */
+:root:is(
+    [data-preset="glassmorphism"],
+    [data-preset="neumorphism"],
+    [data-preset="cyberpunk"],
+    [data-preset="hand-drawn"]
+  )
+  :is(
+    .ops-form-hero,
+    .ops-route-error__card,
+    .ops-access-card,
+    .ops-detail-header-card,
+    .ops-danger-card,
+    .ops-rotation-state-card,
+    .ops-log-card,
+    .ops-surface,
+    .ops-log-panel,
+    .ops-deployment-setup,
+    .ops-deployment-overview,
+    .ops-deploy-section,
+    .ops-deploy-advanced,
+    .ops-service-cards__card,
+    .ops-environment-block,
+    .ops-variable-services-panel,
+    .ops-application-logs-panel,
+    .ops-command-editor,
+    .ops-file-selector__card,
+    .ops-swarm-zone-bar
+  ),
+[data-iquji-theme-scope]:is(
+    [data-preset="glassmorphism"],
+    [data-preset="neumorphism"],
+    [data-preset="cyberpunk"],
+    [data-preset="hand-drawn"]
+  )
+  :is(
+    .ops-form-hero,
+    .ops-route-error__card,
+    .ops-access-card,
+    .ops-detail-header-card,
+    .ops-danger-card,
+    .ops-rotation-state-card,
+    .ops-log-card,
+    .ops-surface,
+    .ops-log-panel,
+    .ops-deployment-setup,
+    .ops-deployment-overview,
+    .ops-deploy-section,
+    .ops-deploy-advanced,
+    .ops-service-cards__card,
+    .ops-environment-block,
+    .ops-variable-services-panel,
+    .ops-application-logs-panel,
+    .ops-command-editor,
+    .ops-file-selector__card,
+    .ops-swarm-zone-bar
+  ) {
+  background-image: var(--ops-theme-surface-sheen);
+  border-color: var(--ops-theme-surface-border);
+  box-shadow: var(--ops-theme-surface-shadow);
+}
+
+/* 表格展开区和高级配置的内层行属于父面板内容，保持平面，避免出现嵌套卡片。 */
+:root:is(
+    [data-preset="glassmorphism"],
+    [data-preset="neumorphism"],
+    [data-preset="cyberpunk"],
+    [data-preset="hand-drawn"]
+  )
+  :is(.ops-variable-services-panel, .ops-deploy-advanced__rows > .ops-deploy-section),
+[data-iquji-theme-scope]:is(
+    [data-preset="glassmorphism"],
+    [data-preset="neumorphism"],
+    [data-preset="cyberpunk"],
+    [data-preset="hand-drawn"]
+  )
+  :is(.ops-variable-services-panel, .ops-deploy-advanced__rows > .ops-deploy-section) {
+  background-image: none;
+  box-shadow: none;
+}
+
+:root:is(
+    [data-preset="glassmorphism"],
+    [data-preset="neumorphism"],
+    [data-preset="cyberpunk"],
+    [data-preset="hand-drawn"]
+  )
+  .ops-service-cards__add,
+[data-iquji-theme-scope]:is(
+    [data-preset="glassmorphism"],
+    [data-preset="neumorphism"],
+    [data-preset="cyberpunk"],
+    [data-preset="hand-drawn"]
+  )
+  .ops-service-cards__add {
+  border-color: var(--ops-theme-surface-border);
+  box-shadow: var(--ops-theme-control-shadow);
+}
+
+/* 日志抽屉正文是浮层内部的布局容器，保持平面，避免和抽屉表面叠加第二层阴影。 */
+:root:is(
+    [data-preset="glassmorphism"],
+    [data-preset="neumorphism"],
+    [data-preset="cyberpunk"],
+    [data-preset="hand-drawn"]
+  )
+  .ops-log-drawer__body--list,
+[data-iquji-theme-scope]:is(
+    [data-preset="glassmorphism"],
+    [data-preset="neumorphism"],
+    [data-preset="cyberpunk"],
+    [data-preset="hand-drawn"]
+  )
+  .ops-log-drawer__body--list {
+  background-image: none;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+/* Environment 详情内的分组只是内容栅格，不形成第二层 surface。 */
+:root:is(
+    [data-preset="glassmorphism"],
+    [data-preset="neumorphism"],
+    [data-preset="cyberpunk"],
+    [data-preset="hand-drawn"]
+  )
+  .ops-environment-block,
+[data-iquji-theme-scope]:is(
+    [data-preset="glassmorphism"],
+    [data-preset="neumorphism"],
+    [data-preset="cyberpunk"],
+    [data-preset="hand-drawn"]
+  )
+  .ops-environment-block {
+  background-image: none;
+  box-shadow: none;
+}
+
+/* FRPS / tunnels 页面族：工作区外框、服务器列表、探测工作台、历史表和 Jenkins 入口。 */
+:root:is(
+    [data-preset="glassmorphism"],
+    [data-preset="neumorphism"],
+    [data-preset="cyberpunk"],
+    [data-preset="hand-drawn"]
+  )
+  :is(
+    .ops-tunnel-canvas,
+    .ops-tunnel-panel,
+    .ops-probe-workbench,
+    .ops-tunnel-history,
+    .ops-tunnel-run-summary,
+    .ops-tunnel-config-editor,
+    .ops-tunnel-preflight,
+    .ops-jenkins-access-hero,
+    .ops-server-connection-dialog .iquji-dialog__surface
+  ),
+[data-iquji-theme-scope]:is(
+    [data-preset="glassmorphism"],
+    [data-preset="neumorphism"],
+    [data-preset="cyberpunk"],
+    [data-preset="hand-drawn"]
+  )
+  :is(
+    .ops-tunnel-canvas,
+    .ops-tunnel-panel,
+    .ops-probe-workbench,
+    .ops-tunnel-history,
+    .ops-tunnel-run-summary,
+    .ops-tunnel-config-editor,
+    .ops-tunnel-preflight,
+    .ops-jenkins-access-hero,
+    .ops-server-connection-dialog .iquji-dialog__surface
+  ) {
+  background-image: var(--ops-theme-surface-sheen);
+  border-color: var(--ops-theme-surface-border);
+  box-shadow: var(--ops-theme-surface-shadow);
+}
+
+/* 服务器列表与详情是画布内部的分区，不再叠加第二层卡片阴影，只统一分隔线颜色。 */
+:root:is(
+    [data-preset="glassmorphism"],
+    [data-preset="neumorphism"],
+    [data-preset="cyberpunk"],
+    [data-preset="hand-drawn"]
+  )
+  :is(.ops-tunnel-server-list, .ops-tunnel-detail),
+[data-iquji-theme-scope]:is(
+    [data-preset="glassmorphism"],
+    [data-preset="neumorphism"],
+    [data-preset="cyberpunk"],
+    [data-preset="hand-drawn"]
+  )
+  :is(.ops-tunnel-server-list, .ops-tunnel-detail) {
+  border-color: var(--ops-theme-surface-border);
+  box-shadow: none;
+}
+
+/* Tunnel 选择项是交互控件，使用控件阴影而不是容器阴影。 */
+:root:is(
+    [data-preset="glassmorphism"],
+    [data-preset="neumorphism"],
+    [data-preset="cyberpunk"],
+    [data-preset="hand-drawn"]
+  )
+  .ops-tunnel-choice,
+[data-iquji-theme-scope]:is(
+    [data-preset="glassmorphism"],
+    [data-preset="neumorphism"],
+    [data-preset="cyberpunk"],
+    [data-preset="hand-drawn"]
+  )
+  .ops-tunnel-choice {
+  border-color: var(--ops-theme-surface-border);
+  box-shadow: var(--ops-theme-control-shadow);
+}
+
+/* 服务器连接与项目构建制品抽屉使用浮层阴影，避免把抽屉当作页面卡片处理。 */
+:root:is(
+    [data-preset="glassmorphism"],
+    [data-preset="neumorphism"],
+    [data-preset="cyberpunk"],
+    [data-preset="hand-drawn"]
+  )
+  :is(.ops-server-connection-dialog .iquji-dialog__surface, .ops-log-drawer .iquji-drawer__surface),
+[data-iquji-theme-scope]:is(
+    [data-preset="glassmorphism"],
+    [data-preset="neumorphism"],
+    [data-preset="cyberpunk"],
+    [data-preset="hand-drawn"]
+  )
+  :is(
+    .ops-server-connection-dialog .iquji-dialog__surface,
+    .ops-log-drawer .iquji-drawer__surface
+  ) {
+  background-image: var(--ops-theme-surface-sheen);
+  border-color: var(--ops-theme-surface-border);
+  box-shadow: var(--ops-theme-dialog-shadow);
+}
+
+/* Home 页面族：工作台卡片和自定义布局预览。 */
+:root:is(
+    [data-preset="glassmorphism"],
+    [data-preset="neumorphism"],
+    [data-preset="cyberpunk"],
+    [data-preset="hand-drawn"]
+  )
+  :is(.ops-home-card, .ops-home-edit-card, .ops-home-drop-placeholder),
+[data-iquji-theme-scope]:is(
+    [data-preset="glassmorphism"],
+    [data-preset="neumorphism"],
+    [data-preset="cyberpunk"],
+    [data-preset="hand-drawn"]
+  )
+  :is(.ops-home-card, .ops-home-edit-card, .ops-home-drop-placeholder) {
+  background-image: var(--ops-theme-surface-sheen);
+  border-color: var(--ops-theme-surface-border);
+  box-shadow: var(--ops-theme-surface-shadow);
+}
+
+/* 文字按钮和幽灵按钮没有独立表面，不叠加预设阴影。 */
+
+/* 导航和分段控件不使用浮夸投影，边界跟随当前预设保持可读。 */
+:root:is(
+    [data-preset="glassmorphism"],
+    [data-preset="neumorphism"],
+    [data-preset="cyberpunk"],
+    [data-preset="hand-drawn"]
+  )
+  :is(
+    .iquji-navigation-rail,
+    .iquji-settings__navigation,
+    .iquji-tabs--segmented,
+    .iquji-segmented
+  ),
+[data-iquji-theme-scope]:is(
+    [data-preset="glassmorphism"],
+    [data-preset="neumorphism"],
+    [data-preset="cyberpunk"],
+    [data-preset="hand-drawn"]
+  )
+  :is(
+    .iquji-navigation-rail,
+    .iquji-settings__navigation,
+    .iquji-tabs--segmented,
+    .iquji-segmented
+  ) {
+  border-color: var(--ops-theme-surface-border);
+  box-shadow: none;
+}
+
+/* Settings 页面族：备份、MCP、网络代理和维护卡片。 */
+:root:is(
+    [data-preset="glassmorphism"],
+    [data-preset="neumorphism"],
+    [data-preset="cyberpunk"],
+    [data-preset="hand-drawn"]
+  )
+  :is(
+    .ops-mcp-card,
+    .ops-mcp-clients__connection,
+    .ops-backup-settings__card,
+    .ops-restore-upload,
+    .ops-backup-option,
+    .ops-backup-specs,
+    .ops-archive-summary,
+    .ops-maintenance-confirm,
+    .ops-maintenance-dialog .iquji-dialog__surface,
+    .ops-restore-policies .iquji-choice,
+    .ops-scope-picker .iquji-choice,
+    .ops-proxy-mode,
+    .ops-proxy-fields
+  ),
+[data-iquji-theme-scope]:is(
+    [data-preset="glassmorphism"],
+    [data-preset="neumorphism"],
+    [data-preset="cyberpunk"],
+    [data-preset="hand-drawn"]
+  )
+  :is(
+    .ops-mcp-card,
+    .ops-mcp-clients__connection,
+    .ops-backup-settings__card,
+    .ops-restore-upload,
+    .ops-backup-option,
+    .ops-backup-specs,
+    .ops-archive-summary,
+    .ops-maintenance-confirm,
+    .ops-maintenance-dialog .iquji-dialog__surface,
+    .ops-restore-policies .iquji-choice,
+    .ops-scope-picker .iquji-choice,
+    .ops-proxy-mode,
+    .ops-proxy-fields
+  ) {
+  background-image: var(--ops-theme-surface-sheen);
+  border-color: var(--ops-theme-surface-border);
+  box-shadow: var(--ops-theme-surface-shadow);
+}
+
+/* Settings 中的选择器和 MCP 预设是可操作控件，使用控件阴影并保持同一圆角刻度。 */
+:root:is(
+    [data-preset="glassmorphism"],
+    [data-preset="neumorphism"],
+    [data-preset="cyberpunk"],
+    [data-preset="hand-drawn"]
+  )
+  :is(.ops-mcp-presets__option, .ops-backup-settings__open, .ops-backup-settings__action),
+[data-iquji-theme-scope]:is(
+    [data-preset="glassmorphism"],
+    [data-preset="neumorphism"],
+    [data-preset="cyberpunk"],
+    [data-preset="hand-drawn"]
+  )
+  :is(.ops-mcp-presets__option, .ops-backup-settings__open, .ops-backup-settings__action) {
+  border-color: var(--ops-theme-surface-border);
+  box-shadow: var(--ops-theme-control-shadow);
+}
+
+/* Domains 页面族：域名详情、跳转预览和服务器绑定。 */
+:root:is(
+    [data-preset="glassmorphism"],
+    [data-preset="neumorphism"],
+    [data-preset="cyberpunk"],
+    [data-preset="hand-drawn"]
+  )
+  :is(
+    .ops-domain-detail-dialog .iquji-dialog__surface,
+    .ops-domain-redirect-preview,
+    .ops-domain-server-bindings
+  ),
+[data-iquji-theme-scope]:is(
+    [data-preset="glassmorphism"],
+    [data-preset="neumorphism"],
+    [data-preset="cyberpunk"],
+    [data-preset="hand-drawn"]
+  )
+  :is(
+    .ops-domain-detail-dialog .iquji-dialog__surface,
+    .ops-domain-redirect-preview,
+    .ops-domain-server-bindings
+  ) {
+  background-image: var(--ops-theme-surface-sheen);
+  border-color: var(--ops-theme-surface-border);
+  box-shadow: var(--ops-theme-surface-shadow);
+}
+
+/* Secrets 页面族：密钥网格、详情使用摘要和新建表单。 */
+:root:is(
+    [data-preset="glassmorphism"],
+    [data-preset="neumorphism"],
+    [data-preset="cyberpunk"],
+    [data-preset="hand-drawn"]
+  )
+  :is(
+    .ops-secret-card,
+    .ops-secret-usage-card,
+    .ops-secret-meta-item,
+    .ops-secret-usage-empty,
+    .ops-secret-grid__empty,
+    .ops-secret-create-dialog .iquji-dialog__surface
+  ),
+[data-iquji-theme-scope]:is(
+    [data-preset="glassmorphism"],
+    [data-preset="neumorphism"],
+    [data-preset="cyberpunk"],
+    [data-preset="hand-drawn"]
+  )
+  :is(
+    .ops-secret-card,
+    .ops-secret-usage-card,
+    .ops-secret-meta-item,
+    .ops-secret-usage-empty,
+    .ops-secret-grid__empty,
+    .ops-secret-create-dialog .iquji-dialog__surface
+  ) {
+  background-image: var(--ops-theme-surface-sheen);
+  border-color: var(--ops-theme-surface-border);
+  box-shadow: var(--ops-theme-surface-shadow);
+}
+
+/* Templates 页面族：模板卡片、摘要、绑定条目和编辑器容器。 */
+:root:is(
+    [data-preset="glassmorphism"],
+    [data-preset="neumorphism"],
+    [data-preset="cyberpunk"],
+    [data-preset="hand-drawn"]
+  )
+  :is(
+    .ops-template-card,
+    .ops-template-summary,
+    .ops-template-binding,
+    .ops-template-drawer__editor-wrapper
+  ),
+[data-iquji-theme-scope]:is(
+    [data-preset="glassmorphism"],
+    [data-preset="neumorphism"],
+    [data-preset="cyberpunk"],
+    [data-preset="hand-drawn"]
+  )
+  :is(
+    .ops-template-card,
+    .ops-template-summary,
+    .ops-template-binding,
+    .ops-template-drawer__editor-wrapper
+  ) {
+  background-image: var(--ops-theme-surface-sheen);
+  border-color: var(--ops-theme-surface-border);
+  box-shadow: var(--ops-theme-surface-shadow);
+}
+
+/* Projects 页面族：来源、运行服务、构建记录、变量表和应用标签。 */
+:root:is(
+    [data-preset="glassmorphism"],
+    [data-preset="neumorphism"],
+    [data-preset="cyberpunk"],
+    [data-preset="hand-drawn"]
+  )
+  :is(
+    .ops-source-summary,
+    .ops-runtime-service,
+    .ops-build-artifact-card,
+    .ops-build-card,
+    .ops-build-card__meta-grid,
+    .ops-variables-table,
+    .ops-application-page__tabs .iquji-tabs--segmented
+  ),
+[data-iquji-theme-scope]:is(
+    [data-preset="glassmorphism"],
+    [data-preset="neumorphism"],
+    [data-preset="cyberpunk"],
+    [data-preset="hand-drawn"]
+  )
+  :is(
+    .ops-source-summary,
+    .ops-runtime-service,
+    .ops-build-artifact-card,
+    .ops-build-card,
+    .ops-build-card__meta-grid,
+    .ops-variables-table,
+    .ops-application-page__tabs .iquji-tabs--segmented
+  ) {
+  background-image: var(--ops-theme-surface-sheen);
+  border-color: var(--ops-theme-surface-border);
+  box-shadow: var(--ops-theme-surface-shadow);
+}

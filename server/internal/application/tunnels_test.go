@@ -178,6 +178,17 @@ func newFrpRuntime(t *testing.T) (*Runtime, *sqlite.Store, context.Context) {
 	return runtime, store, ctx
 }
 
+func seedInstalledFrps(t *testing.T, ctx context.Context, store *sqlite.Store, withMaterial bool) {
+	t.Helper()
+	seedFrpServer(t, ctx, store, withMaterial)
+	if err := store.MutateState(ctx, func(state *domain.State) error {
+		state.PluginInstances = append(state.PluginInstances, domain.Object{"id": "frps_demo", "serverId": "srv_gateway", "pluginId": "iquops-frps", "packageId": "iquops-frps@1.0.0", "status": "running", "permissions": []string{}})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func seedFrpServer(t *testing.T, ctx context.Context, store *sqlite.Store, withMaterial bool) {
 	t.Helper()
 	err := store.MutateState(ctx, func(state *domain.State) error {
@@ -311,7 +322,7 @@ func confirmAndRunTaskForTest(t *testing.T, runtime *Runtime, ctx context.Contex
 
 func TestFrpTunnelPreviewBlocksLegacySSHAssetWithoutSecretMaterial(t *testing.T) {
 	runtime, store, ctx := newFrpRuntime(t)
-	seedFrpServer(t, ctx, store, false)
+	seedInstalledFrps(t, ctx, store, false)
 
 	preview, err := runtime.PreviewFrpTunnel(ctx, tunnelRequest())
 	if err != nil {
@@ -328,7 +339,7 @@ func TestFrpTunnelPreviewBlocksLegacySSHAssetWithoutSecretMaterial(t *testing.T)
 
 func TestFrpTunnelPreviewBlocksUnreachableLocalPort(t *testing.T) {
 	runtime, store, ctx := newFrpRuntime(t)
-	seedFrpServer(t, ctx, store, true)
+	seedInstalledFrps(t, ctx, store, true)
 	fakeRuntime := &fakeServerRuntimeExecutor{}
 	runtime.ServerRuntimeExecutor = fakeRuntime
 
@@ -347,7 +358,7 @@ func TestFrpTunnelPreviewBlocksUnreachableLocalPort(t *testing.T) {
 
 func TestFrpTunnelPreviewBlocksRemoteDockerUnavailable(t *testing.T) {
 	runtime, store, ctx := newFrpRuntime(t)
-	seedFrpServer(t, ctx, store, true)
+	seedInstalledFrps(t, ctx, store, true)
 	runtime.ServerRuntimeExecutor = &fakeServerRuntimeExecutor{
 		probeResult: domain.Object{
 			"checks": []domain.Object{
@@ -375,7 +386,7 @@ func TestFrpTunnelPreviewBlocksRemoteDockerUnavailable(t *testing.T) {
 
 func TestFrpTunnelPreviewAllowsMissingJenkins(t *testing.T) {
 	runtime, store, ctx := newFrpRuntime(t)
-	seedFrpServer(t, ctx, store, true)
+	seedInstalledFrps(t, ctx, store, true)
 	runtime.ServerRuntimeExecutor = &fakeServerRuntimeExecutor{
 		probeResult: domain.Object{
 			"checks": []domain.Object{
@@ -411,7 +422,7 @@ func TestFrpTunnelPreviewAllowsMissingJenkins(t *testing.T) {
 
 func TestFrpTunnelPreviewAllowsMissingAgent(t *testing.T) {
 	runtime, store, ctx := newFrpRuntime(t)
-	seedFrpServer(t, ctx, store, true)
+	seedInstalledFrps(t, ctx, store, true)
 	runtime.ServerRuntimeExecutor = &fakeServerRuntimeExecutor{
 		probeResult: domain.Object{
 			"checks": []domain.Object{
@@ -446,7 +457,7 @@ func TestFrpTunnelPreviewAllowsMissingAgent(t *testing.T) {
 
 func TestFrpTunnelPreviewForExcludesItsOwnName(t *testing.T) {
 	runtime, store, ctx := newFrpRuntime(t)
-	seedFrpServer(t, ctx, store, true)
+	seedInstalledFrps(t, ctx, store, true)
 	runtime.ServerRuntimeExecutor = &fakeServerRuntimeExecutor{
 		probeResult: domain.Object{
 			"checks": []domain.Object{
@@ -496,62 +507,14 @@ func TestFrpTunnelPreviewForExcludesItsOwnName(t *testing.T) {
 	}
 }
 
-func TestFrpTunnelPreviewBlocksSwarmManagerRequired(t *testing.T) {
-	runtime, store, ctx := newFrpRuntime(t)
-	seedFrpServer(t, ctx, store, true)
-	runtime.ServerRuntimeExecutor = &fakeServerRuntimeExecutor{
-		probeResult: domain.Object{
-			"checks": []domain.Object{
-				serverRuntimeCheck("ssh", serverRuntimeCheckSuccess, "SSH reachable"),
-				serverRuntimeCheck("docker", serverRuntimeCheckSuccess, "Docker available"),
-				serverRuntimeCheck("swarm", serverRuntimeCheckDanger, "SWARM_NOT_INITIALIZED"),
-				serverRuntimeCheck("traefik", serverRuntimeCheckSuccess, "Traefik gateway available"),
-			},
-			"metrics": domain.Object{
-				"ssh": true, "docker": true, "swarm": false, "swarmRole": "none",
-				"traefik": true, "traefikStatus": "running",
-			},
-			"remote": domain.Object{},
-		},
-	}
-	port := openLocalTCPPort(t)
-
-	preview, err := runtime.PreviewFrpTunnel(ctx, tunnelRequest(port))
-	if err != nil {
-		t.Fatalf("preview: %v", err)
-	}
-	if processDecisionAllowed(preview["process"]) {
-		t.Fatal("preview should block non-manager Swarm")
-	}
-	reasons := processBlockers(preview["process"])
-	if !slices.Contains(reasons, "FRP_SWARM_MANAGER_REQUIRED") {
-		t.Fatal("missing swarm manager block reason")
-	}
-}
-
-func TestFrpTunnelPreviewBlocksSwarmWorkerRole(t *testing.T) {
-	runtime, store, ctx := newFrpRuntime(t)
-	seedFrpServer(t, ctx, store, true)
-	runtime.ServerRuntimeExecutor = &fakeServerRuntimeExecutor{
-		probeResult: domain.Object{
-			"metrics": domain.Object{
-				"ssh": true, "docker": true, "swarm": true, "swarmRole": "worker",
-				"traefik": true, "traefikStatus": "running",
-			},
-			"remote": domain.Object{},
-		},
-	}
-	port := openLocalTCPPort(t)
-
-	preview, err := runtime.PreviewFrpTunnel(ctx, tunnelRequest(port))
-	if err != nil {
-		t.Fatalf("preview: %v", err)
-	}
-	if processDecisionAllowed(preview["process"]) {
-		t.Fatal("preview should block Swarm worker")
-	}
-	reasons := processBlockers(preview["process"])
-	if !slices.Contains(reasons, "FRP_SWARM_MANAGER_REQUIRED") {
-		t.Fatal("missing swarm manager block reason")
+func TestFrpTunnelReadinessDoesNotRequireSwarmManager(t *testing.T) {
+	checks := frpTunnelRuntimeReadiness(domain.Object{"id": "server", "name": "server"}, domain.Object{
+		"ssh": true, "docker": true, "frps": true, "frpsStatus": "installed",
+		"swarm": false, "swarmRole": "none",
+	}, false)
+	for _, check := range checks {
+		if !check.Passed {
+			t.Fatalf("standalone FRPS readiness unexpectedly requires Swarm: %#v", checks)
+		}
 	}
 }

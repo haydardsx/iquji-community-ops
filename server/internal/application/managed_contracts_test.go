@@ -9,13 +9,11 @@ import (
 	"github.com/haydardsx/iquji-community-ops/server/internal/domain"
 )
 
-func TestConfiguredTraefikResolverUsedByGatewayAndRoutes(t *testing.T) {
+func TestGatewayDoesNotTakeOverExistingRouteResolver(t *testing.T) {
 	const resolver = "example-acme"
 	text := traefikInstallScript(TraefikRuntimeExecutionInput{CertResolver: resolver})
-	for _, flag := range []string{"storage=", "httpchallenge.entrypoint=web"} {
-		if !strings.Contains(text, "--certificatesresolvers."+resolver+".acme."+flag) {
-			t.Fatalf("缺少签发器参数 %s", flag)
-		}
+	if strings.Contains(text, "--certificatesresolvers.") {
+		t.Fatal("网关安装不能成为第二个签发负责人")
 	}
 	in := RouteRuntimeInput{
 		CertResolver: resolver, Route: domain.Object{"id": "route_demo"},

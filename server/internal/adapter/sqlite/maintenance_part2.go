@@ -64,9 +64,9 @@ func rebuildRetainedResourceIndex(ctx context.Context, conn *sql.Conn, state dom
 	addObjects("monitoring_agent", state.MonitoringAgents)
 	addObjects("project", state.Projects)
 	addObjects("application", state.Applications)
+	addObjects("application_asset", state.ApplicationAssets)
 	addObjects("application_instance", state.ApplicationInstances)
 	addObjects("application_deployment_config", state.ApplicationDeploymentConfigs)
-	addObjects("route", state.Routes)
 	addObjects("release_plan", state.ReleasePlans)
 	addObjects("runtime_log_stream", state.RuntimeLogStreams)
 	for _, tunnel := range state.FrpTunnels {
@@ -109,33 +109,25 @@ func rebuildRetainedResourceIndex(ctx context.Context, conn *sql.Conn, state dom
 	for _, config := range state.ApplicationDeploymentConfigs {
 		configID := domain.StringValue(config["id"])
 		addLink("application_deployment_config", configID, "application", domain.StringValue(config["applicationId"]), "configures")
-		addLink("application_deployment_config", configID, "server", domain.StringValue(config["gatewayServerId"]), "uses_gateway")
 		addLink("application_deployment_config", configID, "server", domain.StringValue(config["deploymentManagerServerId"]), "uses_deployment_manager")
-		if placement := maintenanceObject(config["placement"]); placement != nil {
-			for _, serverID := range maintenanceStringSlice(placement["eligibleServerIds"]) {
-				addLink("application_deployment_config", configID, "server", serverID, "targets")
-			}
-		}
-		if swarmRuntime := maintenanceObject(config["swarmRuntime"]); swarmRuntime != nil {
-			for _, service := range maintenanceObjectSlice(swarmRuntime["services"]) {
-				addLink("application_deployment_config", configID, "server", domain.StringValue(service["serverId"]), "targets")
-			}
+		for _, service := range maintenanceObjectSlice(config["services"]) {
+			addLink("application_deployment_config", configID, "server", domain.StringValue(service["serverId"]), "targets")
 		}
 		addSecretReferenceLinks("application_deployment_config", configID, config, secretByRef, addLink)
 	}
-	for _, route := range state.Routes {
-		routeID := domain.StringValue(route["id"])
-		addLink("route", routeID, "project", domain.StringValue(route["projectId"]), "belongs_to")
-		addLink("route", routeID, "application", domain.StringValue(route["applicationId"]), "routes_to")
-		for _, domainID := range maintenanceObjectIDs(route["domains"]) {
-			addLink("route", routeID, "domain", domainID, "uses_domain")
-		}
-		for _, domainID := range maintenanceStringSlice(route["domainIds"]) {
-			addLink("route", routeID, "domain", domainID, "uses_domain")
+	for _, route := range state.GatewayRoutes {
+		addResource(retainedResource{Kind: "gateway_route", ID: route.ID, Name: route.Name, Scope: route.ServerID})
+		addLink("gateway_route", route.ID, "application_asset", route.ApplicationID, "routes_to")
+		addLink("gateway_route", route.ID, "server", route.ServerID, "runs_on")
+		for _, id := range route.ReferencedDomains() {
+			addLink("gateway_route", route.ID, "domain", id, "uses_domain")
 		}
 	}
 	for _, item := range state.Domains {
 		id := domain.StringValue(item["id"])
+		for _, serverID := range maintenanceStringSlice(item["serverIds"]) {
+			addLink("domain", id, "server", serverID, "targets")
+		}
 		addLink("domain", id, "certificate", domain.StringValue(item["certificateId"]), "uses_certificate")
 		addLink("domain", id, "domain", domain.StringValue(item["parentDomainId"]), "child_of")
 	}

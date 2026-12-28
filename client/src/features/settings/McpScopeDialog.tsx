@@ -1,16 +1,17 @@
 import {
   IqujiButton,
   IqujiDiagnosticBanner,
-  IqujiDialog,
   IqujiField,
   IqujiSegmentedControl,
   IqujiTextarea,
 } from "@iquji-community/web-component";
 import { useEffect, useState } from "react";
 import { useI18n } from "@/shared/i18n";
+import { FormDialog } from "@/shared/ui/form-dialog";
 import {
   type ActionScopes,
   type Command,
+  exactPluginTarget,
   isActionScopeValid,
   type Mode,
   overlappingTargets,
@@ -50,7 +51,7 @@ function ModeScopeEditor({
       </div>
       <div className="ops-form-stack">
         <IqujiSegmentedControl
-          disabled={disabled}
+          disabled={disabled || exactPluginTarget(command.name)}
           label={sectionTitle}
           onChange={(next) => onChange({ limited: next === "limited" })}
           options={[
@@ -123,7 +124,7 @@ export function McpScopeDialog({
   const valid = isActionScopeValid(draft);
 
   return (
-    <IqujiDialog
+    <FormDialog
       actions={
         <>
           <IqujiButton onClick={onClose} variant="secondary">
@@ -188,6 +189,6 @@ export function McpScopeDialog({
           );
         })}
       </div>
-    </IqujiDialog>
+    </FormDialog>
   );
 }

@@ -33,17 +33,27 @@ export const enUSCommon: { [K in keyof typeof zhCNCommon]: string } = {
   "nav.skipToContent": "Skip to main content",
 
   // Window & Shell
-  "shell.focusPrimary": "Focus details",
-  "shell.restoreLayout": "Restore layout",
+  "shell.focusPrimary": "Focus main pane",
+  "shell.restore": "Restore layout",
   "shell.back": "Back",
   "shell.forward": "Forward",
   "shell.expandSidebar": "Expand sidebar",
   "shell.collapseSidebar": "Collapse sidebar",
+  "shell.resizeSidebar": "Resize sidebar",
   "shell.controlPlaneHealthy": "Control plane healthy",
   "shell.controlPlaneChecking": "Connecting to control plane",
   "shell.controlPlaneUnavailable": "Control plane unavailable",
   "shell.discardAndReload": "Discard changes and reload",
   "shell.reloadFailed": "Reload failed. Please try again.",
+
+  // 命令面板
+  "command.open": "Search or jump to",
+  "command.title": "Command palette",
+  "command.placeholder": "Search pages, projects or servers…",
+  "command.empty": "No matching results",
+  "command.groupPages": "Pages",
+  "command.groupProjects": "Projects",
+  "command.groupServers": "Servers",
 
   // Common Actions
   "common.fieldHelp": "Help for {label}",
@@ -54,6 +64,8 @@ export const enUSCommon: { [K in keyof typeof zhCNCommon]: string } = {
   "common.cancel": "Cancel",
   "common.confirm": "Confirm",
   "common.refresh": "Refresh",
+  "common.noOptions": "No matching options",
+  "common.selectOptions": "Select options",
   "common.search": "Search",
   "common.rename": "Rename",
   "common.close": "Close",
@@ -138,6 +150,7 @@ export const enUSCommon: { [K in keyof typeof zhCNCommon]: string } = {
   "common.expandDialog": "Expand dialog",
   "common.collapseDialog": "Collapse dialog",
   "common.notConfigured": "Not configured",
+  "common.copyFailed": "Copy failed",
   "common.copyTarget": "Copy {target}",
   "common.copyContent": "Copy content",
   "common.noLogs": "No logs available",

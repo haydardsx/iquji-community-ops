@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { workspacePages } from "@/contracts/pages";
 import * as api from "@/shared/api/client";
+import { liveControls } from "@/shared/desktop/automation-controls";
 import * as contextModule from "./action-guide-context";
 import * as navigation from "./automation-navigation";
 import { certificateHandoverGuide } from "./certificate-handover-guide";
 import { domainCertificateGuide } from "./domain-certificate-guide";
 import { monitoringRebindGuide } from "./monitoring-rebind-guide";
-import * as maintenance from "./plugin-maintenance-guide";
 
 const click = vi.fn();
 const node = (attributes: Record<string, string>) =>
@@ -30,13 +30,13 @@ const input = {
 };
 
 beforeEach(() => {
+  liveControls.scopes.delete("plugin-sidebar-maintenance");
   row = node({
     "data-ops-guide-domain": "domain-example",
     "data-ops-guide-current-certificate": "",
   });
   bind = node({ "data-ops-guide-certificate": "certificate-example" });
   vi.spyOn(contextModule, "free").mockImplementation(() => {});
-  vi.spyOn(maintenance, "openPluginInstanceMenu").mockResolvedValue(root);
   vi.spyOn(navigation, "navigateAutomationPage").mockResolvedValue(undefined);
   vi.spyOn(navigation, "awaitUI").mockImplementation(async (predicate) => {
     if (!predicate()) throw Error("AUTOMATION_TARGET_UNAVAILABLE");
@@ -57,6 +57,7 @@ beforeEach(() => {
   vi.stubGlobal("getComputedStyle", () => ({ visibility: "visible" }));
 });
 afterEach(() => {
+  liveControls.scopes.delete("plugin-sidebar-maintenance");
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   click.mockReset();
@@ -110,7 +111,13 @@ describe("既有证书接管引导", () => {
       status: "running",
     };
     vi.mocked(api.fetchJson).mockResolvedValue({ items: [instance] });
+    liveControls.scopes.set("plugin-sidebar-maintenance", () => ({
+      target: instance.serverId,
+      tab: "instances",
+      facts: { instanceId: instance.id, pluginId: instance.pluginId },
+    }));
     const preview = node({
+      "data-ops-guide-action": "certificate.handover.preview",
       "data-ops-guide-instance": instance.id,
       "data-ops-guide-server": instance.serverId,
     });
@@ -124,20 +131,50 @@ describe("既有证书接管引导", () => {
       a: { action, target: instance.serverId },
     });
     expect(result.anchor).toBe(preview);
-    expect(maintenance.openPluginInstanceMenu).toHaveBeenCalledWith(instance);
     expect(api.fetchJson).toHaveBeenCalledExactlyOnceWith("servers/server-example/plugins");
     expect(navigation.navigateAutomationPage).toHaveBeenCalledWith(
       {
         page: "plugins",
         plugin: "iquops-cert",
-        tab: "instances",
-        drawer: "install",
+        tab: "certificates",
         target: instance.serverId,
         instance: instance.id,
       },
       workspacePages,
       expect.any(Function),
     );
+    expect(click).not.toHaveBeenCalled();
+  });
+
+  it("当前实例不符时不定位证书侧栏动作", async () => {
+    const instance = {
+      id: "instance-example",
+      serverId: "server-example",
+      pluginId: "iquops-cert",
+      status: "running",
+    };
+    vi.mocked(api.fetchJson).mockResolvedValue({ items: [instance] });
+    liveControls.scopes.set("plugin-sidebar-maintenance", () => ({
+      target: instance.serverId,
+      tab: "instances",
+      facts: { instanceId: "instance-other", pluginId: instance.pluginId },
+    }));
+    const preview = node({
+      "data-ops-guide-action": "certificate.handover.preview",
+      "data-ops-guide-instance": instance.id,
+      "data-ops-guide-server": instance.serverId,
+    });
+    vi.mocked(contextModule.tagged).mockImplementation((attribute, key) =>
+      attribute === "data-ops-guide-open" && key === "certificate.handover.preview/server-example"
+        ? preview
+        : undefined,
+    );
+    await expect(
+      certificateHandoverGuide({
+        ...input,
+        a: { action: "certificate_handover_preview", target: instance.serverId },
+      }),
+    ).rejects.toThrow("AUTOMATION_OBJECT_UNAVAILABLE");
     expect(click).not.toHaveBeenCalled();
   });
 
@@ -172,27 +209,28 @@ describe("历史 Agent 重绑定引导", () => {
       status: "running",
     };
     vi.mocked(api.fetchJson).mockResolvedValue({ items: [instance] });
+    liveControls.scopes.set("plugin-sidebar-maintenance", () => ({
+      target: instance.serverId,
+      tab: "instances",
+      facts: { instanceId: instance.id, pluginId: instance.pluginId },
+    }));
     const rebind = node({
       "data-ops-guide-instance": instance.id,
       "data-ops-guide-server": instance.serverId,
     });
-    vi.mocked(contextModule.tagged).mockImplementation((attribute, key, menu) =>
-      attribute === "data-ops-guide-action" && key === "monitoring.rebind" && menu === root
-        ? rebind
-        : undefined,
+    vi.mocked(contextModule.tagged).mockImplementation((attribute, key) =>
+      attribute === "data-ops-guide-action" && key === "monitoring.rebind" ? rebind : undefined,
     );
     const located = await monitoringRebindGuide({
       ...input,
       a: { action: "monitoring_agent_rebind", target: instance.serverId },
     });
     expect(located.anchor).toBe(rebind);
-    expect(maintenance.openPluginInstanceMenu).toHaveBeenCalledWith(instance);
     expect(navigation.navigateAutomationPage).toHaveBeenCalledWith(
       {
         page: "plugins",
         plugin: "iquops-health",
-        tab: "instances",
-        drawer: "install",
+        tab: "monitoring",
         target: instance.serverId,
         instance: instance.id,
       },
@@ -200,6 +238,35 @@ describe("历史 Agent 重绑定引导", () => {
       expect.any(Function),
     );
     expect(api.fetchJson).toHaveBeenCalledExactlyOnceWith("servers/server-example/plugins");
+    expect(click).not.toHaveBeenCalled();
+  });
+
+  it("当前服务器不符时不定位监控侧栏动作", async () => {
+    const instance = {
+      id: "monitor-example",
+      serverId: "server-example",
+      pluginId: "iquops-health",
+      status: "running",
+    };
+    vi.mocked(api.fetchJson).mockResolvedValue({ items: [instance] });
+    liveControls.scopes.set("plugin-sidebar-maintenance", () => ({
+      target: "server-other",
+      tab: "instances",
+      facts: { instanceId: instance.id, pluginId: instance.pluginId },
+    }));
+    const rebind = node({
+      "data-ops-guide-server": instance.serverId,
+      "data-ops-guide-instance": instance.id,
+    });
+    vi.mocked(contextModule.tagged).mockImplementation((attribute, key) =>
+      attribute === "data-ops-guide-action" && key === "monitoring.rebind" ? rebind : undefined,
+    );
+    await expect(
+      monitoringRebindGuide({
+        ...input,
+        a: { action: "monitoring_agent_rebind", target: instance.serverId },
+      }),
+    ).rejects.toThrow("AUTOMATION_OBJECT_UNAVAILABLE");
     expect(click).not.toHaveBeenCalled();
   });
   it("目标服务器无监控实例时不以其他实例替代", async () => {
@@ -212,7 +279,6 @@ describe("历史 Agent 重绑定引导", () => {
         a: { action: "monitoring_agent_rebind", target: "server-example" },
       }),
     ).rejects.toThrow("AUTOMATION_OBJECT_UNAVAILABLE");
-    expect(maintenance.openPluginInstanceMenu).not.toHaveBeenCalled();
     expect(navigation.navigateAutomationPage).not.toHaveBeenCalled();
   });
 });

@@ -64,6 +64,12 @@ func (s *Store) initialize(ctx context.Context) error {
 	if _, err := s.db.ExecContext(ctx, "PRAGMA journal_mode = WAL"); err != nil {
 		return err
 	}
+	if _, err := s.db.ExecContext(ctx, "PRAGMA wal_autocheckpoint = 1000"); err != nil {
+		return err
+	}
+	if _, err := s.db.ExecContext(ctx, "PRAGMA journal_size_limit = 67108864"); err != nil {
+		return err
+	}
 	if _, err := s.db.ExecContext(ctx, "PRAGMA foreign_keys = ON"); err != nil {
 		return err
 	}
@@ -125,7 +131,6 @@ func (s *Store) bootstrap(ctx context.Context) error {
 			}
 		}
 		domain.MigrateApplicationSources(&current)
-		domain.MigrateApplicationDeploymentLocations(&current)
 		if err := migrateReferencedApplicationCredentials(ctx, conn, &current); err != nil {
 			return err
 		}
@@ -181,6 +186,7 @@ func (s *Store) LoadState(ctx context.Context) (domain.State, error) {
 }
 
 func (s *Store) ReplaceState(ctx context.Context, state domain.State) error {
+	retainStateOperationalHistory(&state)
 	data, err := json.Marshal(state)
 	if err != nil {
 		return err
@@ -246,6 +252,7 @@ func (s *Store) mutateStateWithSecretChanges(ctx context.Context, materials map[
 	if err = fn(&state); err != nil {
 		return err
 	}
+	retainStateOperationalHistory(&state)
 	secretRefs := make([]string, 0, len(materials))
 	for secretRef := range materials {
 		secretRefs = append(secretRefs, secretRef)
@@ -321,6 +328,7 @@ func (s *Store) MutateStateAndDeleteFrpTunnelData(ctx context.Context, tunnelID 
 	if err = fn(&state); err != nil {
 		return err
 	}
+	retainStateOperationalHistory(&state)
 	data, err := json.Marshal(state)
 	if err != nil {
 		return err

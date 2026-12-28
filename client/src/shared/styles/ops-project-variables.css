@@ -152,7 +152,7 @@
   align-items: center;
   background: var(--iquji-color-surface);
   border: 1px solid var(--iquji-color-border);
-  border-radius: var(--iquji-radius-control);
+  border-radius: var(--iquji-radius-sm);
   color: var(--iquji-color-text);
   display: flex;
   font-size: var(--iquji-font-size-caption);

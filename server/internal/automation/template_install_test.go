@@ -17,7 +17,7 @@ func templateMCPFixture(t *testing.T, s *Service) application.TemplateInstallInp
 		state.ApplicationAssets = []domain.Object{{"id": "asset_template", "name": "示例应用", "projectId": domain.BuiltinProjectID}}
 		metrics := domain.Object{"ssh": true, "docker": true, "swarm": true, "swarmRole": "manager", "swarmControlAvailable": true, "swarmClusterId": "cluster_example", "swarmNodeId": "node_example", "swarmVerificationStatus": "verified"}
 		state.Servers = []domain.Object{{"id": "server_template", "name": "示例节点", "health": domain.Object{"metrics": metrics}}}
-		state.ApplicationTemplates = []domain.Object{{"id": "template_example", "name": "示例模板", "description": "", "config": domain.Object{"sourceConfig": domain.Object{"provider": "image", "image": "nginx:stable"}, "swarmRuntime": domain.Object{"overlayNetwork": "example", "services": []domain.Object{{"slotKey": "main", "replicas": 1}}}}, "plugins": []domain.Object{}}}
+		state.ApplicationTemplates = []domain.Object{{"id": "template_example", "name": "示例模板", "description": "", "config": domain.Object{"runtimeKind": "swarm", "sourceConfig": domain.Object{"provider": "image", "image": "nginx:stable"}, "services": []domain.Object{{"slotKey": "main"}}, "swarmRuntime": domain.Object{"overlayNetwork": "example", "replicas": domain.Object{"main": 1}}}, "plugins": []domain.Object{{"pluginId": "iquops-deploy", "version": "1.0.0", "role": "runtime"}}}}
 		return nil
 	}); err != nil {
 		t.Fatal(err)

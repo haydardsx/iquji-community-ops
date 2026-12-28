@@ -1,97 +1,96 @@
-import {
-  IqujiBadge,
-  IqujiButton,
-  IqujiDiagnosticBanner,
-  IqujiField,
-  IqujiInput,
-} from "@iquji-community/web-component";
-import { IqujiSettingsSwitchRow } from "@iquji-community/web-component/patterns";
-import { type ChangeEvent, useState } from "react";
+import { IqujiButton, IqujiDiagnosticBanner } from "@iquji-community/web-component";
+import { useState } from "react";
 import { errorMessage } from "@/shared/api/client";
 import { useI18n } from "@/shared/i18n";
-import { InspectorDrawer } from "@/shared/ui/inspector-drawer";
 import { useOperationNotice } from "@/shared/ui/use-operation-feedback";
 import {
   type BackupOptions,
   type BackupPreview,
-  type BackupScope,
   backupScopeValues,
   downloadBackup,
   previewBackup,
 } from "./api";
-import { formatScopeLabel } from "./backup-maintenance-format";
-import {
-  BackupDependencyList,
-  BackupDiagnosticBanners,
-  BackupRecordCounts,
-  BackupScopeGrid,
-} from "./backup-maintenance-ui";
+import { BackupExportOptions, MIN_PASSPHRASE_LENGTH } from "./BackupExportOptions";
+import { BackupExportReview } from "./BackupReview";
+import { MaintenanceStepDialog } from "./MaintenanceStepDialog";
 import "./backup-maintenance.css";
-
-const MIN_PASSPHRASE_LENGTH = 12;
+import "./backup-restore.css";
+import "./backup-export.css";
 
 type BackupExportDrawerProps = {
   open: boolean;
   onClose: () => void;
 };
 
-/** 导出备份抽屉：选择范围、可选加密口令与预览后下载归档 */
+function scrollToStepStart(element: HTMLDivElement | null) {
+  element?.parentElement?.scrollTo({ top: 0 });
+}
+
+/** 导出选项只用于预览，口令仅在下载加密备份时提交。 */
 export function BackupExportDrawer({ open, onClose }: BackupExportDrawerProps) {
   const { t } = useI18n();
   const notice = useOperationNotice(t("backup.exportRowLabel"));
-
-  const [requestedScopes, setRequestedScopes] = useState<BackupScope[]>([...backupScopeValues]);
-  const [includeSensitiveData, setIncludeSensitiveData] = useState(false);
-  const [includeLogsAndAudit, setIncludeLogsAndAudit] = useState(false);
+  const [options, setOptions] = useState<BackupOptions>({
+    requestedScopes: [...backupScopeValues],
+    includeSensitiveData: false,
+    includeLogsAndAudit: false,
+  });
   const [passphrase, setPassphrase] = useState("");
   const [preview, setPreview] = useState<BackupPreview | null>(null);
   const [previewing, setPreviewing] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const busy = previewing || downloading;
 
-  const options: BackupOptions = {
-    requestedScopes,
-    includeSensitiveData,
-    includeLogsAndAudit,
-  };
+  const { requestedScopes, includeSensitiveData, includeLogsAndAudit } = options;
+  const needsPassphrase =
+    includeSensitiveData && Array.from(passphrase).length < MIN_PASSPHRASE_LENGTH;
+  const canPreview = requestedScopes.length > 0 && !needsPassphrase && !busy;
+  const canDownload = Boolean(preview && !preview.blockers.length && canPreview);
+  const hint = !requestedScopes.length
+    ? t("backup.emptyScopeHint")
+    : needsPassphrase
+      ? t("backup.passphraseTooShort")
+      : [
+          t("backup.selectedCount", { count: requestedScopes.length }),
+          t(includeSensitiveData ? "backup.encryptedArchive" : "backup.redactedArchive"),
+          includeLogsAndAudit && t("backup.logsIncluded"),
+        ]
+          .filter(Boolean)
+          .join(" · ");
+  const step = preview ? "review" : "options";
+  const steps = [
+    {
+      id: "options" as const,
+      label: t("backup.exportOptions"),
+      completed: Boolean(preview),
+    },
+    {
+      id: "review" as const,
+      label: t("backup.exportReview"),
+      disabled: !preview,
+    },
+  ];
 
-  const resetTransient = () => {
+  // 返回选项时作废旧摘要，下次进入核对步骤必须重新获取预览。
+  const editOptions = () => {
     setPreview(null);
     setErrorMsg(null);
+    setPassphrase("");
   };
 
   const handleClose = () => {
-    if (downloading) return;
-    setPassphrase("");
-    setErrorMsg(null);
+    if (busy) return;
+    editOptions();
     onClose();
   };
 
-  const toggleScope = (scope: BackupScope, checked: boolean) => {
-    setRequestedScopes((prev) =>
-      checked ? Array.from(new Set([...prev, scope])) : prev.filter((item) => item !== scope),
-    );
-    resetTransient();
-  };
-
-  const handleSensitiveChange = (event: ChangeEvent<HTMLInputElement>) => {
-    const next = event.target.checked;
-    setIncludeSensitiveData(next);
-    if (!next) setPassphrase("");
-    resetTransient();
-  };
-
-  const handleLogsChange = (event: ChangeEvent<HTMLInputElement>) => {
-    setIncludeLogsAndAudit(event.target.checked);
-    resetTransient();
-  };
-
   const handlePreview = async () => {
+    if (!canPreview) return;
     setPreviewing(true);
     setErrorMsg(null);
     try {
-      const next = await previewBackup(options);
-      setPreview(next);
+      setPreview(await previewBackup(options));
     } catch (error) {
       setErrorMsg(errorMessage(error, t));
     } finally {
@@ -100,7 +99,7 @@ export function BackupExportDrawer({ open, onClose }: BackupExportDrawerProps) {
   };
 
   const handleDownload = async () => {
-    if (!preview) return;
+    if (!preview || !canDownload) return;
     setDownloading(true);
     setErrorMsg(null);
     try {
@@ -115,8 +114,7 @@ export function BackupExportDrawer({ open, onClose }: BackupExportDrawerProps) {
       link.download = filename;
       link.click();
       URL.revokeObjectURL(url);
-      setPassphrase("");
-      setPreview(null);
+      editOptions();
       onClose();
       notice(t("backup.exportSuccess"));
     } catch (error) {
@@ -126,153 +124,64 @@ export function BackupExportDrawer({ open, onClose }: BackupExportDrawerProps) {
     }
   };
 
-  const passphraseError =
-    includeSensitiveData && passphrase.length > 0 && passphrase.length < MIN_PASSPHRASE_LENGTH
-      ? t("backup.passphraseTooShort")
-      : undefined;
-
-  const canDownload =
-    preview !== null &&
-    preview.blockers.length === 0 &&
-    !previewing &&
-    !downloading &&
-    (!includeSensitiveData || passphrase.length >= MIN_PASSPHRASE_LENGTH);
-
-  const allSelected = requestedScopes.length === backupScopeValues.length;
-
   return (
-    <InspectorDrawer
-      actionBarLayout="end"
-      description={t("backup.exportDrawerDesc")}
-      footer={
+    <MaintenanceStepDialog
+      className="ops-backup-restore ops-backup-export"
+      open={open}
+      busy={busy}
+      title={t("backup.exportDrawerTitle")}
+      tag="EXPORT"
+      hint={hint}
+      ready={preview ? canDownload : canPreview}
+      navigation={{
+        label: t("backup.exportStepsLabel"),
+        steps,
+        value: step,
+        onChange: (next) => {
+          if (!busy && preview && next === "options") editOptions();
+        },
+      }}
+      actions={
         <>
           <IqujiButton
-            disabled={requestedScopes.length === 0 || downloading}
-            loading={previewing}
-            onClick={() => void handlePreview()}
+            disabled={busy}
+            onClick={preview ? editOptions : handleClose}
             variant="secondary"
           >
-            {t("backup.previewBtn")}
+            {t(preview ? "backup.prevStepBtn" : "common.cancel")}
           </IqujiButton>
           <IqujiButton
-            disabled={!canDownload}
-            loading={downloading}
-            onClick={() => void handleDownload()}
+            disabled={preview ? !canDownload : !canPreview}
+            loading={busy}
+            onClick={() => void (preview ? handleDownload() : handlePreview())}
             variant="primary"
           >
-            {t("backup.downloadBtn")}
+            {t(preview ? "backup.downloadBtn" : "backup.previewBtn")}
           </IqujiButton>
         </>
       }
       onClose={handleClose}
-      open={open}
-      size="md"
-      title={t("backup.exportDrawerTitle")}
     >
-      <div className="ops-form-stack">
+      <div key={step} ref={scrollToStepStart} className="ops-form-stack ops-restore-body">
         {errorMsg ? <IqujiDiagnosticBanner title={errorMsg} tone="danger" /> : null}
-
-        <section className="ops-form-section">
-          <div className="ops-bm-section-head">
-            <h3 className="ops-form-section__title">{t("backup.scopeTitle")}</h3>
-            <IqujiButton
-              compact
-              onClick={() => {
-                setRequestedScopes(allSelected ? [] : [...backupScopeValues]);
-                resetTransient();
-              }}
-              variant="ghost"
-            >
-              {allSelected ? t("backup.clearScopes") : t("backup.selectAllScopes")}
-            </IqujiButton>
-          </div>
-          <p className="ops-form-section__description">{t("backup.scopeDesc")}</p>
-          <BackupScopeGrid
-            onToggle={toggleScope}
-            scopes={backupScopeValues}
-            selected={requestedScopes}
+        {!preview ? (
+          <BackupExportOptions
+            options={options}
+            busy={busy}
+            passphrase={passphrase}
+            onChange={(next) => {
+              setOptions(next);
+              setErrorMsg(null);
+            }}
+            onPassphraseChange={(value) => {
+              setPassphrase(value);
+              setErrorMsg(null);
+            }}
           />
-        </section>
-
-        <section className="ops-form-section">
-          <h3 className="ops-form-section__title">{t("backup.optionsSectionTitle")}</h3>
-          <div className="ops-bm-switch-list">
-            <IqujiSettingsSwitchRow
-              checked={includeSensitiveData}
-              description={t("backup.includeSecretsDesc")}
-              label={t("backup.includeSecrets")}
-              onChange={handleSensitiveChange}
-            />
-            {includeSensitiveData ? (
-              <div className="ops-bm-switch-nested">
-                <IqujiField
-                  description={t("backup.passphraseDesc")}
-                  error={passphraseError}
-                  id="ops-backup-export-passphrase"
-                  label={t("backup.passphraseLabel")}
-                  required
-                >
-                  <IqujiInput
-                    autoComplete="new-password"
-                    id="ops-backup-export-passphrase"
-                    onChange={(event) => setPassphrase(event.target.value)}
-                    placeholder={t("backup.passphrasePlaceholder")}
-                    type="password"
-                    value={passphrase}
-                  />
-                </IqujiField>
-              </div>
-            ) : null}
-            <IqujiSettingsSwitchRow
-              checked={includeLogsAndAudit}
-              description={t("backup.includeLogsDesc")}
-              label={t("backup.includeLogs")}
-              onChange={handleLogsChange}
-            />
-          </div>
-        </section>
-
-        {preview ? (
-          <section className="ops-form-section">
-            <h3 className="ops-form-section__title">{t("backup.previewTitle")}</h3>
-
-            <BackupDiagnosticBanners blockers={preview.blockers} warnings={preview.warnings} />
-
-            <dl className="ops-detail-meta-grid">
-              <div className="ops-detail-meta-item">
-                <dt>{t("backup.appVersionLabel")}</dt>
-                <dd className="ops-font-mono">{preview.manifest.applicationVersion}</dd>
-              </div>
-              <div className="ops-detail-meta-item">
-                <dt>{t("backup.schemaVersionLabel")}</dt>
-                <dd className="ops-font-mono">{preview.manifest.schemaVersion}</dd>
-              </div>
-            </dl>
-
-            <div className="ops-form-stack">
-              <p className="ops-form-section__description">{t("backup.effectiveScopesLabel")}</p>
-              <div className="ops-bm-badge-row">
-                {preview.manifest.effectiveScopes.map((scope) => (
-                  <IqujiBadge key={scope} tone="info">
-                    {formatScopeLabel(scope, t)}
-                  </IqujiBadge>
-                ))}
-              </div>
-            </div>
-
-            <BackupDependencyList
-              dependencies={preview.manifest.dependencyReasons}
-              title={t("backup.dependenciesTitle")}
-            />
-
-            <BackupRecordCounts
-              counts={preview.manifest.recordCounts}
-              emptyLabel={t("maintenance.noRecordsAffected")}
-              title={t("backup.recordCountsTitle")}
-            />
-          </section>
-        ) : null}
+        ) : (
+          <BackupExportReview preview={preview} />
+        )}
       </div>
-    </InspectorDrawer>
+    </MaintenanceStepDialog>
   );
 }

@@ -1,0 +1,157 @@
+.ops-restore-upload {
+  position: relative;
+  container: restore-upload / inline-size;
+  min-width: 0;
+  border-radius: var(--iquji-radius-panel);
+  border: 1.5px dashed var(--iquji-color-border-strong);
+  background: var(--restore-tile);
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease;
+}
+
+.ops-restore-upload[data-selected="true"] {
+  border: 1px solid var(--restore-selected);
+  background: var(--iquji-color-surface);
+  box-shadow: var(--ops-theme-surface-shadow);
+}
+
+.ops-restore-upload:has(.ops-restore-pick:enabled:hover),
+.ops-restore-upload[data-dragging="true"] {
+  background: var(--iquji-color-surface-hover);
+  border-color: var(--iquji-color-accent);
+}
+
+.ops-restore-upload .ops-restore-pick,
+.ops-restore-upload .ops-restore-pick:enabled:hover {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 22px 20px;
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: var(--iquji-color-text);
+  font-size: 14px;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.ops-restore-pick strong {
+  font-weight: 600;
+}
+
+.ops-restore-pick__icon,
+.ops-restore-selection__badge {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: var(--iquji-radius-md);
+  border: var(--restore-line);
+  background: var(--iquji-color-surface);
+  color: var(--iquji-color-muted);
+}
+
+.ops-restore-pick:enabled:hover .ops-restore-pick__icon,
+.ops-restore-upload[data-dragging="true"] .ops-restore-pick__icon {
+  color: var(--iquji-color-accent);
+  border-color: var(--restore-selected);
+}
+
+.ops-restore-pick__formats {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 4px 6px;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--iquji-color-subtle);
+}
+
+.ops-restore-pick__formats code {
+  padding: 1px 6px;
+  border-radius: var(--iquji-radius-xs);
+  border: var(--restore-line);
+  background: var(--iquji-color-surface);
+  font: 400 11px / 1.5 var(--iquji-font-mono);
+  color: var(--iquji-color-muted);
+}
+
+.ops-restore-selection {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 11px;
+  padding: 16px 18px;
+}
+
+.ops-restore-selection__badge {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--iquji-radius-control);
+  background: var(--iquji-color-positive-fill);
+  border-color: var(--iquji-color-positive-border);
+  color: var(--iquji-color-positive-text);
+}
+
+.ops-restore-selection__info {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  color: var(--iquji-color-muted);
+  font-size: 11.5px;
+}
+
+.ops-restore-selection__info code {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--iquji-color-text);
+  font: 600 12.5px / 1.5 var(--iquji-font-mono);
+}
+
+.ops-restore-selection__actions {
+  display: flex;
+  gap: 6px;
+}
+
+.ops-restore-selection__actions .iquji-button {
+  padding: 4px 8px;
+  min-height: 26px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--iquji-color-muted);
+  border-radius: var(--iquji-radius-control);
+}
+
+/* 重选响应整个文件区，移除按钮保持独立点击范围。 */
+.ops-restore-selection__actions .iquji-button:first-child {
+  position: static;
+}
+
+.ops-restore-selection__actions .iquji-button:first-child::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+
+.ops-restore-selection__actions .iquji-button:last-child {
+  position: relative;
+}
+
+@container restore-upload (max-width: 340px) {
+  .ops-restore-selection {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .ops-restore-selection__actions {
+    grid-column: 1 / -1;
+    justify-self: end;
+  }
+}

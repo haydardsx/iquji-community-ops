@@ -22,8 +22,36 @@ func validateTemplatePlugins(raw any) error {
 	seen := map[string]bool{}
 	for _, item := range objectSlice(raw) {
 		id, version, role := stringValue(item["pluginId"]), stringValue(item["version"]), stringValue(item["role"])
-		if !objectOnlyContainsKeys(item, "pluginId", "version", "role", "config", "permissions") || !plugins.ValidID(id) || !templatePluginVersion.MatchString(version) || !slices.Contains([]string{"runtime", "gateway", "build"}, role) || seen[id+":"+role] {
+		if !objectOnlyContainsKeys(item, "pluginId", "version", "role", "config", "permissions", "action") || !plugins.ValidID(id) || !templatePluginVersion.MatchString(version) || !slices.Contains([]string{"runtime", "gateway", "build"}, role) || seen[id+":"+role] {
 			return errors.New("APPLICATION_TEMPLATE_PLUGINS_INVALID")
+		}
+		if action, ok := item["action"]; ok && (!plugins.ValidID(stringValue(action)) || role != "runtime") {
+			return errors.New("APPLICATION_TEMPLATE_PLUGINS_INVALID")
+		}
+		if config, ok := item["config"]; ok {
+			switch config.(type) {
+			case domain.Object, map[string]any:
+			default:
+				return errors.New("APPLICATION_TEMPLATE_PLUGINS_INVALID")
+			}
+		}
+		if permissions, ok := item["permissions"]; ok {
+			switch values := permissions.(type) {
+			case []string:
+			case []any:
+				if len(values) != len(objectStringSlice(permissions)) {
+					return errors.New("APPLICATION_TEMPLATE_PLUGINS_INVALID")
+				}
+			default:
+				return errors.New("APPLICATION_TEMPLATE_PLUGINS_INVALID")
+			}
+			grants := map[string]bool{}
+			for _, grant := range objectStringSlice(permissions) {
+				if !plugins.ValidID(grant) || grants[grant] {
+					return errors.New("APPLICATION_TEMPLATE_PLUGINS_INVALID")
+				}
+				grants[grant] = true
+			}
 		}
 		seen[id+":"+role] = true
 		if containsTemplateBinding(item) {
@@ -35,17 +63,18 @@ func validateTemplatePlugins(raw any) error {
 func containsTemplateBinding(value any) bool {
 	object := objectMapFromAny(value)
 	for key, child := range object {
-		if slices.Contains([]string{"secretRef", "hostBindings", "serverId", "instanceId", "materialRef"}, key) {
+		if slices.Contains([]string{"secretRef", "hostBindings", "serverId", "instanceId", "materialRef", "assetId", "applicationId", "projectId"}, key) {
 			return true
 		}
 		if containsTemplateBinding(child) {
 			return true
 		}
 	}
-	for _, child := range objectSlice(value) {
-		if containsTemplateBinding(domain.Object(child)) {
-			return true
-		}
+	switch items := value.(type) {
+	case []any:
+		return slices.ContainsFunc(items, containsTemplateBinding)
+	case []domain.Object, []map[string]any:
+		return slices.ContainsFunc(objectSlice(value), func(child domain.Object) bool { return containsTemplateBinding(child) })
 	}
 	return false
 }

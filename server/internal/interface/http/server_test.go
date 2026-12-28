@@ -369,8 +369,9 @@ func TestReleaseConfirmationPolicyIgnoresLegacyFlagAndAcceptsQueuedRebuild(t *te
 	api := newTestAPI(t)
 	if err := api.store.MutateState(context.Background(), func(state *domain.State) error {
 		state.Applications = []domain.Object{{"id": "app_release", "name": "发布测试"}}
+		state.PluginInstances = []domain.Object{{"id": "deploy_release", "pluginId": "iquops-deploy", "serverId": "srv_release", "status": "running", "config": domain.Object{"role": "build"}}}
 		state.Servers = []domain.Object{{"id": "srv_release", "health": domain.Object{"metrics": domain.Object{"ssh": true, "docker": true, "jenkins": true, "jenkinsBundleVersion": "v17-jenkins-2.568.1", "swarm": true, "swarmRole": "manager", "swarmVerificationStatus": "verified", "swarmClusterId": "cluster_one", "traefik": true}}}}
-		state.ApplicationDeploymentConfigs = []domain.Object{{"applicationId": "app_release", "buildServerId": "srv_release", "deploymentManagerServerId": "srv_release", "sourceConfig": domain.Object{"provider": "git", "repositoryUrl": "https://example.com/demo.git", "ref": "main", "refType": "branch", "sourcePath": ".", "jenkinsfilePath": "Jenkinsfile"}, "swarmRuntime": domain.Object{"services": []domain.Object{{"serverId": "srv_release", "slotKey": "web", "serviceName": "app-web"}}}}}
+		state.ApplicationDeploymentConfigs = []domain.Object{{"runtimeKind": "swarm", "sourceKind": "git", "applicationId": "app_release", "buildServerId": "srv_release", "deploymentManagerServerId": "srv_release", "sourceConfig": domain.Object{"provider": "git", "repositoryUrl": "https://example.com/demo.git", "ref": "main", "refType": "branch", "sourcePath": ".", "jenkinsfilePath": "Jenkinsfile"}, "services": []domain.Object{{"serverId": "srv_release", "slotKey": "web", "serviceName": "app-web"}}}}
 		return nil
 	}); err != nil {
 		t.Fatal(err)
@@ -395,4 +396,28 @@ func TestReleaseConfirmationPolicyIgnoresLegacyFlagAndAcceptsQueuedRebuild(t *te
 		t.Fatalf("相同应用后续发布必须接受排队: %d", second.StatusCode)
 	}
 	_ = second.Body.Close()
+}
+
+func TestCreateProjectThroughCollection(t *testing.T) {
+	api := newTestAPI(t)
+	response := api.request(t, http.MethodPost, "/projects", domain.Object{
+		"name":        "示例项目",
+		"description": "隔离回归测试",
+	})
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("创建项目返回 %d: %s", response.StatusCode, response.Status)
+	}
+	created := decodeTestJSON[domain.Object](t, response)
+	if stringValue(created["id"]) == "" || created["name"] != "示例项目" || created["description"] != "隔离回归测试" {
+		t.Fatalf("创建项目返回内容不完整: %+v", created)
+	}
+	listed := api.request(t, http.MethodGet, "/projects", nil)
+	if listed.StatusCode != http.StatusOK {
+		t.Fatalf("读取项目返回 %d: %s", listed.StatusCode, listed.Status)
+	}
+	result := decodeTestJSON[map[string]any](t, listed)
+	items, ok := result["items"].([]any)
+	if !ok || len(items) == 0 || domain.StringValue(items[len(items)-1].(map[string]any)["id"]) != stringValue(created["id"]) {
+		t.Fatalf("新项目未返回于项目列表: %+v", result)
+	}
 }

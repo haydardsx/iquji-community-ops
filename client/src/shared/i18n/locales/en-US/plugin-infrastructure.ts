@@ -1,5 +1,16 @@
 export const enUSPluginInfrastructure = {
   "pluginInfrastructure.title": "Servers & instances",
+  "pluginInfrastructure.address": "server address",
+  "pluginInfrastructure.noResults": "No matching servers",
+  "pluginInfrastructure.runtimeReady": "Container runtime is ready",
+  "pluginInfrastructure.buildReady": "Jenkins is ready to build",
+  "pluginInfrastructure.buildDisabled": "Jenkins builds are not enabled",
+  "pluginInfrastructure.standby": "Waiting for work",
+  "pluginInfrastructure.pending": "Check dependencies and configuration",
+  "pluginInfrastructure.failed": "Check operation logs for details",
+  "pluginInfrastructure.stopped": "Start the instance to resume",
+  "pluginInfrastructure.unknown": "Refresh to check availability",
+  "pluginInfrastructure.working": "Wait for the instance operation to finish",
   "pluginInfrastructure.description":
     "Choose a server to install and manage plugin instances and their runtime.",
   "pluginInfrastructure.allServers": "All servers",
@@ -15,7 +26,7 @@ export const enUSPluginInfrastructure = {
   "pluginInfrastructure.runtimeInstance": "Runtime instance",
   "pluginInfrastructure.buildInstance": "Build instance · includes runtime",
   "pluginInfrastructure.runtimeHint":
-    "A runtime instance manages application execution and installs Docker when needed. Existing Docker installations are reused.",
+    "Check Docker in Runtime environments before installing this instance.",
   "pluginInfrastructure.buildHint":
     "A build instance includes runtime capabilities and prepares Jenkins. An existing runtime instance gains build capabilities in place.",
   "pluginInfrastructure.runtimeEnvironment": "Runtime environment",

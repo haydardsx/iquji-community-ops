@@ -45,7 +45,7 @@ func certificateHandoverScope(state domain.State, serverID, instanceID string) (
 	if p.server == nil {
 		return p, errors.New("SERVER_NOT_FOUND")
 	}
-	if p.instance == nil || p.instance["pluginId"] != "iquops-cert" || p.instance["serverId"] != serverID || p.instance["status"] != "running" {
+	if !legacyCapabilityEnabled(state, "certificate-http01") || !legacyCapabilityEnabled(state, "gateway") || p.instance == nil || p.instance["pluginId"] != "iquops-cert" || p.instance["serverId"] != serverID || p.instance["status"] != "running" {
 		return p, errors.New("CERTIFICATE_PLUGIN_NOT_RUNNING")
 	}
 	config := objectMapFromAny(p.instance["config"])

@@ -4,11 +4,10 @@ import {
   IqujiEmptyState,
   useIqujiNotification,
 } from "@iquji-community/web-component";
-import { IqujiIcon } from "@iquji-community/web-icons";
 import { useState } from "react";
 import { openExternalUrl } from "@/shared/desktop/external-url";
 import { useI18n } from "@/shared/i18n";
-import { SurfacePanel } from "@/shared/ui/surface-panel";
+import { OpsIcon as IqujiIcon } from "@/shared/ui/ops-icon";
 import type { FrpTunnelDetail } from "./types";
 import { copyToClipboard } from "./utils";
 
@@ -43,7 +42,8 @@ export function TunnelOverviewTab({
   };
 
   return (
-    <SurfacePanel title={t("tunnels.overviewTitle")}>
+    <section className="ops-tunnel-panel">
+      <h2 className="ops-tunnel-panel__title">{t("tunnels.overviewTitle")}</h2>
       {mappings.length === 0 ? (
         <IqujiEmptyState
           action={
@@ -81,7 +81,7 @@ export function TunnelOverviewTab({
 
                   {url ? (
                     <div className="ops-tunnel-mapping__url-row">
-                      <IqujiIcon decorative name="link" size={12} />
+                      <IqujiIcon decorative name="link" size={14} />
                       <a
                         className="ops-tunnel-mapping__url"
                         href={url}
@@ -116,7 +116,7 @@ export function TunnelOverviewTab({
                       />
                       {copied === mapping.name ? t("common.copied") : t("common.copy")}
                     </IqujiButton>
-                    <IqujiButton compact onClick={() => void open(url)} variant="ghost">
+                    <IqujiButton compact onClick={() => void open(url)} variant="secondary">
                       <IqujiIcon decorative name="external-link" size={13} />
                       {t("tunnels.open")}
                     </IqujiButton>
@@ -127,6 +127,6 @@ export function TunnelOverviewTab({
           })}
         </div>
       )}
-    </SurfacePanel>
+    </section>
   );
 }

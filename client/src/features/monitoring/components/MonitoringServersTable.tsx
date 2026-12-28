@@ -8,21 +8,17 @@ import {
   IqujiDataTable,
   type IqujiDataTableColumn,
 } from "@iquji-community/web-component/data-table";
-import { IqujiIcon } from "@iquji-community/web-icons";
 import { useNavigate } from "@tanstack/react-router";
-import { useCallback, useMemo, useState } from "react";
+import { useMemo } from "react";
 import { workspacePages } from "@/contracts/pages";
 import { getSwarmConnectionFacts } from "@/features/servers/swarm-connection";
 import { useI18n } from "@/shared/i18n";
 import { OperationActivityDot } from "@/shared/operations/activity";
+import { OpsIcon as IqujiIcon } from "@/shared/ui/ops-icon";
+import { RecordSnippet } from "@/shared/ui/record-snippet";
 import type { MonitoringServer } from "../api";
-import {
-  agentStatusLabel,
-  formatPercent,
-  formatSampleTime,
-  formatTimeAgo,
-  getResourceTone,
-} from "../monitoring-utils";
+import { agentStatusLabel, formatSampleTime, formatTimeAgo } from "../monitoring-utils";
+import { ResourceUsage } from "./ResourceUsage";
 
 export function MonitoringServersTable({
   isLoading,
@@ -37,17 +33,6 @@ export function MonitoringServersTable({
 }) {
   const navigate = useNavigate();
   const { t, locale } = useI18n();
-  const [copiedHost, setCopiedHost] = useState<string | null>(null);
-
-  const handleCopyHost = useCallback(async (host: string) => {
-    try {
-      await navigator.clipboard.writeText(host);
-      setCopiedHost(host);
-      setTimeout(() => setCopiedHost(null), 2000);
-    } catch {
-      // 忽略剪贴板错误
-    }
-  }, []);
 
   const filteredData = useMemo(() => {
     return items.filter((item) => {
@@ -93,30 +78,13 @@ export function MonitoringServersTable({
                 <OperationActivityDot scope={{ serverId: row.original.serverId }} />
               </IqujiButton>
               {publicHost ? (
-                <div style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-                  <span className="ops-primary-title-cell__sub">{publicHost}</span>
-                  <IqujiButton
-                    variant="ghost"
-                    type="button"
-                    aria-label={t("monitoring.copyHostAddress")}
-                    className="ops-copy-host-btn"
-                    onClick={() => handleCopyHost(publicHost)}
-                    style={{
-                      border: "none",
-                      background: "transparent",
-                      cursor: "pointer",
-                      padding: 0,
-                      color:
-                        copiedHost === publicHost
-                          ? "var(--iquji-color-positive-text)"
-                          : "var(--iquji-color-muted)",
-                      display: "inline-flex",
-                      alignItems: "center",
-                    }}
-                  >
-                    <IqujiIcon decorative name={copiedHost === publicHost ? "check" : "copy"} />
-                  </IqujiButton>
-                </div>
+                <RecordSnippet
+                  inline
+                  alwaysCopy
+                  className="ops-primary-title-cell__sub"
+                  value={publicHost}
+                  label={t("monitoring.hostAddress")}
+                />
               ) : (
                 <span className="ops-primary-title-cell__sub">
                   {t("monitoring.unconfiguredExtAddress")}
@@ -139,7 +107,12 @@ export function MonitoringServersTable({
 
           if (row.original.sampleStatus !== "fresh") {
             return (
-              <span style={{ color: "var(--iquji-color-muted)", fontSize: 12 }}>
+              <span
+                style={{
+                  color: "var(--iquji-color-muted)",
+                  fontSize: "var(--iquji-font-size-caption)",
+                }}
+              >
                 {row.original.sampleStatus === "stale"
                   ? t("monitoring.resourceSampleStale")
                   : t("monitoring.resourceNotSampled")}
@@ -149,44 +122,9 @@ export function MonitoringServersTable({
 
           return (
             <div className="ops-watermark-row">
-              {/* CPU 水位 */}
-              <div className="ops-watermark-item">
-                <span className="ops-watermark-item__label">CPU</span>
-                <div className="ops-watermark-item__bar">
-                  <span
-                    className="ops-watermark-item__fill"
-                    data-tone={getResourceTone(cpu)}
-                    style={{ width: `${Math.min(Math.max(cpu ?? 0, 0), 100)}%` }}
-                  />
-                </div>
-                <span className="ops-watermark-item__val">{formatPercent(cpu)}</span>
-              </div>
-
-              {/* 内存水位 */}
-              <div className="ops-watermark-item">
-                <span className="ops-watermark-item__label">{t("monitoring.memoryLabel")}</span>
-                <div className="ops-watermark-item__bar">
-                  <span
-                    className="ops-watermark-item__fill"
-                    data-tone={getResourceTone(mem)}
-                    style={{ width: `${Math.min(Math.max(mem ?? 0, 0), 100)}%` }}
-                  />
-                </div>
-                <span className="ops-watermark-item__val">{formatPercent(mem)}</span>
-              </div>
-
-              {/* 磁盘水位 */}
-              <div className="ops-watermark-item">
-                <span className="ops-watermark-item__label">{t("monitoring.diskLabel")}</span>
-                <div className="ops-watermark-item__bar">
-                  <span
-                    className="ops-watermark-item__fill"
-                    data-tone={getResourceTone(disk)}
-                    style={{ width: `${Math.min(Math.max(disk ?? 0, 0), 100)}%` }}
-                  />
-                </div>
-                <span className="ops-watermark-item__val">{formatPercent(disk)}</span>
-              </div>
+              <ResourceUsage label="CPU" value={cpu} />
+              <ResourceUsage label={t("monitoring.memoryLabel")} value={mem} />
+              <ResourceUsage label={t("monitoring.diskLabel")} value={disk} />
             </div>
           );
         },
@@ -205,22 +143,17 @@ export function MonitoringServersTable({
           return (
             <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
               <div style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                <span
-                  className={`ops-status-dot ${isOnline ? "ops-status-dot--pulse" : ""}`}
-                  data-tone={tone}
-                />
+                <IqujiBadge variant="dot" aria-hidden="true" tone={tone} />
                 <IqujiBadge tone={tone}>{agentStatusLabel(row.original.agentStatus, t)}</IqujiBadge>
               </div>
               {version ? (
-                <span
-                  style={{
-                    fontFamily: "var(--iquji-font-mono)",
-                    fontSize: 11,
-                    color: "var(--iquji-color-muted)",
-                  }}
-                >
-                  {version}
-                </span>
+                <RecordSnippet
+                  inline
+                  value={version}
+                  truncateLength={16}
+                  className="ops-muted"
+                  label={t("pluginRuntime.version")}
+                />
               ) : null}
             </div>
           );
@@ -234,13 +167,18 @@ export function MonitoringServersTable({
           const sampledAt = row.original.lastSampleAt;
           return (
             <div style={{ display: "flex", flexDirection: "column" }}>
-              <span style={{ fontSize: 13, color: "var(--iquji-color-text)" }}>
+              <span
+                style={{
+                  fontSize: "var(--iquji-font-size-body-sm)",
+                  color: "var(--iquji-color-text)",
+                }}
+              >
                 {t("monitoring.heartbeatPrefix", { time: formatTimeAgo(time, t) })}
               </span>
               {time ? (
                 <span
                   style={{
-                    fontSize: 11,
+                    fontSize: "var(--iquji-font-size-micro)",
                     color: "var(--iquji-color-muted)",
                     fontFamily: "var(--iquji-font-mono)",
                   }}
@@ -277,7 +215,7 @@ export function MonitoringServersTable({
         },
       },
     ],
-    [copiedHost, handleCopyHost, navigate, locale, t],
+    [navigate, locale, t],
   );
 
   if (isLoading) {

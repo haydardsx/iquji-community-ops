@@ -102,18 +102,18 @@ describe("服务器穿透插件选择条件", () => {
       ),
     ).toBe("tunnels.serverPluginMissing");
   });
-  it("未安装插件不要求已有 FRPS 探测，但必须确认无实例且共享环境就绪", () => {
-    const ready = { ...server, health: { metrics: { ssh: true, docker: true, swarm: true } } };
+  it("未安装插件不要求已有 FRPS 探测，但必须确认无实例且 Docker 就绪", () => {
+    const ready = { ...server, health: { metrics: { ssh: true, docker: true, swarm: false } } };
     expect(tunnelServerBlockReason(ready, new Set(), true, true)).toBeUndefined();
     expect(tunnelServerNeedsPreparation(ready, true)).toBe(true);
     expect(tunnelServerBlockReason(ready, new Set(), true, false)).toBe(
       "tunnels.serverPluginUnknown",
     );
     for (const metrics of [
-      { ssh: true, docker: true },
-      { ssh: false, docker: true, swarm: true },
-      { ssh: true, docker: true, swarm: true, frpsExternal: true },
-      { ssh: true, docker: true, swarm: true, frpsStatus: "unknown" },
+      { ssh: true, docker: false },
+      { ssh: false, docker: true },
+      { ssh: true, docker: true, frpsExternal: true },
+      { ssh: true, docker: true, frpsStatus: "unknown" },
     ]) {
       expect(
         tunnelServerBlockReason({ ...server, health: { metrics } }, new Set(), true, true),
@@ -228,7 +228,7 @@ describe("frpc 参考配置", () => {
     expect(draftConfig).toContain('X-IQuOps-Tunnel-Run-ID = "{{ .Envs.FRP_TUNNEL_RUN_ID }}"');
   });
 
-  it("仍运行的旧隧道沿用原有 Traefik 控制入口", () => {
+  it("直连隧道运行时使用 FRPS 控制端口，不使用网关端口", () => {
     const httpOnly = tunnel.mappings[1];
     if (!httpOnly) throw new Error("测试映射缺失");
     const config = generateFrpcConfig(
@@ -236,9 +236,8 @@ describe("frpc 参考配置", () => {
         ...tunnel,
         mappings: [{ ...httpOnly, publicDomain: "" }],
         latestRun: {
-          id: "tunrun_legacy_example",
+          id: "tunrun_direct_example",
           tunnelId: tunnel.id,
-          legacyIngress: true,
           status: "running",
           createdAt: tunnel.createdAt,
           updatedAt: tunnel.updatedAt,
@@ -246,7 +245,7 @@ describe("frpc 参考配置", () => {
       },
       { serverHost: "198.51.100.7", httpPort: 8080 },
     );
-    expect(config).toContain("serverPort = 8080");
-    expect(config).toContain('transport.protocol = "websocket"');
+    expect(config).toContain(`serverPort = ${tunnel.frpsBindPort}`);
+    expect(config).toContain('transport.protocol = "tcp"');
   });
 });

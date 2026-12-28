@@ -110,7 +110,7 @@ func validateContainerRuntime(config domain.Object) error {
 	return nil
 }
 
-// 旧版本的 command 保持 Docker CMD 语义。仅新建的复合启动脚本可以替换镜像入口。
+// command 默认沿用 Docker CMD 语义，只有复合启动脚本可以替换镜像入口。
 func validShellEntrypoint(config domain.Object) bool {
 	mode, set := config["shellEntrypoint"]
 	if !set {
@@ -118,32 +118,4 @@ func validShellEntrypoint(config domain.Object) bool {
 	}
 	command, valid := stringArguments(config["command"])
 	return mode == true && valid && len(command) == 3 && command[0] == "/bin/sh" && command[1] == "-c"
-}
-
-func routeHTTPPort(swarm domain.Object, requested string) (string, error) {
-	if explicitNoServicePorts(swarm) {
-		return "", errors.New("ROUTE_HTTP_PORT_REQUIRED")
-	}
-	ports := objectSlice(swarm["ports"])
-	if len(ports) == 0 {
-		if requested == "" || requested == "web" {
-			return requested, nil
-		}
-		return "", errors.New("ROUTE_HTTP_PORT_REQUIRED")
-	}
-	var options []string
-	for _, p := range ports {
-		if p["protocol"] != "http" {
-			continue
-		}
-		name := stringValue(p["name"])
-		if requested != "" && name == requested {
-			return name, nil
-		}
-		options = append(options, name)
-	}
-	if requested == "" && len(options) == 1 {
-		return options[0], nil
-	}
-	return "", errors.New("ROUTE_HTTP_PORT_REQUIRED")
 }

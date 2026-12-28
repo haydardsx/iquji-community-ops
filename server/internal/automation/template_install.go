@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/haydardsx/iquji-community-ops/server/internal/application"
+	"github.com/haydardsx/iquji-community-ops/server/internal/plugins"
 )
 
 // 模板安装会操作多台服务器；应用授权不能扩大为任意服务器安装权限。
@@ -48,9 +49,19 @@ func (s *Service) templateBusiness(ctx context.Context, c Client, call Call) (an
 		return nil, errors.New("AUTOMATION_TARGET_INVALID")
 	}
 	input.ApplicationID = call.Args["target"]
-	if err := s.authorizeRelated(ctx, c, templateServerCalls(input)); err != nil {
+	related := templateServerCalls(input)
+	for _, binding := range input.PluginBindings {
+		raw, _ := json.Marshal(binding["hostBindings"])
+		var hosts []plugins.HostBinding
+		if json.Unmarshal(raw, &hosts) != nil {
+			return nil, errors.New("AUTOMATION_ARGUMENT_INVALID")
+		}
+		related = append(related, assetCalls(hosts)...)
+	}
+	if err := s.authorizeRelated(ctx, c, related); err != nil {
 		return nil, err
 	}
+	ctx = s.withPluginTargets(ctx, c)
 	if call.Name == "template_install_preview" {
 		return s.runtime.PreviewTemplateInstall(ctx, call.Args["template"], input)
 	}

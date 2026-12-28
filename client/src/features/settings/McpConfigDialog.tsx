@@ -1,8 +1,9 @@
-import { IqujiButton, IqujiDiagnosticBanner, IqujiDialog } from "@iquji-community/web-component";
-import { IqujiIcon } from "@iquji-community/web-icons";
+import { IqujiButton, IqujiDiagnosticBanner } from "@iquji-community/web-component";
 import { useState } from "react";
 import { useI18n } from "@/shared/i18n";
+import { FormDialog } from "@/shared/ui/form-dialog";
 import { JsonInspector } from "@/shared/ui/json-inspector";
+import { OpsIcon as IqujiIcon } from "@/shared/ui/ops-icon";
 
 type McpConfigDialogProps = {
   clientName: string;
@@ -32,7 +33,7 @@ export function McpConfigDialog({ clientName, config, onClose }: McpConfigDialog
   };
 
   return (
-    <IqujiDialog
+    <FormDialog
       actions={
         <>
           <IqujiButton onClick={handleClose} variant="secondary">
@@ -65,6 +66,6 @@ export function McpConfigDialog({ clientName, config, onClose }: McpConfigDialog
           </div>
         ) : null}
       </div>
-    </IqujiDialog>
+    </FormDialog>
   );
 }

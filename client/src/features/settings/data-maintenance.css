@@ -1,0 +1,149 @@
+.ops-local-maintenance .iquji-dialog__body {
+  padding-block: 20px 28px;
+}
+
+.ops-maintenance-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 26px;
+  container: maintenance-body / inline-size;
+  line-height: 1.5;
+}
+
+.ops-maintenance-notice {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  column-gap: 11px;
+  padding: 16px 18px;
+  color: var(--iquji-color-warning-text);
+  background: var(--iquji-color-warning-fill);
+  border: 1px solid var(--iquji-color-warning-border);
+  border-radius: var(--iquji-radius-lg);
+}
+
+.ops-maintenance-notice[data-action="factory_reset"] {
+  color: var(--iquji-color-critical-text);
+  background: var(--iquji-color-critical-fill);
+  border-color: var(--iquji-color-critical-border);
+}
+
+.ops-maintenance-notice svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.ops-maintenance-notice strong {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.ops-maintenance-notice p {
+  margin: 3px 0 0;
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+.ops-local-maintenance .ops-maintenance-title small {
+  color: var(--iquji-color-critical-text);
+  background: var(--iquji-color-critical-fill);
+  border: 1px solid var(--iquji-color-critical-border);
+}
+
+.ops-maintenance-confirm {
+  position: relative;
+  padding: 20px 22px;
+  border-radius: var(--iquji-radius-lg);
+  background: var(--maintenance-tile);
+  border: var(--maintenance-line);
+}
+
+.ops-maintenance-confirm .iquji-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px 12px;
+}
+
+.ops-maintenance-confirm .iquji-field__label {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ops-maintenance-confirm .iquji-field__description {
+  grid-row: 1;
+  grid-column: 2;
+}
+
+.ops-maintenance-phrase,
+.ops-maintenance-phrase > span:last-child {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.ops-maintenance-phrase {
+  font-size: 12px;
+  color: var(--iquji-color-muted);
+}
+
+.ops-maintenance-phrase > span:last-child {
+  border: 1px solid var(--iquji-color-border);
+  background: var(--iquji-color-surface);
+  border-radius: var(--iquji-radius-sm);
+  padding: 3px 5px 3px 11px;
+  color: var(--iquji-color-text);
+}
+
+.ops-maintenance-phrase code {
+  user-select: all;
+  font: 600 12.5px / 1.5 var(--iquji-font-mono);
+}
+
+.ops-maintenance-phrase .iquji-icon-button {
+  width: 22px;
+  height: 22px;
+}
+
+.ops-maintenance-confirm .iquji-input,
+.ops-maintenance-confirm .iquji-field__error {
+  grid-column: 1 / -1;
+}
+
+.ops-maintenance-confirm .iquji-input {
+  min-width: 0;
+  height: 40px;
+  font-size: 13.5px;
+  padding-inline: 13px;
+}
+
+.ops-maintenance-confirm[data-matched] .iquji-input {
+  padding-inline-end: 36px;
+  border-color: var(--iquji-color-positive-text);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--iquji-color-positive-text) 10%, transparent);
+}
+
+.ops-maintenance-confirm > svg {
+  position: absolute;
+  inset-inline-end: 34px;
+  inset-block-end: 32px;
+  pointer-events: none;
+  color: var(--iquji-color-positive-text);
+}
+
+@container maintenance-body (max-width: 580px) {
+  .ops-maintenance-confirm .iquji-field {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ops-maintenance-confirm .iquji-field__description {
+    grid-row: 2;
+    grid-column: 1;
+  }
+
+  .ops-maintenance-confirm .iquji-input {
+    grid-row: 3;
+  }
+}

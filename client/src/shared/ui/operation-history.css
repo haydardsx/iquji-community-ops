@@ -93,7 +93,7 @@
   align-items: center;
   background: var(--iquji-color-info-fill);
   border: 1px solid var(--iquji-color-info-border);
-  border-radius: 999px;
+  border-radius: var(--iquji-radius-pill);
   color: var(--iquji-color-info-text);
   display: inline-flex;
   font-size: var(--iquji-font-size-micro);
@@ -161,7 +161,7 @@
 .ops-log-card__icon {
   align-items: center;
   background: var(--iquji-color-neutral-fill);
-  border-radius: var(--iquji-radius-panel);
+  border-radius: var(--iquji-radius-md);
   color: var(--iquji-color-neutral-text);
   display: flex;
   flex-shrink: 0;
@@ -236,6 +236,7 @@
 .ops-log-card__target {
   color: var(--iquji-color-text);
   font-weight: 500;
+  min-width: 0;
   opacity: 0.84;
   overflow-wrap: anywhere;
 }
@@ -256,7 +257,7 @@
   align-items: center;
   background: var(--iquji-color-info-fill);
   border: 1px solid var(--iquji-color-info-border);
-  border-radius: var(--iquji-radius-control);
+  border-radius: var(--iquji-radius-lg);
   color: var(--iquji-color-info-text);
   display: flex;
   flex-wrap: wrap;
@@ -270,7 +271,7 @@
 .ops-log-card__callout {
   background: var(--iquji-color-surface-muted);
   border: 1px solid var(--iquji-color-border);
-  border-radius: var(--iquji-radius-control);
+  border-radius: var(--iquji-radius-lg);
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -311,7 +312,7 @@
 .ops-log-card__code {
   background: var(--iquji-color-critical-fill);
   border: 1px solid var(--iquji-color-critical-border);
-  border-radius: 4px;
+  border-radius: var(--iquji-radius-sm);
   color: var(--iquji-color-critical-text);
   font-family: var(--iquji-font-mono);
   font-size: var(--iquji-font-size-micro);
@@ -336,46 +337,6 @@
   flex-wrap: wrap;
   gap: var(--iquji-space-2);
   margin-left: auto;
-}
-
-/* 等宽编号与一键复制胶囊（全局复用） */
-.ops-record-snippet {
-  align-items: center;
-  background: var(--iquji-color-surface-muted);
-  border: 1px solid var(--iquji-color-border);
-  border-radius: var(--iquji-radius-control);
-  box-sizing: border-box;
-  display: inline-flex;
-  gap: 2px;
-  max-width: 100%;
-  min-height: 26px;
-  min-width: 0;
-  padding: 0 4px 0 8px;
-}
-
-.ops-record-snippet__code {
-  color: var(--iquji-color-muted);
-  font-family: var(--iquji-font-mono);
-  font-size: var(--iquji-font-size-micro);
-  line-height: 1.3;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.ops-record-snippet .iquji-icon-button.ops-record-snippet__copy-btn {
-  border-radius: 4px;
-  color: var(--iquji-color-subtle);
-  height: 22px;
-  width: 22px;
-}
-
-.ops-record-snippet .iquji-icon-button.ops-record-snippet__copy-btn:hover {
-  color: var(--iquji-color-text);
-}
-
-.ops-record-snippet .iquji-icon-button.ops-record-snippet__copy-btn.is-copied {
-  color: var(--iquji-color-positive-text);
 }
 
 /* 构建/阶段 JSON 详情查看器全高容器 */

@@ -1,8 +1,8 @@
 import { IqujiBadge } from "@iquji-community/web-component";
 import { IQUJI_EDITOR_PRESETS, IqujiTextEditor } from "@iquji-community/web-editor/text";
-import type { IqujiIconName } from "@iquji-community/web-icons";
 import { useController } from "react-hook-form";
 import { useI18n } from "@/shared/i18n";
+import type { IqujiIconName } from "@/shared/ui/ops-icon";
 import { SectionPanel } from "@/shared/ui/section-panel";
 import type { ConfigFormProps } from "./ApplicationFields";
 import "./ApplicationSourceSection.css";
@@ -46,7 +46,7 @@ const commandMeta: Record<
     icon: "activity",
     iconTone: "positive",
     descKey: "projects.healthCommandDesc",
-    defaultDesc: "在容器内周期性执行探针命令，用于健康检测与容器就绪判定。",
+    defaultDesc: "留空时跟随服务健康检查。填写命令可单独检查容器。",
     badge: "Probe",
   },
   initializeCommand: {

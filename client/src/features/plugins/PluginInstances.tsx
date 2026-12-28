@@ -29,6 +29,7 @@ import {
   type PendingPluginOperation,
   PluginInstanceConfirmDialog,
 } from "./PluginInstanceConfirmDialog";
+import { isMonitoringEnable } from "./plugin-instance-presentation";
 import { pluginOperationPayload } from "./plugin-operation-payload";
 import { usePluginDetailBusy } from "./use-plugin-detail-busy";
 import "./plugin-runtime.css";
@@ -51,6 +52,8 @@ export function PluginInstances({
   compactHeader = false,
   heading,
   onBusyChange,
+  showConfigure = true,
+  toolbarActions,
 }: {
   pluginId: string;
   serverId?: string;
@@ -66,6 +69,8 @@ export function PluginInstances({
   compactHeader?: boolean;
   heading?: ReactNode;
   onBusyChange?: (busy: boolean) => void;
+  showConfigure?: boolean;
+  toolbarActions?: ReactNode;
 }) {
   const { t } = useI18n();
   const search = useSearch({ strict: false }) as { operationId?: string };
@@ -111,7 +116,7 @@ export function PluginInstances({
   const validServer = serverList.some((server) => server.id === targetServer);
 
   useAutomationScope(
-    "plugin-instances",
+    mode === "install" ? "plugin-install-form" : "plugin-instances",
     targetServer,
     "instances",
     undefined,
@@ -207,8 +212,9 @@ export function PluginInstances({
         action: input.action,
         targetKind: "server",
         targetId: pending.serverId,
-        label:
-          pending.intent === "enable-build"
+        label: isMonitoringEnable(pluginId, input.action)
+          ? t("pluginPurpose.enableMonitoring")
+          : pending.intent === "enable-build"
             ? t("pluginPurpose.enableBuild")
             : retryInstall
               ? t("plugins.retryInstall")
@@ -242,7 +248,7 @@ export function PluginInstances({
     }
   });
 
-  if (catalog.isPending || instances.isPending || servers.isPending)
+  if (instances.isPending || servers.isPending || (catalog.isPending && mode === "install"))
     return <IqujiLoadingState label={t("pluginRuntime.loading")} />;
 
   return (
@@ -298,7 +304,6 @@ export function PluginInstances({
                 <PluginInstanceCard
                   key={instance.id}
                   instance={instance}
-                  serverName={server?.name ?? instance.serverId}
                   title={
                     !fixedServer
                       ? (server?.name ?? instance.serverId)
@@ -307,6 +312,8 @@ export function PluginInstances({
                   metrics={server?.health?.metrics as ServerRuntimeMetrics | undefined}
                   heading={heading}
                   compactHeader={compactHeader}
+                  showConfigure={showConfigure}
+                  toolbarActions={toolbarActions}
                   operationId={search.operationId}
                   onBusyChange={(busy) =>
                     setDetailBusy((current) =>

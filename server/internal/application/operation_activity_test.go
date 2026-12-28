@@ -12,11 +12,10 @@ func TestOperationActivityRestoresActiveAndUnreadWithResourceAncestry(t *testing
 	if err := store.MutateState(ctx, func(state *domain.State) error {
 		state.Projects = []domain.Object{{"id": "project_example"}}
 		state.Applications = []domain.Object{{"id": "application_example", "projectId": "project_example"}}
-		state.Routes = []domain.Object{{"id": "route_example", "applicationId": "application_example"}}
-		state.ApplicationDeploymentConfigs = []domain.Object{{"applicationId": "application_example", "buildServerId": "server_build", "gatewayServerId": "server_gateway"}}
+		state.ApplicationDeploymentConfigs = []domain.Object{{"applicationId": "application_example", "buildServerId": "server_build", "deploymentManagerServerId": "server_manager"}}
 		state.Tasks = []domain.Task{{ID: "pending", Status: "pending_confirmation"}}
 		state.OperationRuns = []domain.OperationRun{
-			{ID: "route", TargetKind: "route", TargetID: "route_example", Status: "running", UpdatedAt: "2026-01-01T00:00:00Z"},
+			{ID: "deployment", TargetKind: "application", TargetID: "application_example", Status: "running", UpdatedAt: "2026-01-01T00:00:00Z"},
 			{ID: "secret", TargetKind: "secret_asset", TargetID: "secret_example", Status: "succeeded", UpdatedAt: "2026-01-01T00:01:00Z"},
 			{ID: "pending", TargetKind: "server", TargetID: "server_gateway", Status: "queued", UpdatedAt: "2026-01-01T00:01:00Z"},
 		}
@@ -37,7 +36,7 @@ func TestOperationActivityRestoresActiveAndUnreadWithResourceAncestry(t *testing
 	}
 	row := page["items"].([]map[string]any)[0]
 	scope := row["scope"].(OperationScope)
-	if scope.ApplicationID != "application_example" || scope.Navigation != "plugins" || scope.PluginID != "iquops-tinyslb" || len(scope.ServerIDs) != 2 {
+	if scope.ApplicationID != "application_example" || scope.Navigation != "plugins" || scope.PluginID != "iquops-deploy" || len(scope.ServerIDs) != 2 {
 		t.Fatal("任务关联的应用、导航或服务器数量不正确")
 	}
 	if err := runtime.MarkOperationRead(ctx, "secret", "succeeded", "2026-01-01T00:01:00Z"); err != nil {

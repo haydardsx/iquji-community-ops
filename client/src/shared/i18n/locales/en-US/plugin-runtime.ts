@@ -1,9 +1,10 @@
 export const enUSPluginRuntime = {
+  "pluginRuntime.publicHost": "Public address",
   "healthWorkspace.selectServer": "Select a server",
   "healthWorkspace.selectServerBody":
     "Choose a server to view host resources and monitoring status.",
   "healthWorkspace.targetCount": "{count} backend targets",
-  "healthWorkspace.noMonitor": "Host monitoring is not installed",
+  "healthWorkspace.noMonitor": "Host monitoring is off",
   "healthWorkspace.monitoringUnavailable": "Monitoring status is unavailable",
   "healthWorkspace.monitoringUnavailableBody":
     "Check this server's monitoring service and connection, then refresh.",
@@ -11,7 +12,7 @@ export const enUSPluginRuntime = {
   "healthWorkspace.readinessUnavailableBody":
     "Check the gateway's status and connection, then refresh.",
   "healthWorkspace.noMonitorBody":
-    "Install monitoring on this server to see its status, version and latest heartbeat.",
+    "Enable monitoring to view CPU, memory, disk, and network metrics.",
   "healthWorkspace.noGatewayBody":
     "Configure a gateway and publish application routes to read backend readiness.",
   "healthWorkspace.configureGateway": "Configure gateway",
@@ -22,18 +23,18 @@ export const enUSPluginRuntime = {
   "healthWorkspace.monitoringHelp": "About host monitoring",
   "healthWorkspace.readinessHelp": "Readiness rules",
   "pluginRuntime.serverMissing": "The selected server is unavailable",
-  "pluginRuntime.chooseServer":
-    "Choose a server to continue. The operation target is never changed automatically.",
-  "pluginRuntime.probe": "Readiness check",
+  "pluginRuntime.chooseServer": "Select a server in the sidebar to view its instances and runtime.",
   "pluginRuntime.generation": "Generation",
   "pluginRuntime.counters": "Probe counters",
-  "pluginRuntime.accepting": "Accepts new requests",
-  "pluginRuntime.draining": "No new requests",
-  "pluginRuntime.notReceiving": "Not receiving traffic",
+  "pluginRuntime.runtime": "Runtime",
+  "pluginRuntime.dockerReady": "Docker is ready",
+  "pluginRuntime.dockerNeeded": "Docker must be installed",
+  "pluginRuntime.environmentUnknown": "Not checked",
   "pluginRuntime.notInstalled": "Not installed",
 
-  "pluginRuntime.tinyslb": "Cluster and gateway runtime",
+  "pluginRuntime.tinyslb": "Gateway runtime",
   "pluginRuntime.health": "Monitoring Agent",
+  "pluginRuntime.manageInstance": "Manage instance",
   "pluginRuntime.server": "Server",
   "pluginRuntime.loading": "Loading…",
   "pluginRuntime.loadFailed": "Unable to load data",
@@ -65,15 +66,13 @@ export const enUSPluginRuntime = {
   "pluginRuntime.version": "Version",
   "pluginRuntime.heartbeat": "Last heartbeat",
   "pluginRuntime.monitoring": "Host monitoring",
-  "pluginRuntime.monitoringHint":
-    "Monitoring Agent collects host metrics independently of Docker and gateways. Network values are cumulative totals since host startup; metrics unavailable from older agents display —.",
   "pluginRuntime.readinessTitle": "Application readiness",
   "pluginRuntime.readinessHint":
     "Remote probes admit targets after 2 successes and remove them after 3 failures. They continue when the desktop is closed.",
   "pluginRuntime.gateway": "Gateway server",
   "pluginRuntime.noGateway": "No gateway available",
   "pluginRuntime.gatewayHint": "Install or adopt a gateway in Gateway to view backend readiness.",
-  "pluginRuntime.permission.status-read": "Read runtime status",
+  "pluginRuntime.permission.deployment-adopt": "Verify and adopt selected deployments",
   "pluginRuntime.permission.certificate-eab": "Read EAB secret references",
   "pluginRuntime.permission.certificate-request": "Issue and renew certificates",
   "pluginRuntime.permission.certificate-release": "Release certificate signing ownership",

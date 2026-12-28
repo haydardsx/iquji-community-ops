@@ -1,19 +1,13 @@
 import {
-  IqujiBadge,
   IqujiButton,
-  IqujiDropdownMenu,
   IqujiEmptyState,
   IqujiIconButton,
   IqujiInput,
   IqujiLoadingState,
 } from "@iquji-community/web-component";
-import {
-  IqujiDataTable,
-  type IqujiDataTableColumn,
-} from "@iquji-community/web-component/data-table";
 import { IqujiConfirmDialog } from "@iquji-community/web-component/patterns";
-import { IqujiIcon } from "@iquji-community/web-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { WorkspaceSidebar } from "@/app/shell";
 import type { SecretAsset } from "@/contracts/types";
@@ -26,21 +20,26 @@ import {
   SECRET_TAGS_QUERY_KEY,
 } from "@/features/secrets/api";
 import { GenericSecretDrawer } from "@/features/secrets/GenericSecretDrawer";
+import { SecretAssetGrid } from "@/features/secrets/SecretAssetGrid";
 import { SecretDetailDrawer } from "@/features/secrets/SecretDetailDrawer";
 import { SecretRotationDrawer } from "@/features/secrets/SecretRotationDrawer";
 import { SecretTagsDrawer } from "@/features/secrets/SecretTagsDrawer";
 import {
-  describeDeleteImpact,
-  filterByQuery,
-  linkedServers,
-  materialLabel,
-  materialTone,
-} from "@/features/secrets/secrets-model";
-import { fetchServers } from "@/features/servers/api";
+  DEV_SECRET_PREVIEW_ASSETS_QUERY_KEY,
+  DEV_SECRET_PREVIEW_SERVERS_QUERY_KEY,
+  DEV_SECRET_PREVIEW_TAGS_QUERY_KEY,
+  mergeDevSecretPreviewAssets,
+  mergeDevSecretPreviewServers,
+  mergeDevSecretPreviewTags,
+} from "@/features/secrets/secret-detail-dev-preview";
+import { describeDeleteImpact, filterByQuery } from "@/features/secrets/secrets-model";
+import { fetchServerAssets } from "@/features/servers/api";
 import { errorMessage } from "@/shared/api/client";
 import { useAutomationOpener, useAutomationScope } from "@/shared/desktop/automation-controls";
 import { useI18n } from "@/shared/i18n";
+import { AssetListContent } from "@/shared/ui/asset-list-content";
 import { OperationHistoryButton } from "@/shared/ui/operation-history";
+import { OpsIcon as IqujiIcon } from "@/shared/ui/ops-icon";
 import { RequestErrorNotice } from "@/shared/ui/request-error-notice";
 import { ScopeMasterPanel } from "@/shared/ui/ScopeMasterPanel";
 import { SelectionCard } from "@/shared/ui/selection-card";
@@ -49,7 +48,7 @@ import "@/features/secrets/secret-assets.css";
 
 /** 密钥与凭据工作区：左侧展示标签分类侧栏，右侧按所选标签展示并管理凭据列表。 */
 export function SecretsSettingsSection() {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const client = useQueryClient();
   const [query, setQuery] = useState("");
   const [tagQuery, setTagQuery] = useState("");
@@ -58,17 +57,54 @@ export function SecretsSettingsSection() {
   const [tagsOpen, setTagsOpen] = useState(false);
   useAutomationOpener("secret.tags", () => setTagsOpen(true));
   useAutomationOpener("secret.create", () => setCreateOpen(true));
-  const [selectedId, setSelectedId] = useState("");
+  const { assetId: selectedId } = useSearch({ from: "/secrets" });
+  const navigate = useNavigate({ from: "/secrets" });
+  function setSelectedId(id: string) {
+    void navigate({
+      search: (previous) => ({ ...previous, assetId: id || undefined }),
+      replace: true,
+    });
+  }
   const [rotate, setRotate] = useState<SecretAsset | null>(null);
   const [pendingDelete, setPendingDelete] = useState<SecretAsset | null>(null);
 
   const assets = useQuery({
-    queryKey: SECRET_ASSETS_QUERY_KEY,
-    queryFn: fetchSecretAssets,
+    queryKey: import.meta.env.DEV ? DEV_SECRET_PREVIEW_ASSETS_QUERY_KEY : SECRET_ASSETS_QUERY_KEY,
+    queryFn: async () => {
+      try {
+        const result = await fetchSecretAssets();
+        return { ...result, items: mergeDevSecretPreviewAssets(result.items) };
+      } catch (error) {
+        if (!import.meta.env.DEV) throw error;
+        return { items: mergeDevSecretPreviewAssets([]) };
+      }
+    },
     refetchInterval: 5000,
   });
-  const tags = useQuery({ queryKey: SECRET_TAGS_QUERY_KEY, queryFn: fetchSecretTags });
-  const servers = useQuery({ queryKey: ["servers"], queryFn: fetchServers });
+  const tags = useQuery({
+    queryKey: import.meta.env.DEV ? DEV_SECRET_PREVIEW_TAGS_QUERY_KEY : SECRET_TAGS_QUERY_KEY,
+    queryFn: async () => {
+      try {
+        const result = await fetchSecretTags();
+        return { ...result, items: mergeDevSecretPreviewTags(result.items) };
+      } catch (error) {
+        if (!import.meta.env.DEV) throw error;
+        return { items: mergeDevSecretPreviewTags([]) };
+      }
+    },
+  });
+  const servers = useQuery({
+    queryKey: import.meta.env.DEV ? DEV_SECRET_PREVIEW_SERVERS_QUERY_KEY : ["servers", "assets"],
+    queryFn: async () => {
+      try {
+        const result = await fetchServerAssets();
+        return { ...result, items: mergeDevSecretPreviewServers(result.items) };
+      } catch (error) {
+        if (!import.meta.env.DEV) throw error;
+        return { items: mergeDevSecretPreviewServers([]) };
+      }
+    },
+  });
   const items = assets.data?.items ?? [];
   const tagItems = tags.data?.items ?? [];
 
@@ -110,7 +146,6 @@ export function SecretsSettingsSection() {
     return tagItems.filter((tag) => tag.name.toLowerCase().includes(keyword));
   }, [tagItems, tagQuery]);
 
-  const activeTag = tagItems.find((item) => item.id === tagId);
   const serverList = servers.data?.items ?? [];
   const visible = filterByQuery(
     items.filter((asset) => !tagId || asset.tagIds?.includes(tagId)),
@@ -132,87 +167,6 @@ export function SecretsSettingsSection() {
     },
   });
   useOperationError(remove.error, t("common.opFailed"));
-
-  const columns: IqujiDataTableColumn<SecretAsset>[] = [
-    {
-      accessorKey: "name",
-      header: t("common.name"),
-      cell: ({ row: { original } }) => (
-        <div className="ops-secret-list-name">
-          <IqujiIcon decorative name="key-round" size={17} />
-          <div className="ops-secret-list-name__text">
-            <strong>{original.name}</strong>
-            {original.description ? <small>{original.description}</small> : null}
-          </div>
-        </div>
-      ),
-    },
-    {
-      id: "tags",
-      header: t("secrets.tags"),
-      cell: ({ row: { original } }) => (
-        <div className="ops-secret-tags">
-          {(original.tagIds ?? []).map((id) => {
-            const tag = tagItems.find((item) => item.id === id);
-            return tag ? <IqujiBadge key={id}>{tag.name}</IqujiBadge> : null;
-          })}
-          {!original.tagIds?.length ? <span className="ops-muted">—</span> : null}
-        </div>
-      ),
-    },
-    {
-      id: "material",
-      header: t("secrets.colMaterial"),
-      cell: ({ row: { original } }) => (
-        <IqujiBadge tone={materialTone(original.materialStatus)}>
-          {materialLabel(original.materialStatus, t)}
-        </IqujiBadge>
-      ),
-    },
-    {
-      id: "servers",
-      header: t("secrets.boundServers"),
-      cell: ({ row }) => {
-        const names = linkedServers(row.original.id, serverList);
-        return (
-          <span className="ops-secret-server-summary" title={names.join(" · ")}>
-            {names[0] || "—"}
-            {names.length > 1 ? <small>+{names.length - 1}</small> : null}
-          </span>
-        );
-      },
-    },
-    {
-      id: "updated",
-      header: t("secrets.lastModified"),
-      cell: ({ row }) => new Date(row.original.updatedAt).toLocaleDateString(locale),
-    },
-    {
-      id: "actions",
-      header: t("secrets.colActions"),
-      cell: ({ row: { original } }) => (
-        <div data-no-row-click>
-          <IqujiDropdownMenu
-            ariaLabel={t("secrets.colActions")}
-            trigger={
-              <IqujiButton compact variant="ghost">
-                <IqujiIcon decorative name="menu" />
-              </IqujiButton>
-            }
-            items={[
-              { key: "edit", label: t("common.edit"), onSelect: () => setSelectedId(original.id) },
-              { key: "rotate", label: t("secrets.rotate"), onSelect: () => setRotate(original) },
-              {
-                key: "delete",
-                label: t("common.delete"),
-                onSelect: () => setPendingDelete(original),
-              },
-            ]}
-          />
-        </div>
-      ),
-    },
-  ];
 
   return (
     <>
@@ -269,52 +223,46 @@ export function SecretsSettingsSection() {
         </ScopeMasterPanel>
       </WorkspaceSidebar>
 
-      <div className="ops-workbench__center ops-secrets-workspace__main">
-        <header className="ops-secret-workspace-header">
-          <div className="ops-secret-workspace-header__title">
-            <h1>{activeTag ? activeTag.name : t("secrets.title")}</h1>
-            <span className="ops-muted">{t("secrets.totalCount", { count: visible.length })}</span>
-          </div>
-          <div className="ops-secret-workspace-header__actions">
-            <OperationHistoryButton scope={{ category: "secrets" }} />
-            <IqujiButton
-              compact
-              iconStart={<IqujiIcon decorative name="plus" />}
-              onClick={() => setCreateOpen(true)}
-              data-ops-guide-action="secret.create"
-            >
-              {t("secrets.newSecret")}
-            </IqujiButton>
-          </div>
-        </header>
-        {assets.error || tags.error ? (
-          <RequestErrorNotice
-            title={t("secrets.loadError")}
-            message={errorMessage(assets.error ?? tags.error, t)}
-          />
-        ) : null}
-
-        <div className="ops-secret-assets-toolbar">
-          <div className="ops-secret-assets-toolbar__search">
-            <IqujiInput
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              aria-label={t("secrets.searchAria")}
-              placeholder={t("secrets.searchPlaceholder")}
+      <div className="ops-workbench__center ops-secret-workspace">
+        <AssetListContent
+          title={t("secrets.title")}
+          count={t("secrets.totalCount", { count: visible.length })}
+          search={query}
+          onSearch={setQuery}
+          searchHint={t("secrets.searchPlaceholder")}
+          placeholder={t("secrets.searchAria")}
+          actions={
+            <>
+              <OperationHistoryButton scope={{ category: "secrets" }} />
+              <IqujiButton
+                compact
+                iconStart={<IqujiIcon decorative name="plus" />}
+                onClick={() => setCreateOpen(true)}
+                data-ops-guide-action="secret.create"
+              >
+                {t("secrets.newSecret")}
+              </IqujiButton>
+            </>
+          }
+        >
+          {assets.error || tags.error ? (
+            <RequestErrorNotice
+              title={t("secrets.loadError")}
+              message={errorMessage(assets.error ?? tags.error, t)}
             />
-          </div>
-        </div>
+          ) : null}
 
-        <IqujiDataTable
-          columns={columns}
-          data={visible}
-          rowKey={(row) => row.id}
-          onRowClick={(row) => setSelectedId(row.id)}
-          busy={assets.isPending}
-          label={t("secrets.tableLabel")}
-          emptyTitle={t("secrets.emptyTitle")}
-          emptyBody={t("secrets.genericDescription")}
-        />
+          <SecretAssetGrid
+            assets={visible}
+            tags={tagItems}
+            servers={serverList}
+            loading={assets.isPending}
+            filtered={Boolean(query.trim() || tagId)}
+            onOpen={setSelectedId}
+            onRotate={setRotate}
+            onDelete={setPendingDelete}
+          />
+        </AssetListContent>
       </div>
 
       <GenericSecretDrawer

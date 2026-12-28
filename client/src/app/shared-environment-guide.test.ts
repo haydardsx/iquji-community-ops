@@ -37,7 +37,7 @@ describe("共享环境引导的目标边界", () => {
     vi.spyOn(contextModule, "tagged").mockReturnValue(control as unknown as HTMLElement);
     const result = await sharedEnvironmentGuide(context);
     expect(navigation.navigateAutomationPage).toHaveBeenCalledWith(
-      { page: "servers", target: "server-approved" },
+      { page: "servers", tab: "runtime", target: "server-approved" },
       workspacePages,
       expect.any(Function),
     );

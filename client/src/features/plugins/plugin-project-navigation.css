@@ -1,91 +1,67 @@
 .ops-plugin-project-tree {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  font-size: 14px;
+  gap: 4px;
+  font-size: 13px;
   line-height: 1.5;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: hidden;
+}
+.ops-plugin-project-branch + .ops-plugin-project-branch {
+  margin-block-start: 6px;
 }
 .ops-plugin-project-row {
   display: flex;
   align-items: center;
   min-width: 0;
   gap: 2px;
-  border-radius: var(--iquji-radius-md);
+  border-radius: var(--iquji-radius-control);
 }
 .ops-plugin-project-tree button.ops-plugin-project-toggle {
-  flex: none;
-  width: 26px;
-  height: 34px;
-  padding: 4px;
-  color: var(--iquji-color-muted);
-}
-.ops-plugin-project-tree button.ops-plugin-project-label,
-.ops-plugin-project-tree button.ops-plugin-application-row {
   display: flex;
-  align-items: center;
-  min-width: 0;
-  justify-content: flex-start;
-  gap: 9px;
-  min-height: 38px;
-  padding: 7px 10px;
-  border-radius: var(--iquji-radius-md);
-  font-size: 14px;
-  line-height: 1.5;
-  white-space: nowrap;
-}
-.ops-plugin-project-tree button.ops-plugin-project-label {
   flex: 1;
-  padding-left: 4px;
+  align-items: center;
+  justify-content: flex-start;
+  min-width: 0;
+  min-height: 36px;
+  padding: 7px 6px;
+  gap: 8px;
+  color: var(--iquji-color-text);
+  font-size: 14px;
   font-weight: 600;
 }
-.ops-plugin-project-label > span,
-.ops-plugin-application-row > span {
+.ops-plugin-project-toggle > span {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.ops-plugin-project-label > svg,
-.ops-plugin-application-row > svg {
+.ops-plugin-project-toggle > svg {
   flex: none;
+  color: var(--iquji-color-muted);
 }
-.ops-plugin-project-label small {
-  margin-left: auto;
+.ops-plugin-project-toggle > small {
+  margin-inline-start: auto;
   color: var(--iquji-color-muted);
   font-size: 12px;
-  font-weight: 500;
-  background: var(--iquji-color-surface-hover);
-  border-radius: 20px;
-  min-width: 22px;
-  text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 .ops-plugin-project-children {
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  margin: 3px 0 5px 28px;
+  gap: 4px;
+  margin: 4px 0 6px 18px;
+  min-width: 0;
 }
-.ops-plugin-project-tree button.ops-plugin-application-row {
-  position: relative;
-  width: 100%;
-  font-weight: 400;
+.ops-plugin-application-branch + .ops-plugin-application-branch {
+  margin-block-start: 3px;
 }
-.ops-plugin-project-tree button.ops-plugin-application-row[data-active="true"],
-.ops-plugin-project-row[data-active="true"] {
-  background: var(--iquji-color-surface-hover);
-  color: var(--iquji-color-accent);
-}
-.ops-plugin-project-tree button.ops-plugin-application-row[data-active="true"] {
-  font-weight: 600;
-}
-.ops-plugin-application-row[data-active="true"]::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 8px;
-  bottom: 8px;
-  width: 3px;
-  border-radius: 3px;
-  background: currentColor;
+.ops-plugin-project-tree .ops-plugin-application-branch button.ops-plugin-project-toggle {
+  min-height: 34px;
+  padding-block: 6px;
+  font-size: 13px;
+  font-weight: 500;
 }
 .ops-plugin-project-empty {
   color: var(--iquji-color-muted);
@@ -114,14 +90,13 @@
   font-size: 13px;
   line-height: 1.6;
 }
-/* 部署比应用再缩进一级，图标与选中状态保持独立。 */
+/* 部署继续缩进一级，行内为缺少的展开箭头保留空间，使图标和名称都逐级右移。 */
 .ops-plugin-deployment-children {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  margin: 2px 0 6px 27px;
-  padding-left: 8px;
-  border-left: 1px solid var(--iquji-color-border);
+  margin: 2px 0 7px 22px;
+  min-width: 0;
 }
 .ops-plugin-project-tree button.ops-plugin-deployment-row {
   display: flex;
@@ -129,11 +104,11 @@
   justify-content: flex-start;
   width: 100%;
   min-width: 0;
-  min-height: 34px;
+  min-height: 32px;
   gap: 8px;
-  padding: 6px 9px;
-  border-radius: var(--iquji-radius-md);
-  font-size: 13px;
+  padding: 5px 9px 5px 28px;
+  border-radius: var(--iquji-radius-control);
+  font-size: 12.5px;
   line-height: 1.5;
   font-weight: 400;
   color: var(--iquji-color-muted);
@@ -147,9 +122,9 @@
   flex: none;
 }
 .ops-plugin-project-tree button.ops-plugin-deployment-row[data-active="true"] {
-  background: var(--iquji-color-surface-hover);
-  color: var(--iquji-color-accent);
-  font-weight: 600;
+  background: var(--iquji-color-accent-soft);
+  color: var(--iquji-color-accent-strong);
+  font-weight: 500;
 }
 .ops-plugin-resource-group {
   display: flex;
@@ -164,11 +139,15 @@
   min-width: 0;
   gap: 9px;
   padding: 8px 9px;
-  border-radius: var(--iquji-radius-md);
+  margin-inline-start: 18px;
+  border-radius: var(--iquji-radius-control);
   font-size: 13px;
   line-height: 1.5;
   font-weight: 400;
   text-align: left;
+}
+.ops-plugin-project-tree button.ops-discovered-deployment {
+  margin-inline-start: 0;
 }
 .ops-plugin-resource-row > svg {
   flex: none;
@@ -191,8 +170,8 @@
   font-size: 12px;
 }
 .ops-plugin-project-tree button.ops-plugin-resource-row[data-active="true"] {
-  color: var(--iquji-color-accent);
-  background: var(--iquji-color-surface-hover);
+  color: var(--iquji-color-accent-strong);
+  background: var(--iquji-color-accent-soft);
   font-weight: 600;
 }
 

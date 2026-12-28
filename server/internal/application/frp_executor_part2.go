@@ -87,55 +87,6 @@ func frpsBinaryForArch(bundleDir string, arch string) (string, error) {
 	return "", fmt.Errorf("FRPS_BINARY_FOR_REMOTE_ARCH_NOT_FOUND:%s:%s", bundleDir, arch)
 }
 
-func frpTraefikNetwork(input FrpTunnelExecutionInput) string {
-	return firstNonEmptyString(strings.TrimSpace(input.TraefikNetwork), "iquops-public")
-}
-
-func frpTraefikNetworkCheckCommand(network string) string {
-	return "test \"$(docker network inspect " + shellQuote(network) + " --format '{{.Driver}}|{{.Scope}}' 2>/dev/null)\" = 'overlay|swarm'"
-}
-
-func frpsTraefikLabels(input FrpTunnelExecutionInput) []string {
-	runID := input.Run.ID
-	prefix := traefikResourceName("iquops-" + runID)
-	labels := []string{
-		"traefik.enable=true",
-		"traefik.swarm.network=" + frpTraefikNetwork(input),
-	}
-	controlMapping := frpControlMapping(input)
-	controlEntrypoint := frpMappingEntrypoint(controlMapping)
-	controlHost := firstNonEmptyString(controlMapping.PublicDomain, serverPublicHost(input.Server))
-	labels = append(labels, traefikHTTPRouterLabels(
-		prefix+"-control",
-		prefix+"-control",
-		traefikHTTPRule(controlHost, "/~!frp"),
-		controlEntrypoint, input.CertResolver,
-		input.Run.FrpsBindPort,
-		10000,
-	)...)
-
-	mappings := append([]domain.FrpTunnelMapping{}, input.Run.Mappings...)
-	sort.SliceStable(mappings, func(i, j int) bool {
-		return mappings[i].Name < mappings[j].Name
-	})
-	for _, mapping := range mappings {
-		if mapping.PublicDomain == "" {
-			continue
-		}
-		name := traefikResourceName(prefix + "-" + mapping.Name)
-		host := mapping.PublicDomain
-		labels = append(labels, traefikHTTPRouterLabels(
-			name,
-			name,
-			traefikHTTPRule(host, frpMappingPublicPathPrefix(mapping)),
-			frpMappingEntrypoint(mapping), input.CertResolver,
-			frpMappingProxyPort(mapping),
-			100+len(frpMappingPublicPathPrefix(mapping)),
-		)...)
-	}
-	return labels
-}
-
 func traefikHTTPRouterLabels(router string, service string, rule string, entrypoint string, resolver string, targetPort int, priority int) []string {
 	labels := []string{
 		"traefik.http.routers." + router + ".rule=" + rule,
@@ -151,55 +102,6 @@ func traefikHTTPRouterLabels(router string, service string, rule string, entrypo
 		)
 	}
 	return labels
-}
-
-func traefikHTTPRule(host string, pathPrefix string) string {
-	parts := []string{}
-	if host = strings.TrimSpace(host); host != "" {
-		parts = append(parts, "Host(`"+strings.ReplaceAll(host, "`", "")+"`)")
-	}
-	pathPrefix = frpPublicPathForRule(pathPrefix)
-	if pathPrefix != "" {
-		parts = append(parts, "PathPrefix(`"+strings.ReplaceAll(pathPrefix, "`", "")+"`)")
-	}
-	if len(parts) == 0 {
-		return "PathPrefix(`/`)"
-	}
-	return strings.Join(parts, " && ")
-}
-
-func frpPublicPathForRule(pathPrefix string) string {
-	pathPrefix, ok := normalizeTunnelPublicPathPrefix(pathPrefix)
-	if !ok || pathPrefix == "" {
-		return "/"
-	}
-	return pathPrefix
-}
-
-func traefikResourceName(value string) string {
-	value = strings.ToLower(strings.TrimSpace(value))
-	var builder strings.Builder
-	previousDash := false
-	for _, char := range value {
-		valid := (char >= 'a' && char <= 'z') || (char >= '0' && char <= '9')
-		if valid {
-			builder.WriteRune(char)
-			previousDash = false
-			continue
-		}
-		if !previousDash {
-			builder.WriteByte('-')
-			previousDash = true
-		}
-	}
-	result := strings.Trim(builder.String(), "-")
-	if result == "" {
-		return "iquops-frp"
-	}
-	if len(result) > 80 {
-		return strings.Trim(result[:80], "-")
-	}
-	return result
 }
 
 func frpsDockerfile() string {

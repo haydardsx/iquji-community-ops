@@ -196,6 +196,16 @@ func (s *Service) execute(w http.ResponseWriter, r *http.Request) {
 	}
 	defer done()
 	ui := cmd.usesWindow()
+	if call.Name == "server_deployment_adopt" && !client.Preapproves(call) {
+		if _, _, err := s.authorizeAdoption(ctx, client, call); err != nil {
+			if errors.Is(err, errPermissionDenied) || errors.Is(err, errClientUnauthorized) {
+				problem(w, 403, err.Error())
+			} else {
+				problem(w, 409, domain.LogSummary(err.Error()))
+			}
+			return
+		}
+	}
 	var path string
 	if cmd.Name == "form_submit" {
 		var existing json.RawMessage
@@ -299,7 +309,7 @@ func (s *Service) business(ctx context.Context, c Client, call Call) (any, error
 		return s.runtime.ServerSharedEnvironment(ctx, target)
 	case "gateway_health":
 		return s.runtime.GatewayHealth(ctx, target)
-	case "plugin_packages", "plugin_instances", "plugin_import", "plugin_remove_package", "plugin_install", "plugin_configure", "plugin_start", "plugin_stop", "plugin_upgrade", "plugin_uninstall", "plugin_invoke":
+	case "plugin_asset_read", "plugin_enable_package", "plugin_disable_package", "plugin_packages", "plugin_instances", "plugin_import", "plugin_remove_package", "plugin_install", "plugin_configure", "plugin_start", "plugin_stop", "plugin_upgrade", "plugin_uninstall", "plugin_invoke":
 		return s.pluginBusiness(ctx, c, call)
 	case "release_check":
 		if target != "workspace" {
@@ -315,11 +325,15 @@ func (s *Service) business(ctx context.Context, c Client, call Call) (any, error
 	case "projects_list":
 		return s.runtime.ListObjects(ctx, "projects")
 	case "servers_list":
-		return s.runtime.ListObjects(ctx, "servers")
+		return s.runtime.ListObjects(ctx, "serverAssets")
 	case "tunnels_list":
 		return s.runtime.ListFrpTunnels(ctx)
 	case "tunnel_preview", "tunnel_create":
 		return s.tunnelBusiness(ctx, c, call)
+	case "domain_servers_set", "domain_dns_check", "deployment_setup", "deployment_eligibility", "deployment_services_set", "deployment_runtime_set":
+		return s.workspaceBusiness(ctx, call)
+	case "gateway_routes", "gateway_route_save", "gateway_route_publish", "gateway_route_delete":
+		return s.gatewayRouteBusiness(ctx, c, call)
 	case "domain_certificate_bind":
 		if _, present := call.Args["expectedCertificate"]; !present {
 			return nil, errors.New("AUTOMATION_ARGUMENT_REQUIRED")
@@ -337,10 +351,11 @@ func (s *Service) business(ctx context.Context, c Client, call Call) (any, error
 	case "server_deployments_refresh":
 		return s.runtime.RefreshDeploymentDiscovery(ctx, target)
 	case "server_deployment_adopt":
-		a := call.Args
-		raw, _ := json.Marshal(a)
-		ctx = application.WithTaskRequest(ctx, "mcp-"+c.ID+"-"+tokenHash(a["requestKey"]), tokenHash(call.Name+string(raw)))
-		task, err := s.runtime.CreateDeploymentAdoption(ctx, target, application.AdoptDeploymentInput{ApplicationID: a["application"], ProjectID: a["projectId"], ProjectName: a["projectName"], ApplicationName: a["applicationName"], Revision: a["revision"]})
+		ctx, input, err := s.authorizeAdoption(ctx, c, call)
+		if err != nil {
+			return nil, err
+		}
+		task, err := s.runtime.CreateDeploymentAdoption(ctx, target, input)
 		if err != nil {
 			return nil, err
 		}

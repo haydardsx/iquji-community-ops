@@ -1,0 +1,106 @@
+.ops-restore-policies {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr));
+  gap: 10px;
+}
+
+.ops-restore-policies .iquji-choice,
+.ops-restore-logs.iquji-switch {
+  align-items: flex-start;
+  gap: 10px;
+  padding: 13px 14px;
+  border-radius: var(--iquji-radius-md);
+  border: var(--restore-line);
+  background: var(--restore-tile);
+}
+
+.ops-restore-policies .iquji-choice__control {
+  margin-block-start: 1px;
+}
+
+.ops-restore-policies .iquji-choice__label,
+.ops-restore-logs .iquji-choice__label {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.ops-restore-policies .iquji-choice__description,
+.ops-restore-logs .iquji-choice__description {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--iquji-color-muted);
+}
+
+.ops-restore-policies .iquji-choice:hover {
+  border-color: var(--ops-color-line-strong);
+}
+
+.ops-restore-policies .iquji-choice:has(input:checked) {
+  background: color-mix(in srgb, var(--iquji-color-accent-soft) 65%, var(--iquji-color-surface));
+  border-color: var(--restore-selected);
+}
+
+.ops-restore-policies .iquji-choice:has(input[value="overwrite_selected"]:checked) {
+  border-color: var(--iquji-color-warning-border);
+  background: var(--iquji-color-warning-fill);
+  color: var(--iquji-color-warning-text);
+}
+
+.ops-restore-logs.iquji-switch {
+  flex-direction: row-reverse;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.ops-archive-summary[data-verification="passed"] .ops-archive-file > svg {
+  color: var(--iquji-color-positive-text);
+}
+
+.ops-archive-summary[data-verification="blocked"] .ops-archive-file > svg {
+  color: var(--iquji-color-critical-text);
+}
+
+.ops-archive-summary[data-verification="warning"] .ops-archive-file > svg,
+.ops-archive-summary dd[data-overwrite="true"] {
+  color: var(--iquji-color-warning-text);
+}
+
+.ops-archive-summary[data-verification] h3 {
+  white-space: normal;
+}
+
+.ops-archive-summary[data-verification] p {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+
+.ops-restore-conflicts {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+  font-size: 13px;
+}
+
+.ops-restore-conflicts li,
+.ops-restore-refs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding-block: 8px;
+}
+
+.ops-restore-conflicts li {
+  justify-content: space-between;
+}
+
+.ops-restore-conflicts li + li {
+  border-top: var(--restore-line);
+}
+
+.ops-restore-conflicts code {
+  color: var(--iquji-color-muted);
+  font: 400 12px / 1.5 var(--iquji-font-mono);
+}

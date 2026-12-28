@@ -4,6 +4,7 @@ import type { Server, ServerRuntimeMetrics } from "@/contracts/types";
 import { operationErrorMessage } from "@/shared/api/client";
 import { useI18n } from "@/shared/i18n";
 import { useOpenOperationLog } from "@/shared/ui/operation-log-drawer";
+import { RecordSnippet } from "@/shared/ui/record-snippet";
 import { swarmMembership } from "../runtime-presentation";
 import { ServerOperationLogDrawer } from "./ServerOperationLogDrawer";
 
@@ -52,9 +53,25 @@ export function ServerSwarmDepartureNotice({
             <div className="ops-stack ops-text-caption" style={{ overflowWrap: "anywhere" }}>
               <span>
                 {t("servers.originalNode")}{" "}
-                <code>{departure.nodeId || t("servers.notRecorded")}</code> ·{" "}
-                {t("servers.originalCluster")}{" "}
-                <code>{departure.clusterId || t("servers.notRecorded")}</code>
+                {departure.nodeId ? (
+                  <RecordSnippet
+                    inline
+                    value={departure.nodeId}
+                    label={t("servers.originalNode")}
+                  />
+                ) : (
+                  t("servers.notRecorded")
+                )}{" "}
+                · {t("servers.originalCluster")}{" "}
+                {departure.clusterId ? (
+                  <RecordSnippet
+                    inline
+                    value={departure.clusterId}
+                    label={t("servers.originalCluster")}
+                  />
+                ) : (
+                  t("servers.notRecorded")
+                )}
               </span>
               <span>
                 {t("servers.originalManagerEndpoint", {

@@ -70,3 +70,36 @@ export const gatewayHealthSchema = z.object({
   }),
 });
 export type GatewayHealth = z.infer<typeof gatewayHealthSchema>;
+
+export const gatewayUpstreamSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  protocol: z.enum(["http", "https"]),
+  address: z.string(),
+  port: z.number().int().min(1).max(65535),
+  weight: z.number().int().min(1).max(1000),
+});
+
+export const gatewayRouteSchema = z.object({
+  id: z.string(),
+  applicationId: z.string(),
+  applicationName: z.string(),
+  name: z.string(),
+  domainIds: z.array(z.string()),
+  upstreams: z.array(gatewayUpstreamSchema),
+  rules: z.array(
+    z.object({
+      path: z.string(),
+      pathHandling: z.enum(["preserve", "strip_prefix"]),
+    }),
+  ),
+  status: z.enum(["draft", "pending", "active", "failed", "disabled"]),
+  lastError: z.string().optional(),
+  updatedAt: z.string().optional(),
+});
+export const gatewayRoutesSchema = z.object({ items: z.array(gatewayRouteSchema) });
+export type GatewayRouteConfig = z.infer<typeof gatewayRouteSchema>;
+export type GatewayRouteInput = Omit<
+  GatewayRouteConfig,
+  "id" | "status" | "lastError" | "updatedAt"
+>;

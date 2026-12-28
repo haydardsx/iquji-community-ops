@@ -1,0 +1,153 @@
+/* 仅部署右侧详情使用这套间距和状态标记。 */
+.ops-plugin-workspace__body:has(> .ops-stack > .ops-application-page) {
+  padding: 28px 48px 64px;
+}
+
+@media (max-width: 900px) {
+  .ops-plugin-workspace__body:has(> .ops-stack > .ops-application-page) {
+    padding: 20px 20px 48px;
+  }
+}
+
+.ops-application-page {
+  display: grid;
+  gap: 24px;
+  grid-template-columns: minmax(0, 1fr);
+  margin-inline: auto;
+  width: min(100%, 1060px);
+  min-width: 0;
+}
+
+.ops-application-page__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 2px;
+}
+
+.ops-application-page__heading,
+.ops-application-page__content,
+.ops-application-page__tabs {
+  min-width: 0;
+}
+
+.ops-application-page__breadcrumb {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+  gap: 8px;
+  color: var(--iquji-color-subtle);
+  font-size: 13.5px;
+}
+
+.ops-application-page__breadcrumb button.ops-application-page__back-link {
+  padding: 0;
+  background: transparent;
+  border: none;
+  color: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  height: auto;
+  min-height: 0;
+  max-width: 100%;
+}
+
+.ops-application-page__breadcrumb button.ops-application-page__back-link:hover {
+  color: var(--iquji-color-text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.ops-application-page__separator {
+  color: color-mix(in srgb, var(--iquji-color-muted) 38%, transparent);
+}
+
+.ops-application-page__current {
+  color: var(--iquji-color-text);
+  font-weight: 500;
+}
+
+.iquji-badge.ops-deployment-status {
+  gap: 6px;
+  font-weight: 500;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.ops-application-page__breadcrumb .ops-deployment-status {
+  margin-inline-start: 4px;
+  padding: 3px 10px;
+  font-size: 12px;
+}
+
+.ops-deployment-status::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 0 2px color-mix(in srgb, currentColor 14%, transparent);
+}
+
+.ops-deployment-status.iquji-badge[data-tone="success"] {
+  color: var(--ops-release-text, var(--iquji-color-positive-text));
+  background: var(--ops-release-fill, var(--iquji-color-positive-fill));
+  border-color: color-mix(in srgb, var(--iquji-color-positive-text) 16%, transparent);
+}
+
+.ops-deployment-status[data-tone="success"]::before {
+  background: var(--ops-release-check, var(--iquji-color-positive-text));
+}
+
+.ops-application-page__tabs {
+  display: flex;
+}
+
+.ops-application-page__tabs .iquji-tabs--segmented {
+  flex-wrap: wrap;
+  gap: 3px;
+  padding: 4px;
+  background: var(--iquji-color-canvas);
+  border-color: var(--ops-color-line);
+  border-radius: var(--iquji-radius-lg);
+}
+
+.ops-application-page__tabs .iquji-tabs.iquji-tabs--segmented button {
+  padding: 7px 16px;
+  min-height: 0;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.35;
+  white-space: normal;
+  border-radius: var(--iquji-radius-control);
+}
+
+.ops-application-page__tabs .iquji-tabs--segmented button[aria-selected="true"] {
+  color: var(--iquji-color-text);
+  background: var(--iquji-color-surface);
+  box-shadow: var(--iquji-shadow-raised);
+}
+
+.ops-application-page__content [hidden] {
+  display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ops-application-page__content > :not([hidden]) {
+    animation: ops-deployment-tab-enter 160ms ease;
+  }
+}
+
+@keyframes ops-deployment-tab-enter {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}

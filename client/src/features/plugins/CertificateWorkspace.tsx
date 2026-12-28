@@ -1,16 +1,5 @@
-import {
-  IqujiBadge,
-  IqujiButton,
-  IqujiIconButton,
-  IqujiInput,
-  IqujiSelect,
-} from "@iquji-community/web-component";
-import {
-  IqujiDataTable,
-  type IqujiDataTableColumn,
-} from "@iquji-community/web-component/data-table";
+import { IqujiLoadingState } from "@iquji-community/web-component";
 import { IqujiConfirmDialog } from "@iquji-community/web-component/patterns";
-import { IqujiIcon } from "@iquji-community/web-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import type { Certificate } from "@/contracts/types";
@@ -22,31 +11,28 @@ import {
   fetchDomains,
   fetchIngresses,
   fetchResolvers,
-  verifyCertificate,
 } from "@/features/domains/api";
-import {
-  certificateExpiryLabel,
-  certificateStatusLabel,
-  certificateStatusTone,
-} from "@/features/domains/domain-model";
 import { CertificateDialog } from "@/features/domains/EntityDialog";
 import { errorMessage } from "@/shared/api/client";
 import { useI18n } from "@/shared/i18n";
-import { OperationActivityDot } from "@/shared/operations/activity";
 import { useConfirmedOperation } from "@/shared/operations/use-confirmed-operation";
 import { RequestErrorNotice } from "@/shared/ui/request-error-notice";
 import { useOperationNotice } from "@/shared/ui/use-operation-feedback";
 import { fetchPluginInstances, pluginQueryKey, requestPluginOperation } from "./api";
 import { CertificateAccounts } from "./CertificateAccounts";
 import { CertificateDetailDrawer, type CertificatePendingAction } from "./CertificateDetailDrawer";
+import { CertificateGrid } from "./CertificateGrid";
+import { CertificateInstanceBar } from "./CertificateInstanceBar";
+import { CertificateServerLabel } from "./CertificateServerLabel";
 import { certificateCoversDomain } from "./certificate-domains";
 import { PluginWorkspaceEmpty } from "./PluginWorkspaceEmpty";
-import { PluginActionSlot } from "./PluginWorkspaceSlots";
 import { useCertificateWorkspaceScope } from "./use-certificate-workspace-scope";
 import "./plugin-catalog.css";
+import "./certificate-workspace.css";
 
 type Pending = CertificatePendingAction;
 type Props = {
+  serverId?: string;
   instanceId?: string;
   accountId?: string;
   certificateId?: string;
@@ -58,14 +44,24 @@ type Props = {
 
 export function CertificateWorkspace(props: Props) {
   return props.tab === "accounts" ? (
-    <CertificateAccounts instanceId={props.instanceId} accountId={props.accountId} />
+    <CertificateAccounts key={props.accountId} accountId={props.accountId} />
   ) : (
-    <CertificateList key={props.instanceId ?? "all"} {...props} />
+    <CertificateList
+      key={JSON.stringify([props.serverId, props.instanceId, props.domainId])}
+      {...props}
+    />
   );
 }
 
-function CertificateList({ instanceId, certificateId, domainId, operationId, onSelect }: Props) {
-  const { t, locale } = useI18n();
+function CertificateList({
+  instanceId,
+  serverId,
+  certificateId,
+  domainId,
+  operationId,
+  onSelect,
+}: Props) {
+  const { t } = useI18n();
   const queryClient = useQueryClient();
   const notify = useOperationNotice();
   const operation = useConfirmedOperation();
@@ -83,11 +79,11 @@ function CertificateList({ instanceId, certificateId, domainId, operationId, onS
   });
   const resolvers = useQuery({ queryKey: ["resolvers"], queryFn: fetchResolvers });
   const ingresses = useQuery({ queryKey: ["ingresses"], queryFn: fetchIngresses });
-  const [search, setSearch] = useState("");
-  const [localOwnerFilter, setOwnerFilter] = useState("all");
-  const ownerFilter = instanceId || localOwnerFilter;
   const [selectedId, setSelectedId] = useState(certificateId ?? "");
-  const [editor, setEditor] = useState<{ certificate: Certificate | null } | null>(null);
+  const [editor, setEditor] = useState<{
+    certificate: Certificate | null;
+    domainId?: string;
+  } | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<unknown>(null);
@@ -97,31 +93,68 @@ function CertificateList({ instanceId, certificateId, domainId, operationId, onS
   const allServers = servers.data?.items ?? [];
   const allInstances = plugins.data?.items ?? [];
   const owners = allInstances.filter((item) => item.pluginId === "iquops-cert");
-  const invalidInstance = Boolean(
-    instanceId && !plugins.isPending && !owners.some((item) => item.id === instanceId),
+  const selectedOwnerInstance = owners.find((item) => item.id === instanceId);
+  const requestedDomain = allDomains.find((item) => item.id === domainId);
+  const requestedCertificate = allCertificates.find((item) => item.id === certificateId);
+  const activeServerId =
+    serverId ??
+    (domainId || certificateId
+      ? allServers.find((server) =>
+          allDomains.some(
+            (item) =>
+              item.serverIds?.includes(server.id) &&
+              (!domainId || item.id === requestedDomain?.id) &&
+              (!certificateId ||
+                Boolean(
+                  requestedCertificate && certificateCoversDomain(requestedCertificate, item),
+                )),
+          ),
+        )?.id
+      : (selectedOwnerInstance?.serverId ?? allServers[0]?.id));
+  const selectedServer = allServers.find((item) => item.id === activeServerId);
+  const serverDomains = selectedServer
+    ? allDomains.filter((item) => item.serverIds?.includes(selectedServer.id))
+    : [];
+  const domain = serverDomains.find((item) => item.id === domainId);
+  const localOwner = owners.find((item) => item.serverId === selectedServer?.id);
+  const instanceReady = Boolean(
+    localOwner?.status === "running" && !localOwner.requiresReauthorization,
   );
-  const domain = allDomains.find((item) => item.id === domainId);
-  const ownedCertificates = allCertificates.filter(
+  const invalidInstance = Boolean(
+    instanceId &&
+      !plugins.isPending &&
+      (!selectedOwnerInstance || (serverId && selectedOwnerInstance.serverId !== serverId)),
+  );
+  const serverCertificates = allCertificates.filter((certificate) =>
+    serverDomains.some((item) => certificateCoversDomain(certificate, item)),
+  );
+  const ownedCertificates = serverCertificates.filter(
     (item) =>
       (!instanceId || item.signingPluginInstanceId === instanceId) &&
       (!domainId || Boolean(domain && certificateCoversDomain(item, domain))),
   );
-  const gatewayIds = new Set(
-    allInstances
-      .filter((item) => item.pluginId === "iquops-tinyslb" && item.status === "running")
-      .map((item) => item.serverId),
+  const gatewayReady = allInstances.some(
+    (item) =>
+      item.pluginId === "iquops-tinyslb" &&
+      item.serverId === selectedServer?.id &&
+      item.status === "running" &&
+      item.health?.status === "healthy" &&
+      item.config?.driver === "traefik" &&
+      !item.requiresReauthorization,
   );
-  const gateways = allServers.filter((server) => gatewayIds.has(server.id));
   const selected = !invalidInstance
     ? ownedCertificates.find((item) => item.id === selectedId)
     : undefined;
   const ownerLabel = (certificate: Certificate) => {
     if (certificate.signingReleasedAt) return t("domains.signingReleased");
-    if (!certificate.signingPluginInstanceId) return t("certificateWorkspace.legacy");
     const owner = owners.find((item) => item.id === certificate.signingPluginInstanceId);
-    return owner
-      ? `${allServers.find((server) => server.id === owner.serverId)?.name ?? owner.serverId} · ${owner.version}`
-      : t("certificateWorkspace.unavailableOwner");
+    if (!owner) return t("certificateWorkspace.unavailableOwner");
+    return (
+      <>
+        <CertificateServerLabel servers={allServers} id={owner.serverId} />
+        {owner.version ? ` · ${owner.version}` : null}
+      </>
+    );
   };
   const issuerLabel = (certificate: Certificate) => {
     const provider =
@@ -148,16 +181,6 @@ function CertificateList({ instanceId, certificateId, domainId, operationId, onS
           : certificate.renewalStatus === "managed"
             ? t("certificateWorkspace.renewalManaged")
             : t("certificateWorkspace.renewalPending");
-  const visible = ownedCertificates.filter(
-    (item) =>
-      (ownerFilter === "all" ||
-        (ownerFilter === "legacy"
-          ? !item.signingPluginInstanceId
-          : item.signingPluginInstanceId === ownerFilter)) &&
-      `${item.name} ${(item.domains ?? []).join(" ")}`
-        .toLowerCase()
-        .includes(search.trim().toLowerCase()),
-  );
   const refresh = () =>
     Promise.all(
       ["certificates", "domains", "resolvers", "ingresses", "project-workspace", "plugins"].map(
@@ -172,8 +195,8 @@ function CertificateList({ instanceId, certificateId, domainId, operationId, onS
     instanceId,
     selectedId: selected?.id,
     certificates: ownedCertificates,
-    ready: certificates.isSuccess && plugins.isSuccess,
-    available: !invalidInstance,
+    ready: certificates.isSuccess && domains.isSuccess && servers.isSuccess && plugins.isSuccess,
+    available: Boolean(selectedServer) && !invalidInstance,
     onSelect: choose,
   });
   const openAction = (next: Pending) => {
@@ -206,15 +229,7 @@ function CertificateList({ instanceId, certificateId, domainId, operationId, onS
         current.signingPluginInstanceId !== certificate.signingPluginInstanceId
       )
         throw Error("AUTOMATION_OBJECT_UNAVAILABLE");
-      if (pending.action === "issue" && !certificate.signingPluginInstanceId) {
-        await operation.submit({
-          action: "verify_certificate",
-          targetKind: "certificate",
-          targetId: certificate.id,
-          label: t("domains.issueCertFor", { name: certificate.name }),
-          create: (key) => verifyCertificate(certificate.id, key),
-        });
-      } else if (pending.action === "issue" || pending.action === "release") {
+      if (pending.action === "issue" || pending.action === "release") {
         const owner = owners.find((item) => item.id === certificate.signingPluginInstanceId);
         if (!owner) throw Error("PLUGIN_INSTANCE_NOT_FOUND");
         await operation.submit({
@@ -254,45 +269,6 @@ function CertificateList({ instanceId, certificateId, domainId, operationId, onS
       setBusy(false);
     }
   };
-  const columns: IqujiDataTableColumn<Certificate>[] = [
-    {
-      id: "name",
-      header: t("domains.colCertName"),
-      cell: ({ row }) => (
-        <span className="ops-certificate-name">
-          <span className="ops-certificate-heading">
-            <strong>{row.original.name}</strong>
-            <OperationActivityDot scope={{ certificateId: row.original.id }} interactive />
-          </span>
-          <small>{(row.original.domains ?? []).join(" · ")}</small>
-        </span>
-      ),
-    },
-    {
-      id: "issuer",
-      header: t("certificateWorkspace.issuer"),
-      cell: ({ row }) => issuerLabel(row.original),
-    },
-    {
-      id: "status",
-      header: t("domains.colStatus"),
-      cell: ({ row }) => (
-        <IqujiBadge tone={certificateStatusTone(row.original)}>
-          {certificateStatusLabel(row.original, t)}
-        </IqujiBadge>
-      ),
-    },
-    {
-      id: "expiry",
-      header: t("certificateWorkspace.validity"),
-      cell: ({ row }) => certificateExpiryLabel(row.original.expiresAt, undefined, t, locale),
-    },
-    {
-      id: "owner",
-      header: t("certificateWorkspace.owner"),
-      cell: ({ row }) => ownerLabel(row.original),
-    },
-  ];
   const selectedOwner = owners.find((item) => item.id === selected?.signingPluginInstanceId);
   const selectedResolver = (resolvers.data?.items ?? []).find(
     (item) => item.id === selected?.resolverId,
@@ -301,7 +277,7 @@ function CertificateList({ instanceId, certificateId, domainId, operationId, onS
     (item) => item.id === selectedResolver?.ingressId,
   );
   const linkedDomains = selected
-    ? allDomains.filter((item) => certificateCoversDomain(selected, item))
+    ? serverDomains.filter((item) => certificateCoversDomain(selected, item))
     : [];
   const queryError = certificates.error ?? domains.error ?? plugins.error ?? servers.error;
   if (invalidInstance)
@@ -321,126 +297,84 @@ function CertificateList({ instanceId, certificateId, domainId, operationId, onS
         )}
       </section>
     );
-  return (
-    <section className="ops-plugin-records">
-      <PluginActionSlot>
-        <IqujiIconButton
-          compact
-          variant="ghost"
-          icon={<IqujiIcon decorative name="plus" />}
-          label={t("domains.applyCert")}
-          data-ops-guide-action="certificate.create"
-          disabled={
-            domains.isPending ||
-            servers.isPending ||
-            plugins.isPending ||
-            Boolean(domains.error || servers.error || plugins.error)
-          }
-          onClick={() => setEditor({ certificate: null })}
-        />
-      </PluginActionSlot>
-      <header className="ops-plugin-records-header">
-        <div className="ops-plugin-records-heading">
-          <h1>{domain?.name ?? t("certificateWorkspace.title")}</h1>
-          <span className="ops-plugin-records-count">
-            {t("certificateWorkspace.count", { count: ownedCertificates.length })}
-          </span>
-        </div>
-      </header>
-      <div className="ops-plugin-records-toolbar">
-        <div className="ops-plugin-records-search">
-          <IqujiInput
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            aria-label={t("certificateWorkspace.searchCertificates")}
-            placeholder={t("certificateWorkspace.searchCertificates")}
-          />
-        </div>
-        <div className="ops-plugin-records-filter">
-          <IqujiSelect
-            value={ownerFilter}
-            disabled={Boolean(instanceId)}
-            aria-label={t("certificateWorkspace.owner")}
-            onValueChange={(value) => setOwnerFilter(value ?? "all")}
-            options={[
-              { label: t("certificateWorkspace.allInstances"), value: "all" },
-              { label: t("certificateWorkspace.legacy"), value: "legacy" },
-              ...owners.map((owner) => ({
-                label: `${allServers.find((server) => server.id === owner.serverId)?.name ?? owner.serverId} · ${owner.version}`,
-                value: owner.id,
-              })),
-            ]}
-          />
-        </div>
-        <div className="ops-plugin-records-actions">
-          <IqujiIconButton
-            variant="ghost"
-            compact
-            label={t("common.refresh")}
-            icon={<IqujiIcon decorative name="refresh" size={16} />}
-            disabled={certificates.isFetching}
-            onClick={() => void refresh()}
-          />
-        </div>
-      </div>
-      {queryError ? (
+  if (!selectedServer) {
+    if (queryError)
+      return (
         <RequestErrorNotice
           title={t("domains.assetsLoadError")}
           message={errorMessage(queryError, t)}
         />
-      ) : null}
-      {certificates.isPending || visible.length ? (
-        <IqujiDataTable
-          columns={columns}
-          data={visible}
-          label={t("certificateWorkspace.title")}
-          rowKey={(row) => row.id}
-          busy={certificates.isPending}
-          onRowClick={(row) => choose(row.id)}
+      );
+    if (servers.isPending || domains.isPending || plugins.isPending || certificates.isPending)
+      return <IqujiLoadingState label={t("common.loading")} />;
+    return (
+      <PluginWorkspaceEmpty
+        icon="server"
+        title={t(
+          serverId
+            ? "pluginRuntime.serverMissing"
+            : allServers.length
+              ? "certificateWorkspace.chooseServer"
+              : "pluginRuntime.noServers",
+        )}
+        body={t(
+          allServers.length ? "certificateWorkspace.chooseServerHint" : "pluginRuntime.addServer",
+        )}
+      />
+    );
+  }
+  return (
+    <section
+      className="ops-plugin-records ops-certificate-workspace"
+      data-ops-guide-server={selectedServer.id}
+    >
+      {!plugins.isPending && !plugins.error && (
+        <CertificateInstanceBar
+          key={selectedServer.id}
+          server={selectedServer}
+          instance={localOwner}
         />
-      ) : !queryError ? (
-        <PluginWorkspaceEmpty
-          icon="shield"
-          title={t(
-            search.trim() || (ownerFilter !== "all" && !instanceId)
-              ? "certificateWorkspace.noResults"
-              : "certificateWorkspace.empty",
-          )}
-          body={
-            search.trim() || (ownerFilter !== "all" && !instanceId)
-              ? t("certificateWorkspace.noResultsBody")
-              : domain
-                ? t("certificateWorkspace.domainEmptyBody", { name: domain.name })
-                : t("certificateWorkspace.emptyBody")
-          }
-          action={
-            search.trim() || (ownerFilter !== "all" && !instanceId) ? (
-              <IqujiButton
-                compact
-                variant="secondary"
-                onClick={() => {
-                  setSearch("");
-                  setOwnerFilter("all");
-                }}
-              >
-                {t("certificateWorkspace.clearFilters")}
-              </IqujiButton>
-            ) : allDomains.length ? (
-              <IqujiButton
-                compact
-                variant="secondary"
-                onClick={() => setEditor({ certificate: null })}
-              >
-                {t("domains.applyCert")}
-              </IqujiButton>
-            ) : undefined
-          }
+      )}
+      {instanceReady ? (
+        <CertificateGrid
+          key={`grid-${selectedServer.id}`}
+          serverId={selectedServer.id}
+          domains={serverDomains}
+          certificates={serverCertificates}
+          scoped={ownedCertificates}
+          domain={domain}
+          instanceId={instanceId}
+          owners={owners.map((owner) => ({
+            label: [
+              allServers.find((server) => server.id === owner.serverId)?.name ?? owner.serverId,
+              owner.version,
+            ]
+              .filter(Boolean)
+              .join(" · "),
+            value: owner.id,
+          }))}
+          currentOwner={[selectedServer.name, localOwner?.version].filter(Boolean).join(" · ")}
+          pending={domains.isPending || certificates.isPending}
+          refreshing={certificates.isFetching || domains.isFetching}
+          error={queryError}
+          onRefresh={() => void refresh()}
+          onSelect={choose}
+          onCreate={(domainId) => setEditor({ certificate: null, domainId })}
+          issuerLabel={issuerLabel}
+          ownerLabel={ownerLabel}
         />
       ) : null}
       <CertificateDetailDrawer
         certificate={operationId ? undefined : selected}
         owner={selectedOwner}
         linkedDomains={linkedDomains}
+        boundElsewhere={Boolean(
+          selected &&
+            allDomains.some(
+              (item) =>
+                item.certificateId === selected.id && !item.serverIds?.includes(selectedServer.id),
+            ),
+        )}
         gatewayServerIds={selectedIngress?.serverIds ?? []}
         allServers={allServers}
         domainsPending={domains.isPending}
@@ -459,16 +393,23 @@ function CertificateList({ instanceId, certificateId, domainId, operationId, onS
       <CertificateDialog
         open={editor !== null}
         certificate={editor?.certificate}
-        domains={allDomains}
-        servers={gateways}
-        ownerServers={allServers}
+        domains={serverDomains}
+        servers={[selectedServer]}
+        gatewayReady={gatewayReady}
+        initialDomainId={editor?.domainId ?? domain?.id}
+        initialServerId={selectedServer.id}
         initialInstanceId={
-          ownerFilter !== "all" && ownerFilter !== "legacy" ? ownerFilter : undefined
+          localOwner?.status === "running" && !localOwner.requiresReauthorization
+            ? localOwner.id
+            : undefined
         }
         onOpenChange={(open) => {
           if (!open) setEditor(null);
         }}
-        onSaved={() => void refresh()}
+        onSaved={(item) => {
+          choose(item.id);
+          void refresh();
+        }}
       />
       <IqujiConfirmDialog
         open={pending !== null}

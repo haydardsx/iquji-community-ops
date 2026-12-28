@@ -17,7 +17,6 @@ export type Application = {
   deploymentName?: string;
   parentApplicationId?: string;
   description?: string;
-  deployments?: import("./deployments").Deployment[];
   inputChanges?: Array<{
     key: string;
     stage: "build" | "runtime";
@@ -135,11 +134,28 @@ export type Domain = {
   id: Id;
   name: string;
   parentDomainId?: Id;
+  serverIds?: Id[];
   certificateId?: Id;
   redirect?: DomainRedirect;
   redirectRuntime?: { status?: "pending" | "active" | "failed"; lastErrorCode?: string };
   createdAt: Timestamp;
   updatedAt: Timestamp;
+};
+
+export type DomainDNSCheck = {
+  domainId: Id;
+  domainName: string;
+  status: "matched" | "mismatch" | "unresolvable" | "unbound";
+  observedAddresses: string[];
+  bindings: Array<{
+    serverId: Id;
+    serverName: string;
+    publicHost: string;
+    status: "matched" | "mismatch" | "unresolvable" | "server_missing";
+    expectedAddresses: string[];
+    observedAddresses: string[];
+  }>;
+  checkedAt: Timestamp;
 };
 
 export type DomainRedirect = {
@@ -201,36 +217,6 @@ export type FrpTunnel = {
   updatedAt: Timestamp;
 };
 
-export type RouteRow = {
-  id: Id;
-  applicationId: Id;
-  projectId?: Id;
-  status?: string;
-  domainIds?: Id[];
-  domains: Domain[];
-  services: RouteInput["services"];
-  rules: RouteInput["rules"];
-  disabled: boolean;
-  accessibleUrls?: string[];
-  lastPublishedAt?: Timestamp;
-  lastPublishSummary?: string;
-  lastApplied?: Record<string, unknown>;
-  pendingRemote?: Record<string, unknown>;
-  createdAt?: Timestamp;
-  updatedAt?: Timestamp;
-};
-
-export type RouteInput = {
-  domainIds: Id[];
-  services: Array<{ slotKey: string; serviceName: string; weight: number; portName?: string }>;
-  rules: Array<{
-    path: string;
-    pathHandling: "preserve" | "strip_prefix" | "rewrite";
-    rewriteTargetPath?: string;
-  }>;
-  disabled: boolean;
-};
-
 export type ApplicationSourceConfig =
   | {
       provider: "git";
@@ -279,8 +265,6 @@ export type ApplicationOutput = {
     | "secret_ref"
     | "service_host"
     | "service_port"
-    | "route_url"
-    | "static_url"
     | "build_output";
   plainValue?: string;
   secretRef?: string;
@@ -289,7 +273,6 @@ export type ApplicationOutput = {
   serviceSlotKey?: string;
   portName?: string;
   endpointMode?: "internal" | "published";
-  routeId?: string;
 };
 export type AvailableOutput = {
   sensitive: boolean;
@@ -306,29 +289,34 @@ export type ContainerPort = {
   publishedPort?: number;
 };
 export type ContainerVolume = { name: string; target: string };
-export type SwarmServiceConfig = {
+export type DeploymentService = {
   slotKey: string;
-  serverId?: Id;
+  serverId: Id;
   serviceName: string;
-  replicas?: number;
-  publishedPort?: number;
 };
 
 export type ApplicationDeploymentConfig = {
   id?: Id;
   applicationId?: Id;
   sourceConfig?: ApplicationSourceConfig;
+  sourceKind?: "git" | "image" | "package";
+  runtimeKind?: "docker" | "swarm";
   buildServerId?: Id;
   deploymentManagerServerId?: Id;
-  gatewayServerId?: Id;
-  placement?: { eligibleServerIds?: Id[] };
+  services?: DeploymentService[];
   environmentVariables?: ApplicationEnvironmentVariable[];
   outputVariables?: ApplicationOutput[];
   deliveryConfig?: Record<string, unknown>;
+  releaseStrategy?: "maintenance" | "continuous";
+  readiness?: { path: string; statusCodes: number[] } | null;
+  coexistenceConfirmed?: boolean;
   swarmRuntime?: {
-    releaseStrategy?: "maintenance" | "continuous";
-    readiness?: { path: string; statusCodes: number[] };
-    coexistenceConfirmed?: boolean;
+    overlayNetwork?: string;
+    replicas?: Record<string, number>;
+    updateConfig?: Record<string, unknown>;
+    rollbackConfig?: Record<string, unknown>;
+  };
+  containerConfig?: {
     ports?: ContainerPort[];
     volumes?: ContainerVolume[];
     command?: string[];
@@ -336,10 +324,6 @@ export type ApplicationDeploymentConfig = {
     healthCommand?: string[];
     logCommand?: string[];
     initializeCommand?: string[];
-    containerPort?: number;
-    publishedPort?: number;
-    overlayNetwork?: string;
-    services?: SwarmServiceConfig[];
   };
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
@@ -352,7 +336,6 @@ export type ProjectWorkspace = {
   selectedApplication?: Application | null;
   applicationInstances?: Array<Record<string, unknown>>;
   applicationDeploymentConfigs?: ApplicationDeploymentConfig[];
-  routes: RouteRow[];
   relatedOperations?: OperationRun[];
   servers?: Server[];
   relatedServers?: Server[];
@@ -363,6 +346,7 @@ export type ProjectWorkspace = {
 };
 
 export type ApplicationRuntime = {
+  runtimeKind?: "docker" | "swarm";
   availability: "available" | "not_deployed" | "unavailable";
   unavailableReason?: string;
   status: "running" | "stopped" | "degraded" | "not_deployed" | "unknown";
@@ -375,6 +359,8 @@ export type ApplicationRuntime = {
     expectedReplicas: number;
     desiredReplicas: number;
     runningReplicas: number;
+    healthStatus?: string;
+    startedAt?: Timestamp;
     ports?: Array<{
       name: string;
       protocol: "http" | "tcp" | "udp";
@@ -397,7 +383,7 @@ export type ApplicationServiceLogs = {
     id: string;
     message: string;
     timestamp?: Timestamp;
-    source: "swarm" | "application";
+    source: "docker" | "swarm" | "application";
     serviceSlotKey: string;
   }>;
 };
@@ -443,6 +429,9 @@ export type DeploymentEligibility = {
   servers: Array<{
     serverId: Id;
     eligible: boolean;
+    action?: "docker" | "swarm" | "instance" | "build" | "probe";
+    installed?: boolean;
+    instanceId?: string;
     clusterId: string;
     role: string;
     reasons: Array<{ code: string; message: string }>;

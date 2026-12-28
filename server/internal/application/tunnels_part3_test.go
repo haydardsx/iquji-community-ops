@@ -15,7 +15,7 @@ func TestFrpTunnelStartFailureRollsBackRemoteFrpsAndDeletesToken(t *testing.T) {
 	runtime, store, ctx := newFrpRuntime(t)
 	fake := &fakeFrpExecutor{startErr: errors.New("frpc failed")}
 	runtime.FrpExecutor = fake
-	seedFrpServer(t, ctx, store, true)
+	seedInstalledFrps(t, ctx, store, true)
 	port := openLocalTCPPort(t)
 
 	created := createFrpTunnelForTest(t, runtime, ctx, tunnelRequest(port))
@@ -49,7 +49,7 @@ func TestFrpTunnelFailedRunCannotBeStopped(t *testing.T) {
 	runtime, store, ctx := newFrpRuntime(t)
 	fake := &fakeFrpExecutor{startErr: errors.New("frpc failed")}
 	runtime.FrpExecutor = fake
-	seedFrpServer(t, ctx, store, true)
+	seedInstalledFrps(t, ctx, store, true)
 	port := openLocalTCPPort(t)
 
 	created := createFrpTunnelForTest(t, runtime, ctx, tunnelRequest(port))
@@ -71,7 +71,7 @@ func TestFrpTunnelCanStopEditAndRestartWithNewRunAndToken(t *testing.T) {
 	runtime, store, ctx := newFrpRuntime(t)
 	fake := &fakeFrpExecutor{}
 	runtime.FrpExecutor = fake
-	seedFrpServer(t, ctx, store, true)
+	seedInstalledFrps(t, ctx, store, true)
 	port := openLocalTCPPort(t)
 
 	created := createFrpTunnelForTest(t, runtime, ctx, tunnelRequest(port))
@@ -151,7 +151,7 @@ func TestFrpTunnelCanStopEditAndRestartWithNewRunAndToken(t *testing.T) {
 func TestFrpTunnelConcurrentRestartAllowsOnlyOneActiveRun(t *testing.T) {
 	runtime, store, ctx := newFrpRuntime(t)
 	runtime.FrpExecutor = &fakeFrpExecutor{}
-	seedFrpServer(t, ctx, store, true)
+	seedInstalledFrps(t, ctx, store, true)
 	port := openLocalTCPPort(t)
 	created := createFrpTunnelForTest(t, runtime, ctx, tunnelRequest(port))
 	if _, err := runtime.CancelTask(ctx, created.TaskID); err != nil {
@@ -198,7 +198,7 @@ func TestFrpTunnelConcurrentRestartAllowsOnlyOneActiveRun(t *testing.T) {
 func TestFrpTunnelCleanupRequiredBlocksStartEditAndDelete(t *testing.T) {
 	runtime, store, ctx := newFrpRuntime(t)
 	runtime.FrpExecutor = &fakeFrpExecutor{startErr: errors.New("frpc failed"), cleanupErr: errors.New("cleanup failed")}
-	seedFrpServer(t, ctx, store, true)
+	seedInstalledFrps(t, ctx, store, true)
 	port := openLocalTCPPort(t)
 	created := createFrpTunnelForTest(t, runtime, ctx, tunnelRequest(port))
 	confirmAndRunTaskForTest(t, runtime, ctx, created.TaskID)
@@ -228,7 +228,7 @@ func TestFrpTunnelCleanupRequiredBlocksStartEditAndDelete(t *testing.T) {
 func TestFrpTunnelDeleteRemovesTunnelRunsAndProbeDataButRetainsTaskAudit(t *testing.T) {
 	runtime, store, ctx := newFrpRuntime(t)
 	runtime.FrpExecutor = &fakeFrpExecutor{}
-	seedFrpServer(t, ctx, store, true)
+	seedInstalledFrps(t, ctx, store, true)
 	port := openLocalTCPPort(t)
 	created := createFrpTunnelForTest(t, runtime, ctx, tunnelRequest(port))
 	if _, err := runtime.CancelTask(ctx, created.TaskID); err != nil {
@@ -270,11 +270,11 @@ func TestFrpTunnelDeleteRemovesTunnelRunsAndProbeDataButRetainsTaskAudit(t *test
 	}
 }
 
-func TestFrpTunnelStartupRecoveryMarksManagedRunForExplicitCleanup(t *testing.T) {
+func TestFrpTunnelStartupRecoveryMarksRunningTunnelForExplicitCleanup(t *testing.T) {
 	runtime, store, ctx := newFrpRuntime(t)
 	fake := &fakeFrpExecutor{}
 	runtime.FrpExecutor = fake
-	seedFrpServer(t, ctx, store, true)
+	seedInstalledFrps(t, ctx, store, true)
 	if err := store.UpsertSecretMaterial(ctx, "secret_frp_token", "token"); err != nil {
 		t.Fatalf("seed frp token: %v", err)
 	}
@@ -290,9 +290,9 @@ func TestFrpTunnelStartupRecoveryMarksManagedRunForExplicitCleanup(t *testing.T)
 		})
 		state.FrpTunnelRuns = append(state.FrpTunnelRuns, domain.FrpTunnelRun{
 			ID: "tunrun_recover", TunnelID: "tun_recover", ServerID: "srv_gateway", Status: frpTunnelStatusRunning,
-			FrpsBindPort: 7000, FrpsImage: "ghcr.io/fatedier/frps:v0.69.1", Mappings: []domain.FrpTunnelMapping{mapping},
-			ManagedFrps: true, TokenSecretRef: "secret_frp_token", ContainerName: frpTunnelContainerName("tunrun_recover"),
-			RemoteDir: frpTunnelRemoteDir("tunrun_recover"), CreatedAt: now, UpdatedAt: now,
+			FrpsBindPort: 7000, Mappings: []domain.FrpTunnelMapping{mapping},
+			TokenSecretRef: "secret_frp_token",
+			RemoteDir:      frpTunnelRemoteDir("tunrun_recover"), CreatedAt: now, UpdatedAt: now,
 		})
 		return nil
 	})
@@ -324,7 +324,7 @@ func TestFrpTunnelStartupRecoveryMarksManagedRunForExplicitCleanup(t *testing.T)
 
 func TestFrpTunnelPreviewBlocksMissingTraefikGateway(t *testing.T) {
 	runtime, store, ctx := newFrpRuntime(t)
-	seedFrpServer(t, ctx, store, true)
+	seedInstalledFrps(t, ctx, store, true)
 	runtime.ServerRuntimeExecutor = &fakeServerRuntimeExecutor{
 		probeResult: domain.Object{
 			"checks": []domain.Object{
@@ -352,7 +352,8 @@ func TestFrpTunnelPreviewBlocksMissingTraefikGateway(t *testing.T) {
 		t.Fatal("unregistered domain must be blocked")
 	}
 	if err := store.MutateState(ctx, func(state *domain.State) error {
-		state.Domains = append(state.Domains, domain.Object{"id": "dom_example", "name": "example.test"})
+		installTunnelTestGateway(state, "srv_gateway")
+		state.Domains = append(state.Domains, domain.Object{"id": "dom_example", "name": "example.test", "serverIds": []string{"srv_gateway"}})
 		return nil
 	}); err != nil {
 		t.Fatal(err)
@@ -365,7 +366,7 @@ func TestFrpTunnelPreviewBlocksMissingTraefikGateway(t *testing.T) {
 
 func TestFrpTunnelPreviewBlocksMissingFrps(t *testing.T) {
 	runtime, store, ctx := newFrpRuntime(t)
-	seedFrpServer(t, ctx, store, true)
+	seedInstalledFrps(t, ctx, store, true)
 	runtime.ServerRuntimeExecutor = &fakeServerRuntimeExecutor{probeResult: domain.Object{
 		"metrics": domain.Object{"ssh": true, "docker": true, "swarm": true, "swarmRole": "manager", "frpsStatus": "missing"},
 	}}
@@ -388,7 +389,7 @@ func TestFrpTunnelPreviewRefreshesServerRuntimeSnapshot(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			runtime, store, ctx := newFrpRuntime(t)
-			seedFrpServer(t, ctx, store, true)
+			seedInstalledFrps(t, ctx, store, true)
 			const serverID = "srv_gateway"
 			if _, err := runtime.ServerRuntimeProbe(ctx, serverID); err != nil {
 				t.Fatal(err)

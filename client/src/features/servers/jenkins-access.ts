@@ -54,12 +54,3 @@ export function verifiedJenkinsURL(access?: JenkinsAccess) {
     return "";
   }
 }
-
-export function isLegacyJenkinsGateway(serverId: string, access?: JenkinsAccess) {
-  return Boolean(
-    access &&
-      access.status !== "unbound" &&
-      access.gatewayServerId &&
-      access.gatewayServerId !== serverId,
-  );
-}

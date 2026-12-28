@@ -23,7 +23,7 @@ func TestConcurrentCredentialRotationsMaskCrossProjectHistory(t *testing.T) {
 	asset := seedSecretAsset(t, ctx, r, domain.Object{"assetType": "application_secret", "name": "示例凭据", "secretValue": old})
 	owner := domain.Object{"id": "producer", "projectId": "p1"}
 	consumer := domain.Object{"id": "consumer", "projectId": "p2"}
-	cfg := domain.Object{"id": "cfg_consumer", "applicationId": "consumer", "environmentVariables": []domain.Object{{"stage": "runtime", "key": "VALUE", "valueSource": "output_ref", "outputApplicationId": "producer", "outputId": "out"}}}
+	cfg := domain.Object{"runtimeKind": "swarm", "id": "cfg_consumer", "applicationId": "consumer", "environmentVariables": []domain.Object{{"stage": "runtime", "key": "VALUE", "valueSource": "output_ref", "outputApplicationId": "producer", "outputId": "out"}}}
 	if err := store.MutateState(ctx, func(s *domain.State) error {
 		s.Applications = []domain.Object{owner, consumer}
 		s.ApplicationDeploymentConfigs = []domain.Object{{"applicationId": "producer", "outputVariables": []domain.Object{{"id": "out", "key": "SHARED_VALUE", "valueSource": "secret_ref", "secretRef": asset["secretRef"], "visibility": "cross_project"}}}, cfg}

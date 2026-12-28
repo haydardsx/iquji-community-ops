@@ -24,8 +24,8 @@ func TestRegistrySyncConfigurationAndReleaseFacts(t *testing.T) {
 	if err := validateRegistryCredential(domain.State{}, sync); err == nil {
 		t.Fatal("无效的凭据引用")
 	}
-	snapshot := domain.Object{"slotPlatforms": domain.Object{"web": "linux/amd64"}, "swarmRuntime": domain.Object{"services": []domain.Object{{"slotKey": "web", "serverId": "server"}}}, "deliveryConfig": domain.Object{"registrySync": sync}}
-	plan := domain.Object{"applicationId": "app", "buildSnapshot": snapshot}
+	snapshot := domain.Object{"runtimeKind": "swarm", "slotPlatforms": domain.Object{"web": "linux/amd64"}, "services": []domain.Object{{"slotKey": "web", "serverId": "server"}}, "deliveryConfig": domain.Object{"registrySync": sync}}
+	plan := domain.Object{"runtimeKind": "swarm", "applicationId": "app", "buildSnapshot": snapshot}
 	digest := "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 	fact := domain.Object{"image": "iquops/app:run-0-amd64", "serverId": "server", "serviceSlotKey": "web", "platform": "linux/amd64", "configDigest": digest, "manifestDigest": digest, "imageDigest": digest}
 	facts := []domain.Object{fact}
@@ -52,7 +52,7 @@ func TestRegistrySyncCredentialRotationAndDelete(t *testing.T) {
 	runtime, store, ctx := newFrpRuntime(t)
 	asset := seedSecretAsset(t, ctx, runtime, domain.Object{"name": "示例仓库凭据", "assetType": "registry_secret", "secretValue": "test-first-value"})
 	ref := asset["secretRef"]
-	cfg := domain.Object{"applicationId": "app", "deliveryConfig": domain.Object{"registrySync": domain.Object{
+	cfg := domain.Object{"runtimeKind": "swarm", "applicationId": "app", "deliveryConfig": domain.Object{"registrySync": domain.Object{
 		"enabled": true, "imageRepository": "registry.example.test/team/image", "registryUsername": "demo", "registrySecretRef": ref,
 	}}}
 	plan := domain.Object{"buildSnapshot": cfg, "registryRevisionSecretRef": asset["materialRef"]}
@@ -92,7 +92,7 @@ func TestGenericRegistryCredentialsPreserveRevisionOwnership(t *testing.T) {
 	registry := seedSecretAsset(t, ctx, r, domain.Object{"name": "示例推送", "assetType": "registry_secret", "secretValue": "example-push"})
 	state := readState(t, ctx, r)
 	sync := domain.Object{"enabled": true, "imageRepository": "registry.example.test/team/app", "registryUsername": "example", "registrySecretRef": app["secretRef"]}
-	plan := domain.Object{"buildSnapshot": domain.Object{"deliveryConfig": domain.Object{"registrySync": sync}}, "registryRevisionSecretRef": app["materialRef"]}
+	plan := domain.Object{"buildSnapshot": domain.Object{"runtimeKind": "swarm", "deliveryConfig": domain.Object{"registrySync": sync}}, "registryRevisionSecretRef": app["materialRef"]}
 	if err := validateRegistryCredential(state, sync); err != nil {
 		t.Fatal("文本密钥应可用于镜像仓库", err)
 	}

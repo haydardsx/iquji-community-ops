@@ -30,9 +30,10 @@ export function App() {
     <IqujiThemeProvider {...opsTheme}>
       <IqujiLocaleProvider
         catalogs={opsCatalogs}
-        initialLocale="zh-CN"
-        storageKey="iquops.language"
+        detectBrowser
+        fallbackLocale="zh-CN"
         syncDocumentLanguage
+        storageKey="iquops.language"
       >
         <IqujiQueryProvider>
           <IqujiMotionProvider>

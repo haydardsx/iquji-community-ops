@@ -106,6 +106,13 @@ for (const name of trackedNames) {
   if (privateImplementation.test(content)) {
     errors.push(`${name}: 引用了不可分发的模块`);
   }
+  if (
+    /^server\/internal\/application\/(?:plugins|asset_references|operation_sections|plugin_adapters|plugin_tasks|plugin_catalog|plugin_environment|plugin_home_summary|plugin_home_builtin|server_plugin_probe|template_plugin_declarations)\.go$/u.test(
+      name,
+    ) &&
+    /["`]iquops-[a-z0-9-]+["`]/u.test(content)
+  )
+    errors.push(`${name}: 通用插件入口须按已登记能力解析，不能按具体插件标识分派`);
   if (sourceExtensions.has(path.extname(name)) && content.trimEnd().split(/\r?\n/u).length > 600) {
     errors.push(`${name}: 源码超过 600 行`);
   }
@@ -125,7 +132,29 @@ for (const file of walk(sourceRoot)) {
       `${relative}:${source.getLineAndCharacterOfPosition(node.getStart()).line + 1}: ${message}`,
     );
   };
+  const sourceName = path.relative(sourceRoot, file).split(path.sep).join("/");
+  const assetView =
+    /^(?:pages\/(?:projects|servers|secrets|domains)|features\/(?:projects\/(?:ProjectTree|ProjectDetail|ProjectGeneralTab|ProjectDialog|ApplicationDialog|ApplicationAssetDetail)|settings\/(?:SecretsSettingsSection|DomainCertificatesSection)|servers\/(?:ServerDetail|ServerDialog|ServerConnectionDrawer|tabs\/(?:ServerOverviewTab|ServerRuntimeFacts|ServerCredentialsSection))|secrets\/SecretDetailDrawer|domains\/(?:DomainDialog|DomainTree)))\.tsx$/u.test(
+      sourceName,
+    );
+  const registeredView = [
+    "app/automation-navigation.ts",
+    "app/jenkins-access-navigation.ts",
+    "app/router.tsx",
+    "pages/plugins.tsx",
+    "features/plugins/PluginInstallDrawer.tsx",
+    "features/plugins/plugin-purpose.ts",
+    "features/home/home-card-registry.ts",
+    "features/templates/template-plugin-dependencies.ts",
+    "shared/operations/activity-location.ts",
+  ].includes(sourceName);
   const checkImport = (node, name) => {
+    const resolved = name.startsWith(".")
+      ? path.posix.join(path.posix.dirname(sourceName), name)
+      : name.replace(/^@\//u, "");
+    if (assetView && /^features\/(?:plugins|deployments|monitoring|tunnels)\//u.test(resolved)) {
+      report(node, "资产资料页不得加载插件业务模块");
+    }
     if (forbiddenImports.some((prefix) => name === prefix || name.startsWith(`${prefix}/`))) {
       report(node, "请从 @iquji-community 的 Web 包导入相应组件");
     }
@@ -137,6 +166,22 @@ for (const file of walk(sourceRoot)) {
     }
   };
   const visit = (node) => {
+    if (
+      (assetView || registeredView) &&
+      ts.isStringLiteralLike(node) &&
+      /^iquops-[a-z0-9-]+$/u.test(node.text)
+    ) {
+      report(node, "资产页和通用工作区不得按具体插件标识分派");
+    }
+    if (
+      assetView &&
+      ts.isIdentifier(node) &&
+      /^(?:fetchServers|fetchDomains|fetchDeployments|fetchPluginInstances|fetchPluginPackages|fetchServerDeployments|fetchServerRuntime|fetchMonitoring)$/u.test(
+        node.text,
+      )
+    ) {
+      report(node, "资料页只能读取资产视图，业务查询应留在插件工作区");
+    }
     if (
       (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
       node.moduleSpecifier &&
@@ -153,6 +198,7 @@ for (const file of walk(sourceRoot)) {
       checkImport(node, node.arguments[0].text);
     }
     if (
+      !/\.(?:test|spec)\.[cm]?[jt]sx?$/u.test(sourceName) &&
       (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) &&
       ts.isIdentifier(node.tagName) &&
       nativeTags.has(node.tagName.text)

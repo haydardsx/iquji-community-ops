@@ -13,11 +13,11 @@ func TestOperationSectionQuerySeparatesSameServerAndApplication(t *testing.T) {
 		state.Servers = []domain.Object{{"id": "server_example"}}
 		state.Applications = []domain.Object{{"id": "application_example"}}
 		state.ApplicationDeploymentConfigs = []domain.Object{{"applicationId": "application_example", "buildServerId": "server_example"}}
-		state.Routes = []domain.Object{{"id": "route_example", "applicationId": "application_example"}}
+		state.GatewayRoutes = []domain.GatewayRoute{{ID: "route_example", ServerID: "server_example", GatewayRouteInput: domain.GatewayRouteInput{ApplicationID: "asset_example"}}}
 		for _, run := range []domain.OperationRun{
 			{ID: "runtime", Action: "install_docker_engine", TargetKind: "server", TargetID: "server_example"},
 			{ID: "build", Action: "request_jenkins_release", TargetKind: "application", TargetID: "application_example"},
-			{ID: "route", Action: "apply_route", TargetKind: "route", TargetID: "route_example"},
+			{ID: "route", Action: "apply_gateway_route", TargetKind: "gateway_route", TargetID: "route_example"},
 			{ID: "app_runtime", Action: "stop_application", TargetKind: "application", TargetID: "application_example"},
 		} {
 			run.Status, run.CreatedAt, run.UpdatedAt = "succeeded", "2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z"
@@ -30,7 +30,7 @@ func TestOperationSectionQuerySeparatesSameServerAndApplication(t *testing.T) {
 	}
 	for _, test := range []struct{ query, id string }{
 		{"section=server-runtime&serverId=server_example", "runtime"},
-		{"section=application-routes&applicationId=application_example", "route"},
+		{"section=application-routes&assetApplicationId=asset_example&serverId=server_example", "route"},
 	} {
 		page := decodeTestJSON[map[string]any](t, api.request(t, http.MethodGet, "/operations/runs?"+test.query, nil))
 		items := page["items"].([]any)

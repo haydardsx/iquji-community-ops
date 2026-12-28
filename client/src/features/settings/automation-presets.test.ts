@@ -19,9 +19,28 @@ describe("MCP 权限模板", () => {
     expect(draft.plugin_uninstall).toHaveProperty("guide");
     expect(draft.plugin_uninstall).not.toHaveProperty("direct");
     expect(draft.action_guide).toBeUndefined();
+    expect(draft.server_deployment_adopt).toBeUndefined();
+    expect(draft.plugin_asset_read).toBeUndefined();
+    expect(policyPayload(draft).valid).toBe(true);
     for (const command of commands.filter((item) => item.confirm)) {
       expect(draft[command.name]?.direct).toBeUndefined();
     }
+  });
+
+  it("模板只复用已有的接管和资产目标，撤掉直接操作及免确认", () => {
+    const original = policyDraft({
+      id: "client_demo",
+      name: "示例客户端",
+      permissions: [
+        { command: "server_deployment_adopt", mode: "direct", targets: ["server_demo"] },
+        { command: "plugin_asset_read", mode: "direct", targets: ["application:app_demo"] },
+      ],
+      rules: [{ command: "server_deployment_adopt", target: "server_demo" }],
+    });
+    const draft = applyPermissionPreset(original, commands, "guide");
+    expect(draft.server_deployment_adopt?.guide?.targets).toBe("server_demo");
+    expect(draft.plugin_asset_read?.guide?.targets).toBe("application:app_demo");
+    expect(policyPayload(draft)).toMatchObject({ valid: true, rules: [] });
   });
 
   it("只读模板不包含自定义日志执行或未知命令，更新查询限定工作区", () => {

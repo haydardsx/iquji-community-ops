@@ -29,7 +29,7 @@ export function BuildArtifactDrawer({
   artifact: BuildArtifactSelection;
   onClose: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const query = useQuery({
     queryKey: ["application-build-artifact", artifact.url, artifact.kind],
     queryFn: async () => {
@@ -74,6 +74,7 @@ export function BuildArtifactDrawer({
         artifact.kind === "console" ? (
           <div className="ops-log-drawer__fill" ref={body}>
             <IqujiLogViewer
+              locale={locale}
               fill
               label={artifact.label}
               logs={String(query.data.content).split(/\r?\n/)}

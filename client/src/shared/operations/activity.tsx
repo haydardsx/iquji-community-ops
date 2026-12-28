@@ -170,6 +170,7 @@ export function operationQueryFamilies(item: OperationActivityItem): string[] {
       "deployments",
       "deployment-workspace",
       "application-runtime",
+      "application-generations",
       "application-builds",
       "deployment-eligibility",
     );

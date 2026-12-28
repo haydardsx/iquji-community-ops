@@ -47,12 +47,8 @@ func (r *Runtime) executeDeploymentPlugin(ctx context.Context, task domain.Task,
 	if err = pluginEnvironmentVersionGuard(metrics, in.Manifest); err != nil {
 		return nil, err
 	}
-	metrics, err = r.prepareSharedDocker(ctx, task, base, metrics)
-	if err != nil {
-		return nil, err
-	}
-	if err = pluginEnvironmentVersionGuard(metrics, in.Manifest); err != nil {
-		return nil, err
+	if metrics["docker"] != true {
+		return nil, errors.New("SERVER_DOCKER_REQUIRED")
 	}
 	if role == "build" {
 		metrics, err = r.prepareDeploymentBuild(ctx, task, base, metrics)
@@ -100,6 +96,10 @@ func deploymentPluginRemovalGuard(state domain.State, instance domain.Object) er
 		return nil
 	}
 	serverID := stringValue(instance["serverId"])
+	// 服务现场和保留代际可以独立于配置与发布计划存在。
+	if swarmPersistedDeploymentReference(state, serverID) {
+		return errors.New("PLUGIN_INSTANCE_IN_USE")
+	}
 	for _, config := range state.ApplicationDeploymentConfigs {
 		if applicationConfigReferencesServer(config, serverID) {
 			return errors.New("PLUGIN_INSTANCE_IN_USE")
@@ -122,21 +122,57 @@ func deploymentPluginRemovalGuard(state domain.State, instance domain.Object) er
 	return nil
 }
 
-// 已纳管服务器的停用状态必须在任务创建和执行时同时生效。
+// 创建和执行任务时都逐台核对，未安装实例的节点也必须明确拒绝。
 func deploymentPluginGuard(state domain.State, config domain.Object) error {
-	for _, instance := range state.PluginInstances {
-		if instance["pluginId"] != "iquops-deploy" {
-			continue
-		}
-		serverID := stringValue(instance["serverId"])
-		if instance["status"] != "running" && applicationConfigReferencesServer(config, serverID) {
-			return errors.New("DEPLOYMENT_PLUGIN_NOT_RUNNING")
-		}
-		if deploymentBuildServerID(config) == serverID && serverID != "" && deploymentPluginRole(objectMapFromAny(instance["config"])) != "build" {
-			return errors.New("DEPLOYMENT_PLUGIN_BUILD_ROLE_REQUIRED")
+	ids := serviceServerIDs(config)
+	managerID, buildID := stringValue(config["deploymentManagerServerId"]), stringValue(config["buildServerId"])
+	if managerID != "" && !containsString(ids, managerID) {
+		ids = append(ids, managerID)
+	}
+	if buildID != "" && !containsString(ids, buildID) {
+		ids = append(ids, buildID)
+	}
+	for _, id := range ids {
+		if _, check := deploymentInstanceReadiness(state, id, id == buildID); !check.Passed {
+			return errors.New(check.Code)
 		}
 	}
 	return nil
+}
+
+func deploymentInstanceReadiness(state domain.State, serverID string, build bool) (domain.Object, runtimeReadinessCheck) {
+	server := findObject(state.Servers, serverID)
+	check := runtimeReadinessCheck{Code: "DEPLOYMENT_PLUGIN_NOT_RUNNING", Summary: "尚未安装部署实例", Target: serverResourceRef(server)}
+	for _, instance := range state.PluginInstances {
+		if instance["serverId"] != serverID || instance["pluginId"] != "iquops-deploy" || instance["status"] == "uninstalled" {
+			continue
+		}
+		if instance["status"] != "running" || pluginRequiresApproval(instance) || state.PluginChoices["iquops-deploy"] != "" || state.PluginChoices[stringValue(instance["packageId"])] != "" {
+			check.Summary = "部署实例未就绪，请检查运行状态和授权"
+			return instance, check
+		}
+		if deploymentDriverUnavailable(server, instance, "container") {
+			check.Summary = "部署实例的容器环境检查未通过"
+			return instance, check
+		}
+		if build && deploymentPluginRole(objectMapFromAny(instance["config"])) != "build" {
+			check.Code, check.Summary = "DEPLOYMENT_PLUGIN_BUILD_ROLE_REQUIRED", "尚未安装 Jenkins 构建器"
+			return instance, check
+		}
+		check.Passed, check.Code, check.Summary = true, "DEPLOYMENT_PLUGIN_RUNNING", "部署实例已就绪"
+		return instance, check
+	}
+	return nil, check
+}
+
+func deploymentDriverUnavailable(server, instance domain.Object, driver string) bool {
+	for _, check := range objectSlice(objectMapFromAny(server["health"])["checks"]) {
+		details := objectMapFromAny(check["details"])
+		if details["pluginId"] == "iquops-deploy" && details["instanceId"] == instance["id"] && details["kind"] == "driver" && details["driver"] == driver {
+			return details["state"] != "ready"
+		}
+	}
+	return false
 }
 
 func pluginLifecycleRemovalGuard(state domain.State, instance domain.Object, action string) error {

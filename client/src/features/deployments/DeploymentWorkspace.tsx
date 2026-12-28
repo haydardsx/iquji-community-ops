@@ -1,13 +1,9 @@
-import {
-  IqujiEmptyState,
-  IqujiIconButton,
-  IqujiLoadingState,
-} from "@iquji-community/web-component";
-import { IqujiIcon } from "@iquji-community/web-icons";
+import { IqujiEmptyState, IqujiLoadingState } from "@iquji-community/web-component";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-import { PluginActionSlot } from "@/features/plugins/PluginWorkspaceSlots";
+import type { Deployment } from "@/contracts/deployments";
+import { PluginProjectResources } from "@/features/plugins/PluginProjectResources";
 import { ApplicationDetail, type ApplicationTab } from "@/features/projects/ApplicationDetail";
 import { fetchProjectApplications } from "@/features/projects/api";
 import { errorMessage } from "@/shared/api/client";
@@ -19,17 +15,21 @@ import { DeploymentDialog } from "./DeploymentDialog";
 import "@/features/plugins/plugin-project-navigation.css";
 
 export function DeploymentWorkspace({
+  pluginId,
   projectId,
   applicationId,
   deploymentId,
   serviceSlotKey,
+  deploymentPanel,
   tab,
   section,
 }: {
+  pluginId: string;
   projectId?: string;
   applicationId?: string;
   deploymentId?: string;
   serviceSlotKey?: string;
+  deploymentPanel?: string;
   serverId?: string;
   instanceId?: string;
   tab?: string;
@@ -38,11 +38,14 @@ export function DeploymentWorkspace({
   const { t } = useI18n();
   const navigate = useNavigate();
   const client = useQueryClient();
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState("");
+  const [requestedAction, setRequestedAction] = useState<{
+    deploymentId: string;
+    kind: "rename" | "delete";
+  }>();
+  const [actionsDisabled, setActionsDisabled] = useState(false);
   const detailTab: ApplicationTab =
-    (["source", "runtime", "container", "variables", "logs"] as const).find(
-      (value) => value === section,
-    ) ?? "source";
+    (["source", "config", "logs"] as const).find((value) => value === section) ?? "source";
   const applications = useQuery({
     queryKey: ["project-applications", projectId],
     queryFn: () => fetchProjectApplications(projectId ?? ""),
@@ -72,7 +75,7 @@ export function DeploymentWorkspace({
       to: "/plugins",
       search: (old) => ({
         ...old,
-        pluginId: "iquops-deploy",
+        pluginId,
         projectId,
         applicationId: app,
         deploymentId: deployment,
@@ -80,18 +83,21 @@ export function DeploymentWorkspace({
         routeId: undefined,
         tab: "deployments",
         section: detailTab,
+        deploymentPanel: undefined,
       }),
     });
-  const refresh = () => {
-    for (const key of [
-      deploymentQueryKey,
-      ["deployment-workspace"],
-      ["project-workspace"],
-      ["project-applications"],
-    ])
-      void client.invalidateQueries({ queryKey: key });
+  const refresh = async () => {
+    await Promise.all(
+      [
+        deploymentQueryKey,
+        ["deployment-workspace"],
+        ["deployment-eligibility"],
+        ["project-workspace"],
+        ["project-applications"],
+      ].map((queryKey) => client.invalidateQueries({ queryKey })),
+    );
   };
-  useAutomationOpener("deployment.create", () => setCreating(true), Boolean(appId));
+  useAutomationOpener("deployment.create", () => setCreating(appId ?? ""), Boolean(appId));
   const application =
     appId && workspace.data?.applications.find((item) => item.id === selected?.id);
   useAutomationScope(
@@ -109,21 +115,31 @@ export function DeploymentWorkspace({
   );
   return (
     <div className="ops-stack">
-      <PluginActionSlot>
-        <IqujiIconButton
-          compact
-          variant="ghost"
-          icon={<IqujiIcon decorative name="plus" />}
-          label={t("deployments.create")}
-          data-ops-guide-open="deployment.create"
-          disabled={!appId}
-          onClick={() => setCreating(true)}
-        />
-      </PluginActionSlot>
+      <PluginProjectResources
+        pluginId={pluginId}
+        applicationId={appId}
+        deploymentId={selected?.id ?? deploymentId}
+        actionsDisabled={actionsDisabled}
+        onCreate={setCreating}
+        onRenameDeployment={(deployment: Deployment) => {
+          setRequestedAction({ deploymentId: deployment.id, kind: "rename" });
+          choose(deployment.applicationId, deployment.id);
+        }}
+        onDeleteDeployment={(deployment: Deployment) => {
+          setRequestedAction({ deploymentId: deployment.id, kind: "delete" });
+          choose(deployment.applicationId, deployment.id);
+        }}
+        onSelect={(target) =>
+          void navigate({
+            to: "/plugins",
+            search: { pluginId, tab: "deployments", ...target },
+          })
+        }
+      />
       {!projectId || (!applicationId && !deploymentId) ? (
         <IqujiEmptyState
-          title={t("pluginProject.chooseApplication")}
-          body={t("pluginProject.chooseApplicationHint")}
+          title={t("pluginProject.chooseDeployment")}
+          body={t("pluginProject.createOrChoose")}
         />
       ) : (
         <>
@@ -148,11 +164,17 @@ export function DeploymentWorkspace({
           ) : null}
           {application && workspace.data ? (
             <ApplicationDetail
-              key={application.id}
+              key={`${application.id}:details`}
               application={application}
               applicationContextId={appId}
+              applicationName={asset?.name}
+              deploymentPanel={deploymentPanel}
               selectedServiceSlotKey={serviceSlotKey}
-              subtitle={t("pluginProject.deploymentHint")}
+              requestedAction={
+                requestedAction?.deploymentId === application.id ? requestedAction.kind : undefined
+              }
+              onRequestedActionHandled={() => setRequestedAction(undefined)}
+              onEditAvailabilityChange={setActionsDisabled}
               workspace={workspace.data}
               onChanged={refresh}
               onClose={() => choose(appId)}
@@ -167,6 +189,7 @@ export function DeploymentWorkspace({
                   search: (old) => ({
                     ...old,
                     section: value,
+                    deploymentPanel: undefined,
                   }),
                 })
               }
@@ -195,12 +218,27 @@ export function DeploymentWorkspace({
           )}
         </>
       )}
-      {appId && (
+      {creating && (
         <DeploymentDialog
-          open={creating}
-          applicationId={appId}
-          onOpenChange={setCreating}
-          onSaved={refresh}
+          open
+          applicationId={creating}
+          onOpenChange={(open) => {
+            if (!open) setCreating("");
+          }}
+          onSaved={(created) => {
+            refresh();
+            void navigate({
+              to: "/plugins",
+              search: {
+                pluginId,
+                tab: "deployments",
+                projectId: created.projectId,
+                applicationId: creating,
+                deploymentId: created.id,
+                section: "source",
+              },
+            });
+          }}
         />
       )}
     </div>

@@ -1,5 +1,11 @@
+import { deploymentGuide } from "./deployment-guide";
+import { workspaceGuide } from "./workspace-guide";
+
+export { locateDeploymentGuide } from "./deployment-guide";
+
 import type { PageCatalog, PageID } from "@/contracts/pages";
 import type { PluginInstance } from "@/contracts/plugins";
+import { bundledWorkspace } from "@/features/plugins/workspace-registry";
 import { fetchJson } from "@/shared/api/client";
 import { liveControls } from "@/shared/desktop/automation-controls";
 import {
@@ -22,10 +28,11 @@ import {
 } from "./action-guide-context";
 import {
   awaitUI,
-  ensureAutomationFormTarget,
   jenkinsAutomationParent,
   navigateAutomationPage,
+  prepareAutomationForm,
   readDeploymentIdentity,
+  revealDeploymentPanel,
   visibleDialog,
 } from "./automation-navigation";
 import { certificateAccountGuide } from "./certificate-account-guide";
@@ -34,6 +41,7 @@ import { certificatePluginGuide } from "./certificate-signing-guide";
 import { domainCertificateGuide } from "./domain-certificate-guide";
 import { isLegacyJenkinsPage } from "./jenkins-access-navigation";
 import { monitoringRebindGuide } from "./monitoring-rebind-guide";
+import { pluginAssetGuide } from "./plugin-asset-guide";
 import {
   existingPluginMaintenanceGuide,
   locatePluginMaintenance,
@@ -177,7 +185,7 @@ async function formOpen({ a, pages }: Context) {
     );
   }
   free();
-  const gatewayApplication = ensureAutomationFormTarget(a.target);
+  const deploymentTarget = await prepareAutomationForm(a.target);
   const page = formPages[a.target?.split(".")[0]];
   if (!page) throw Error("AUTOMATION_FORM_UNAVAILABLE");
   if (a.target?.startsWith("tunnel."))
@@ -186,14 +194,17 @@ async function formOpen({ a, pages }: Context) {
       pages,
       free,
     );
-  else if (!gatewayApplication && !liveControls.scopes.has(page))
+  else if (!deploymentTarget && !liveControls.scopes.has(page))
     await navigateAutomationPage({ page }, pages, free);
   free();
   if (!liveControls.openers.has(a.target)) throw Error("AUTOMATION_FORM_UNAVAILABLE");
   const opener = tagged("data-ops-guide-open", a.target);
   if (opener)
     return result(opener, opener.hasAttribute("data-ops-guide-field") ? "inlineForm" : "open");
-  return result(tagged("data-ops-guide-menu", a.target), "openMenu");
+  return result(
+    tagged("data-ops-guide-menu", a.target),
+    a.target === "project.create" ? "createProjectMenu" : "openMenu",
+  );
 }
 function formControl({ a, owner, editing }: Context) {
   const id = a.target?.split("/")[0];
@@ -223,11 +234,11 @@ function formControl({ a, owner, editing }: Context) {
 }
 const appTabs: Record<string, string> = {
   application_release: "source",
-  application_restart: "runtime",
-  application_generations: "runtime",
-  application_generation_cleanup: "runtime",
-  application_generation_recover: "runtime",
-  application_log_configure: "container",
+  application_restart: "logs",
+  application_generations: "logs",
+  application_generation_cleanup: "logs",
+  application_generation_recover: "logs",
+  application_log_configure: "config",
   application_logs: "logs",
 };
 async function appAction({ a, pages }: Context) {
@@ -250,6 +261,11 @@ async function appAction({ a, pages }: Context) {
     free,
   );
   free();
+  if (a.action === "application_log_configure") {
+    const panel = await revealDeploymentPanel(a.target, "container");
+    await awaitUI(() => Boolean(tagged("data-ops-guide-action", a.action, panel)));
+    return result(tagged("data-ops-guide-action", a.action, panel), a.action);
+  }
   if (a.action === "application_logs") {
     if (!a.slot) return result(tagged("data-ops-guide-action", "log_slot"), "logSlot");
     const { locateApplicationLog } = await import("@/features/projects/application-log-guide");
@@ -265,42 +281,6 @@ async function appAction({ a, pages }: Context) {
   free();
   return result(tagged("data-ops-guide-action", a.action), a.action);
 }
-async function deploymentGuide({ a, pages }: Context) {
-  if (!deploymentControl(a.target, "server_deployments")) {
-    free();
-    if (liveControls.scopes.get("servers")?.().target !== a.target) {
-      await navigateAutomationPage({ page: "servers", target: a.target }, pages, free);
-    }
-    free();
-    const open = liveControls.openers.get(`server.deployments/${a.target}`);
-    if (!open) throw Error("AUTOMATION_TARGET_UNAVAILABLE");
-    open();
-  }
-  return locateDeploymentGuide(a);
-}
-
-function deploymentControl(server: string, action: string) {
-  return Array.from(document.querySelectorAll<HTMLElement>("[data-ops-guide-server]")).find(
-    (el) =>
-      el.getAttribute("data-ops-guide-server") === server &&
-      el.getAttribute("data-ops-guide-action") === action &&
-      visible(el),
-  );
-}
-
-export async function locateDeploymentGuide(a: Args) {
-  const list = () => deploymentControl(a.target, "server_deployments");
-  await awaitUI(() => Boolean(list()));
-  free(list()?.closest('[role="dialog"]'));
-  if (a.action === "server_deployments_refresh")
-    return result(deploymentControl(a.target, a.action), a.action);
-  if (a.action === "server_deployments") return result(list(), a.action);
-  if (!a.application) return result(list(), "chooseDeployment");
-  await awaitUI(() => list()?.getAttribute("aria-busy") !== "true");
-  free(list()?.closest('[role="dialog"]'));
-  const panel = list();
-  return result(panel && tagged("data-ops-guide-application", a.application, panel), a.action);
-}
 async function pluginGuide({ a, pages }: Context) {
   const existing = await existingPluginMaintenanceGuide(a);
   if (existing) return existing;
@@ -312,7 +292,13 @@ async function pluginGuide({ a, pages }: Context) {
     const instance = instances.items.find((item) => item.id === a.instance);
     if (instance?.pluginId === "iquops-cert") return certificatePluginGuide(a, pages);
   }
-  const catalog = ["plugin_packages", "plugin_import", "plugin_remove_package"].includes(a.action);
+  const catalog = [
+    "plugin_packages",
+    "plugin_import",
+    "plugin_remove_package",
+    "plugin_enable_package",
+    "plugin_disable_package",
+  ].includes(a.action);
   let plugin: string | undefined = a.plugin;
   if (!catalog && a.package) {
     const packages = await fetchJson<{ items: { id: string; manifest: { id: string } }[] }>(
@@ -341,27 +327,22 @@ async function pluginGuide({ a, pages }: Context) {
           page: "plugins",
           target: a.target,
           instance: a.instance,
-          plugin: a.action === "gateway_health" ? "iquops-tinyslb" : plugin || "",
-          tab: a.action === "gateway_health" ? "access" : "instances",
-          section: a.action === "gateway_health" ? "gateway" : "",
-          drawer: installing || a.action === "gateway_health" ? "install" : "",
+          plugin: plugin || "",
+          tab: bundledWorkspace(plugin || "")?.tabs[0] ?? "extension",
+          section: "",
+          drawer: installing && !bundledWorkspace(plugin || "") ? "install" : "",
         },
     pages,
     free,
   );
-  if (a.action !== "gateway_health")
-    await awaitUI(() =>
-      Boolean(tagged("data-ops-guide-action", catalog ? "plugin.packages" : "plugin.install-list")),
-    );
+  await awaitUI(() =>
+    Boolean(tagged("data-ops-guide-action", catalog ? "plugin.packages" : "plugin.install-list")),
+  );
   const panel = catalog
     ? tagged("data-ops-guide-action", "plugin.packages")
     : tagged("data-ops-guide-action", "plugin.install-list");
   const drawer = panel?.closest('[role="dialog"]');
   free(drawer);
-  if (a.action === "gateway_health") {
-    await awaitUI(() => Boolean(tagged("data-ops-guide-action", "plugin.gateway-health")));
-    return result(tagged("data-ops-guide-action", "plugin.gateway-health"), "pluginOperation");
-  }
   if (!catalog && a.package) {
     const scopeId = installing ? "plugin-install" : "plugin-instances";
     await awaitUI(() => liveControls.scopes.get(scopeId)?.().facts?.ready === true);
@@ -376,17 +357,25 @@ async function pluginGuide({ a, pages }: Context) {
   }
   const suffix = a.action.replace("plugin_", "").replace("_", "-");
   if (catalog) {
-    if (a.action === "plugin_remove_package") {
+    if (
+      ["plugin_remove_package", "plugin_enable_package", "plugin_disable_package"].includes(
+        a.action,
+      )
+    ) {
+      const attribute =
+        a.action === "plugin_remove_package" ? "data-ops-guide-package" : "data-ops-guide-choice";
       await awaitUI(() => liveControls.scopes.get("plugin-packages")?.().facts?.ready === true);
       free(drawer);
       liveControls.scopes.get("plugin-packages")?.().controls?.details.run(a.target);
-      await awaitUI(() => Boolean(tagged("data-ops-guide-package", a.target)));
-      const remove = tagged("data-ops-guide-package", a.target);
+      await awaitUI(() => Boolean(tagged(attribute, a.target)));
+      const remove = tagged(attribute, a.target);
       free(
         [drawer, remove?.closest('[role="dialog"]')].filter((item): item is Element =>
           Boolean(item),
         ),
       );
+      if (remove?.getAttribute("data-ops-guide-action") !== `plugin.${suffix}`)
+        throw Error("AUTOMATION_OBJECT_UNAVAILABLE");
       return result(remove, "pluginOperation");
     }
     await awaitUI(() => Boolean(tagged("data-ops-guide-action", `plugin.${suffix}`)));
@@ -398,10 +387,11 @@ async function pluginGuide({ a, pages }: Context) {
     const target =
       server && (a.instance ? tagged("data-ops-guide-object", a.instance, server) : server);
     free(drawer);
-    return result(
-      target && tagged("data-ops-guide-action", "plugin.install", target),
-      "pluginOperation",
-    );
+    const install = target && tagged("data-ops-guide-action", "plugin.install", target);
+    const environment = target && tagged("data-ops-guide-action", "plugin.environment", target);
+    return environment && !install
+      ? result(environment, "open")
+      : result(install, "pluginOperation");
   }
   if (a.action === "plugin_instances") {
     await awaitUI(() => Boolean(tagged("data-ops-guide-action", "plugin.instances")));
@@ -487,6 +477,17 @@ async function deploymentAssetGuide({ a, pages }: Context) {
 }
 
 export const guideHandlers = {
+  domain_servers_set: workspaceGuide,
+  domain_dns_check: workspaceGuide,
+  deployment_setup: workspaceGuide,
+  deployment_eligibility: workspaceGuide,
+  deployment_services_set: workspaceGuide,
+  deployment_runtime_set: workspaceGuide,
+  gateway_routes: workspaceGuide,
+  gateway_route_save: workspaceGuide,
+  gateway_route_publish: workspaceGuide,
+  gateway_route_delete: workspaceGuide,
+
   release_check: releaseCheckGuide,
   monitoring_agent_rebind_preview: monitoringRebindGuide,
   monitoring_agent_rebind: monitoringRebindGuide,
@@ -506,7 +507,13 @@ export const guideHandlers = {
   secret_tags: secretTagGuide,
   secret_tag_save: secretTagGuide,
   secret_tag_delete: secretTagGuide,
-  gateway_health: pluginGuide,
+  gateway_health: async () => {
+    // 路由诊断弹窗已移除，保留后台探测命令并明确告知界面入口不可用。
+    throw Error("AUTOMATION_OBJECT_UNAVAILABLE");
+  },
+  plugin_asset_read: pluginAssetGuide,
+  plugin_enable_package: pluginGuide,
+  plugin_disable_package: pluginGuide,
   plugin_packages: pluginGuide,
   plugin_instances: pluginGuide,
   plugin_import: pluginGuide,

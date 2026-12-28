@@ -13,9 +13,15 @@ import (
 )
 
 func (r *Runtime) applyServerRuntimeProbe(ctx context.Context, serverID string, result domain.Object) error {
+	return r.applyServerRuntimeProbeWithInstallation(ctx, serverID, result, "")
+}
+
+func (r *Runtime) applyServerRuntimeProbeWithInstallation(ctx context.Context, serverID string, result domain.Object, kind string) error {
 	return r.Store.MutateState(ctx, func(state *domain.State) error {
-		health := objectMapFromAny(findObject(state.Servers, serverID)["health"])
+		server := findObject(state.Servers, serverID)
+		health := objectMapFromAny(server["health"])
 		if checkedAt := stringValue(result["checkedAt"]); checkedAt != "" && !observedAfter(checkedAt, stringValue(health["checkedAt"])) {
+			recordVerifiedSwarmInstallation(server, objectMapFromAny(result["metrics"]), kind, checkedAt)
 			return nil
 		}
 		result = filterSupersededAgentProbe(*state, serverID, result)
@@ -28,6 +34,7 @@ func (r *Runtime) applyServerRuntimeProbe(ctx context.Context, serverID string, 
 				metrics["swarmCheckedAt"] = firstNonEmptyString(stringValue(result["checkedAt"]), stringValue(metrics["swarmCheckedAt"]), domain.Now())
 			}
 			applyServerRuntimeMetrics(state, serverID, metrics)
+			reconcileEnvironmentInstallation(server, metrics, kind)
 		}
 		persistServerProbeSnapshot(state, serverID, result)
 		remote := objectMapFromAny(result["remote"])
@@ -55,7 +62,13 @@ func (r *Runtime) executeInstallDockerEngine(ctx context.Context, task domain.Ta
 		_ = r.markServerRuntimeError(context.WithoutCancel(ctx), task.TargetID, "docker", err)
 		return "failed to install Docker Engine", err
 	}
-	_ = r.applyServerRuntimeProbe(context.WithoutCancel(ctx), task.TargetID, result)
+	kind := ""
+	if result["dockerNewInstallation"] == true {
+		kind = "ops"
+	}
+	if err = r.applyServerRuntimeProbeWithInstallation(context.WithoutCancel(ctx), task.TargetID, result, kind); err != nil {
+		return "保存 Docker 安装结果失败", err
+	}
 	return "Docker Engine installed and verified", nil
 }
 
@@ -76,7 +89,9 @@ func (r *Runtime) executeUninstallDockerEngine(ctx context.Context, task domain.
 		_ = r.markServerRuntimeError(context.WithoutCancel(ctx), task.TargetID, "docker", err)
 		return "failed to uninstall Docker Engine", err
 	}
-	_ = r.applyServerRuntimeProbe(context.WithoutCancel(ctx), task.TargetID, result)
+	if err = r.applyServerRuntimeProbe(context.WithoutCancel(ctx), task.TargetID, result); err != nil {
+		return "保存 Docker 卸载结果失败", err
+	}
 	return "Docker Engine uninstalled and verified", nil
 }
 
@@ -91,7 +106,7 @@ func (r *Runtime) validateDockerUninstall(ctx context.Context, serverID string) 
 	}
 	impact := calculateServerReferenceImpact(state, serverID)
 	for _, instance := range state.PluginInstances {
-		if instance["serverId"] == serverID && (instance["pluginId"] != "iquops-health" || monitoringPluginLegacyService(instance)) {
+		if instance["serverId"] == serverID && instanceUsesEnvironment(state, instance, "docker") {
 			return errors.New("DOCKER_UNINSTALL_BLOCKED_PLUGIN")
 		}
 	}
@@ -108,7 +123,7 @@ func (r *Runtime) validateDockerUninstall(ctx context.Context, serverID string) 
 			return errors.New(guard.code)
 		}
 	}
-	if impact.HasReason("SERVER_REFERENCED_AS_BUILD_SERVER", "SERVER_REFERENCED_AS_GATEWAY", "SERVER_REFERENCED_BY_ROUTE_GATEWAY", "SERVER_REFERENCED_AS_DEPLOYMENT_MANAGER", "SERVER_REFERENCED_BY_PLACEMENT", "SERVER_REFERENCED_BY_SWARM_SERVICE") {
+	if impact.HasReason("SERVER_REFERENCED_AS_BUILD_SERVER", "SERVER_REFERENCED_AS_GATEWAY", "SERVER_REFERENCED_BY_ROUTE_GATEWAY", "SERVER_REFERENCED_AS_DEPLOYMENT_MANAGER", "SERVER_REFERENCED_BY_DEPLOYMENT_SERVICE") {
 		return errors.New("DOCKER_UNINSTALL_BLOCKED_APPLICATION_CONFIG")
 	}
 	if impact.HasReason("SERVER_HAS_ENVIRONMENT_RUNTIME") {
@@ -117,27 +132,43 @@ func (r *Runtime) validateDockerUninstall(ctx context.Context, serverID string) 
 	if impact.HasReason("SERVER_HAS_APPLICATION_INSTANCE", "SERVER_REFERENCED_BY_TUNNEL", "SERVER_HAS_ACTIVE_TUNNEL_RUN", "SERVER_REFERENCED_BY_ACTIVE_RELEASE_BUILD", "SERVER_REFERENCED_BY_ACTIVE_RELEASE_MANAGER", "SERVER_REFERENCED_BY_ACTIVE_RELEASE_SERVICE", "SERVER_HAS_ACTIVE_JENKINS_RUN") {
 		return errors.New("DOCKER_UNINSTALL_BLOCKED_MANAGED_RESOURCE")
 	}
+	if tinySLBBusinessReference(state, serverID) || swarmPersistedDeploymentReference(state, serverID) {
+		return errors.New("DOCKER_UNINSTALL_BLOCKED_MANAGED_RESOURCE")
+	}
 	return nil
 }
 
 func (r *Runtime) executeInstallMonitoringAgent(ctx context.Context, task domain.Task) (string, error) {
-	if r.ServerRuntimeExecutor == nil {
+	state, err := r.Store.LoadState(ctx)
+	if err != nil {
+		return "读取监控 Agent 归属失败", err
+	}
+	if err = monitoringAgentRemovalGuard(state, task.TargetID); err != nil {
+		return "监控 Agent 已由插件实例管理", err
+	}
+	lifecycle, ok := r.ServerRuntimeExecutor.(MonitoringAgentLifecycleExecutor)
+	if !ok {
 		return "server runtime executor is not configured", errors.New("SERVER_RUNTIME_EXECUTOR_NOT_CONFIGURED")
 	}
 	input, err := r.serverRuntimeExecutionInput(ctx, task.TargetID, task)
 	if err != nil {
-		return "failed to prepare monitoring agent install", err
+		return "准备启用监控失败", err
 	}
-	r.appendRuntimeMessage(task, "agent", "install", "info", "正在安装监控 Agent")
-	result, err := r.ServerRuntimeExecutor.InstallMonitoringAgent(ctx, input)
+	input.LogStep("agent", "probe", "info", "正在核验目标服务器上的监控 Agent")
+	probe, err := lifecycle.ProbeMonitoringAgent(ctx, input)
 	if err != nil {
 		_ = r.markServerRuntimeError(context.WithoutCancel(ctx), task.TargetID, "agent", err)
-		return "failed to install monitoring agent", err
+		return "核验监控 Agent 失败", err
+	}
+	result, err := r.enableProbedMonitoringAgent(ctx, input, lifecycle, probe)
+	if err != nil {
+		_ = r.markServerRuntimeError(context.WithoutCancel(ctx), task.TargetID, "agent", err)
+		return "启用监控失败", err
 	}
 	if err := r.applyMonitoringAgentInstallResult(context.WithoutCancel(ctx), task.TargetID, result); err != nil {
-		return "保存监控 Agent 安装结果失败", err
+		return "保存监控 Agent 启用结果失败", err
 	}
-	return "monitoring agent installed and verified", nil
+	return "已核验 Agent 并启用监控", nil
 }
 
 func (r *Runtime) executeUninstallMonitoringAgent(ctx context.Context, task domain.Task) (string, error) {
@@ -367,7 +398,7 @@ func clearServerRuntimeMetricDetails(metrics map[string]any, component string) {
 		delete(metrics, "jenkinsBundleVersion")
 		delete(metrics, "jenkinsPort")
 	case "frps":
-		delete(metrics, "frpsService")
+		delete(metrics, "frpsContainer")
 		delete(metrics, "frpsImage")
 	}
 }

@@ -1,0 +1,18 @@
+.iquji-icon-button.ops-copy-button {
+  color: var(--iquji-color-subtle);
+  flex: none;
+  height: 22px;
+  width: 22px;
+}
+
+.iquji-icon-button.ops-copy-button:hover {
+  color: var(--iquji-color-text);
+}
+
+.iquji-icon-button.ops-copy-button.is-copied {
+  color: var(--iquji-color-positive-text);
+}
+
+.iquji-icon-button.ops-copy-button.is-failed {
+  color: var(--iquji-color-critical-text);
+}

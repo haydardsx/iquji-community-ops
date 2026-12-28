@@ -22,8 +22,6 @@ export const outputSchema = z.object({
     "secret_ref",
     "service_host",
     "service_port",
-    "route_url",
-    "static_url",
     "build_output",
   ]),
   plainValue: z.string().optional(),
@@ -33,7 +31,6 @@ export const outputSchema = z.object({
   serviceSlotKey: z.string().optional(),
   portName: z.string().optional(),
   endpointMode: z.enum(["internal", "published"]).optional(),
-  routeId: z.string().optional(),
 });
 export const portSchema = z.object({
   name: z.string().regex(/^[a-z][a-z0-9-]{0,39}$/),
@@ -89,40 +86,44 @@ const variableSchema = z.object({
 });
 const serviceSchema = z.object({
   slotKey: z.string(),
-  serverId: z.string().optional(),
+  serverId: z.string(),
   serviceName: z.string(),
-  replicas: z.number().optional(),
-  publishedPort: z.number().optional(),
 });
 export const deploymentSchema = z
   .object({
     id: z.string().optional(),
     applicationId: z.string().optional(),
+    sourceKind: z.enum(["git", "image", "package"]).optional(),
+    runtimeKind: z.enum(["docker", "swarm"]).optional(),
     sourceConfig: sourceSchema.optional(),
     buildServerId: z.string().optional(),
     deploymentManagerServerId: z.string().optional(),
-    gatewayServerId: z.string().optional(),
-    placement: z.object({ eligibleServerIds: z.array(z.string()).optional() }).optional(),
+    services: z.array(serviceSchema).optional(),
     environmentVariables: z.array(variableSchema).optional(),
     outputVariables: z.array(outputSchema).optional(),
     deliveryConfig: z.record(z.unknown()).optional(),
+    releaseStrategy: z.enum(["maintenance", "continuous"]).optional(),
+    readiness: z
+      .object({ path: z.string(), statusCodes: z.array(z.number().int().min(200).max(399)) })
+      .optional(),
+    coexistenceConfirmed: z.boolean().optional(),
     swarmRuntime: z
       .object({
-        releaseStrategy: z.enum(["maintenance", "continuous"]).optional(),
-        readiness: z
-          .object({ path: z.string(), statusCodes: z.array(z.number().int().min(200).max(399)) })
-          .optional(),
-        coexistenceConfirmed: z.boolean().optional(),
+        overlayNetwork: z.string().optional(),
+        replicas: z.record(z.number().int().positive()).optional(),
+        updateConfig: z.record(z.unknown()).optional(),
+        rollbackConfig: z.record(z.unknown()).optional(),
+      })
+      .optional(),
+    containerConfig: z
+      .object({
+        shellEntrypoint: z.literal(true).optional(),
         ports: z.array(portSchema).optional(),
         volumes: z.array(z.object({ name: z.string(), target: z.string() })).optional(),
         command: z.array(z.string()).optional(),
         initializeCommand: z.array(z.string()).optional(),
         healthCommand: z.array(z.string()).optional(),
         logCommand: z.array(z.string()).optional(),
-        containerPort: z.number().optional(),
-        publishedPort: z.number().optional(),
-        overlayNetwork: z.string().optional(),
-        services: z.array(serviceSchema).optional(),
       })
       .passthrough()
       .optional(),
@@ -130,42 +131,3 @@ export const deploymentSchema = z
     updatedAt: z.string().optional(),
   })
   .passthrough();
-const domainSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  parentDomainId: z.string().optional(),
-  certificateId: z.string().optional(),
-  createdAt: z.string(),
-  updatedAt: z.string(),
-});
-export const routeSchema = z.object({
-  id: z.string(),
-  applicationId: z.string(),
-  projectId: z.string().optional(),
-  domainIds: z.array(z.string()).optional(),
-  domains: z.array(domainSchema),
-  services: z.array(
-    z.object({
-      slotKey: z.string(),
-      serviceName: z.string(),
-      weight: z.number().int().min(0).max(2147483647),
-      portName: z.string().optional(),
-    }),
-  ),
-  rules: z.array(
-    z.object({
-      path: z.string(),
-      pathHandling: z.enum(["preserve", "strip_prefix", "rewrite"]),
-      rewriteTargetPath: z.string().optional(),
-    }),
-  ),
-  disabled: z.boolean(),
-  status: z.string().optional(),
-  accessibleUrls: z.array(z.string()).optional(),
-  lastPublishedAt: z.string().optional(),
-  lastPublishSummary: z.string().optional(),
-  lastApplied: z.record(z.unknown()).optional(),
-  pendingRemote: z.record(z.unknown()).optional(),
-  createdAt: z.string().optional(),
-  updatedAt: z.string().optional(),
-});

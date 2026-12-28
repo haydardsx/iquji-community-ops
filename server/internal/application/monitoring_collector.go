@@ -70,7 +70,7 @@ func (r *Runtime) CollectMonitoringOnce(ctx context.Context) error {
 	slots := make(chan struct{}, 4)
 	for _, agent := range state.MonitoringAgents {
 		serverID := stringValue(agent["serverId"])
-		if !monitoringAgentInstalled(agent) || findObject(state.Servers, serverID) == nil {
+		if !monitoringAgentInstalled(agent) || !monitoringCollectionAllowed(state, agent) || findObject(state.Servers, serverID) == nil {
 			continue
 		}
 		select {
@@ -90,6 +90,20 @@ func (r *Runtime) CollectMonitoringOnce(ctx context.Context) error {
 	}
 	pending.Wait()
 	return ctx.Err()
+}
+
+// 旧独立 Agent 沿用原采集路径，已绑定的 Agent 必须仍有对应主机的实例授权。
+func monitoringCollectionAllowed(state domain.State, agent domain.Object) bool {
+	if !legacyCapabilityEnabled(state, "host-monitoring") || agent["status"] == "stopped" {
+		return false
+	}
+	owner := stringValue(agent["pluginInstanceId"])
+	if owner == "" {
+		return true
+	}
+	instance := findObject(state.PluginInstances, owner)
+	return instance["serverId"] == agent["serverId"] && instance["pluginId"] == legacyCapabilityOwner["host-monitoring"] &&
+		instance["status"] == "running" && !pluginRequiresApproval(instance)
 }
 
 func monitoringAgentInstalled(agent domain.Object) bool {
@@ -117,7 +131,7 @@ func (r *Runtime) claimMonitoringPoll(ctx context.Context, serverID string) (str
 	token := ""
 	err := r.Store.MutateState(ctx, func(state *domain.State) error {
 		agent := findObjectBy(state.MonitoringAgents, "serverId", serverID)
-		if findObject(state.Servers, serverID) == nil || !monitoringAgentInstalled(agent) || monitoringAgentOperationActive(*state, serverID) {
+		if findObject(state.Servers, serverID) == nil || !monitoringAgentInstalled(agent) || !monitoringCollectionAllowed(*state, agent) || monitoringAgentOperationActive(*state, serverID) {
 			return nil
 		}
 		now := time.Now()
@@ -164,7 +178,7 @@ func (r *Runtime) finishMonitoringPoll(ctx context.Context, serverID, token stri
 		}
 		delete(agent, "pollToken")
 		delete(agent, "pollLeaseUntil")
-		if monitoringAgentOperationActive(*state, serverID) {
+		if !monitoringCollectionAllowed(*state, agent) || monitoringAgentOperationActive(*state, serverID) {
 			return nil
 		}
 		if pollErr != nil {
@@ -210,4 +224,5 @@ func applyMonitoringSwarmMetrics(state *domain.State, serverID string, incoming 
 	mergeSwarmProbeMetrics(metrics, incoming, startedAt)
 	health["metrics"] = metrics
 	server["health"] = health
+	clearSupersededSwarmInstallation(server, startedAt)
 }

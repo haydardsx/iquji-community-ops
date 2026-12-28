@@ -10,10 +10,6 @@ import (
 func templatePluginDeclarations(template domain.Object, input TemplateInstallInput) ([]domain.Object, map[string]domain.Object, error) {
 	declarations := map[string]domain.Object{}
 	order := []string{}
-	gitBuild := objectMapFromAny(objectMapFromAny(template["config"])["sourceConfig"])["provider"] == "git"
-	if gitBuild && input.Roles["build"] == "" {
-		return nil, nil, errors.New("BUILD_SERVER_NOT_FOUND")
-	}
 	for _, source := range objectSlice(template["plugins"]) {
 		item := cloneObject(source)
 		id, server := stringValue(item["pluginId"]), input.Roles[stringValue(item["role"])]
@@ -25,51 +21,35 @@ func templatePluginDeclarations(template domain.Object, input TemplateInstallInp
 		if config == nil {
 			config = domain.Object{}
 		}
-		if id == "iquops-deploy" && (item["role"] == "build" || gitBuild && server == input.Roles["build"]) {
-			if value := stringValue(config["role"]); value != "" && value != "build" {
-				return nil, nil, errors.New("DEPLOYMENT_PLUGIN_BUILD_ROLE_REQUIRED")
-			}
-			config["role"], item["requiresBuild"] = "build", true
-		}
+		item["requiresBuild"] = item["role"] == "build" && config["role"] == "build"
 		item["config"], item["permissions"] = config, objectStringSlice(item["permissions"])
 		key := id + ":" + server
 		if old := declarations[key]; old != nil {
 			if old["version"] != item["version"] {
 				return nil, nil, errors.New("PLUGIN_DEPENDENCY_VERSION_MISMATCH")
 			}
+			// 空运行配置接受同一实例已声明的构建配置，显式的运行配置仍须完全一致。
+			oldConfig := objectMapFromAny(old["config"])
+			if old["role"] == "runtime" && len(oldConfig) == 0 && item["requiresBuild"] == true {
+				old["config"] = config
+			} else if item["role"] == "runtime" && len(config) == 0 && old["requiresBuild"] == true {
+				config = oldConfig
+			}
 			if routeRevision(old["config"]) != routeRevision(config) || routeRevision(old["permissions"]) != routeRevision(item["permissions"]) {
 				return nil, nil, errors.New("APPLICATION_TEMPLATE_PLUGIN_CONFIG_CONFLICT")
+			}
+			// 同一实例可承担多个角色。保留运行时动作和构建要求，避免声明顺序改变执行者。
+			old["requiresBuild"] = old["requiresBuild"] == true || item["requiresBuild"] == true
+			if item["role"] == "runtime" {
+				old["role"] = item["role"]
+				if item["action"] != nil {
+					old["action"] = item["action"]
+				}
 			}
 			continue
 		}
 		declarations[key] = item
 		order = append(order, key)
-	}
-	// 自动编排能力只补缺省声明，构建与运行在同一节点时共享构建角色。
-	for _, role := range []string{"runtime", "build"} {
-		if role == "build" && !gitBuild {
-			continue
-		}
-		server := input.Roles[role]
-		if server == "" {
-			return nil, nil, errors.New("APPLICATION_TEMPLATE_ROLE_REQUIRED")
-		}
-		key := "iquops-deploy:" + server
-		item := declarations[key]
-		if item == nil {
-			item = domain.Object{"pluginId": "iquops-deploy", "version": "1.0.0", "serverId": server, "role": role, "config": domain.Object{}, "permissions": []string{}}
-			declarations[key] = item
-			order = append(order, key)
-		} else if item["version"] != "1.0.0" {
-			return nil, nil, errors.New("PLUGIN_DEPENDENCY_VERSION_MISMATCH")
-		}
-		if role == "build" {
-			config := objectMapFromAny(item["config"])
-			if value := stringValue(config["role"]); value != "" && value != "build" {
-				return nil, nil, errors.New("DEPLOYMENT_PLUGIN_BUILD_ROLE_REQUIRED")
-			}
-			config["role"], item["requiresBuild"] = "build", true
-		}
 	}
 	requested := make([]domain.Object, 0, len(order))
 	for _, key := range order {

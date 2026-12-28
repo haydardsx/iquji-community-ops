@@ -18,6 +18,7 @@ import (
 )
 
 type PluginExecutionInput struct {
+	builtin            bool
 	PreviousHostPolicy pluginhost.Policy
 	HostPolicy         pluginhost.Policy
 	OperationID        string
@@ -34,6 +35,12 @@ type PluginExecutionInput struct {
 type PluginExecutor interface {
 	Execute(context.Context, PluginExecutionInput) (domain.Object, error)
 }
+
+// ReadOnlyPluginActionExecutor 执行首页摘要 action，不创建任务或调整插件授权。
+type ReadOnlyPluginActionExecutor interface {
+	ExecuteReadOnlyPluginAction(context.Context, PluginExecutionInput) (domain.Object, error)
+}
+
 type SystemPluginExecutor struct{ Config platform.Config }
 
 func NewSystemPluginExecutor(config ...platform.Config) *SystemPluginExecutor {
@@ -143,7 +150,7 @@ func (e *SystemPluginExecutor) Execute(ctx context.Context, in PluginExecutionIn
 			}
 			return nil, err
 		}
-	} else if in.Action == "start_plugin" || (in.Action == "configure_plugin" && in.Instance["status"] == "stopped") {
+	} else if in.Action == "start_plugin" || pluginPreservesStopped(in) {
 		if err = remoteRun(ctx, client, "docker service scale --detach=false "+shellQuote(service+"=1")); err != nil {
 			return nil, errors.New("PLUGIN_START_FAILED")
 		}
@@ -185,7 +192,7 @@ func (e *SystemPluginExecutor) Execute(ctx context.Context, in PluginExecutionIn
 			return nil, errors.New("PLUGIN_STOP_FAILED")
 		}
 		policy := in.HostPolicy
-		policy.Permissions, policy.Secrets = nil, nil
+		policy.Permissions, policy.Secrets, policy.Assets = nil, nil, nil
 		if err = writePluginHostPolicy(ctx, client, in, policy); err != nil {
 			return nil, err
 		}
@@ -193,6 +200,40 @@ func (e *SystemPluginExecutor) Execute(ctx context.Context, in PluginExecutionIn
 		health = domain.Object{"status": "stopped"}
 	}
 	return domain.Object{"status": status, "version": in.Manifest.Version, "health": health, "checkedAt": domain.Now()}, nil
+}
+
+// ExecuteReadOnlyPluginAction 通过现有插件 RPC 读取摘要，路径中不安装、配置或重启远端服务。
+func (e *SystemPluginExecutor) ExecuteReadOnlyPluginAction(ctx context.Context, in PluginExecutionInput) (domain.Object, error) {
+	if in.Action != "invoke_plugin_action" || in.Manifest.Validate(false) != nil {
+		return nil, errors.New("PLUGIN_HOME_ACTION_INVALID")
+	}
+	var declared *plugins.Action
+	for index := range in.Manifest.Actions {
+		if in.Manifest.Actions[index].ID == in.PluginAction {
+			declared = &in.Manifest.Actions[index]
+			break
+		}
+	}
+	if declared == nil || !declared.ReadOnly || !strings.Contains(strings.ToLower(declared.Permission), "read") {
+		return nil, errors.New("PLUGIN_HOME_ACTION_INVALID")
+	}
+	if err := validatePluginAction(in.Manifest, in.Instance, PluginOperationInput{PluginAction: in.PluginAction, Arguments: in.Arguments}); err != nil {
+		return nil, err
+	}
+	if in.OperationID == "" {
+		in.OperationID = domain.NewID("home")
+	}
+	ctx, cancel := context.WithTimeout(ctx, 12*time.Second)
+	defer cancel()
+	client, err := sshClient(ctx, in.Server, in.SSHKey)
+	if err != nil {
+		return nil, errors.New("PLUGIN_SSH_UNAVAILABLE")
+	}
+	defer client.Close()
+	if err = assertPluginOwnership(ctx, client, in); err != nil {
+		return nil, err
+	}
+	return pluginRPC(ctx, client, in, "plugin.invoke", domain.Object{"action": in.PluginAction, "arguments": in.Arguments})
 }
 
 func prepareRemotePlugin(ctx context.Context, client *ssh.Client, in PluginExecutionInput) error {
@@ -260,7 +301,7 @@ func pluginRPC(ctx context.Context, client *ssh.Client, in PluginExecutionInput,
 		return nil, errors.New("PLUGIN_RPC_RESPONSE_INVALID")
 	}
 	if response.Error != nil {
-		if in.Manifest.ID == "iquops-cert" && safeCertificatePluginError(response.Error.Message) {
+		if adapterCapability(in.Manifest, true) == "certificate-http01" && safeCertificatePluginError(response.Error.Message) {
 			return nil, errors.New(response.Error.Message)
 		}
 		return nil, fmt.Errorf("PLUGIN_RPC_FAILED: %d", response.Error.Code)
@@ -272,6 +313,9 @@ func pluginRPC(ctx context.Context, client *ssh.Client, in PluginExecutionInput,
 }
 
 func assertPluginOwnership(ctx context.Context, client *ssh.Client, in PluginExecutionInput) error {
+	if builtinContainer(in.Manifest.ID) {
+		return assertContainerOwnership(ctx, client, in, pluginServiceName(in.Instance))
+	}
 	return assertPluginServiceOwnership(ctx, client, in, pluginServiceName(in.Instance))
 }
 func assertPluginServiceOwnership(ctx context.Context, client *ssh.Client, in PluginExecutionInput, service string) error {

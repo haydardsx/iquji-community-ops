@@ -1,13 +1,10 @@
 import { IqujiAlert, IqujiCheckbox } from "@iquji-community/web-component";
 import { useState } from "react";
 import type { PluginInstance, PluginPackage } from "@/contracts/plugins";
-import { CertificatePluginConfig } from "@/features/plugins/CertificatePluginConfig";
+import { CertificateAccountSelect } from "@/features/plugins/CertificateAccountSelect";
 import { DeploymentPluginConfig } from "@/features/plugins/DeploymentPluginConfig";
 import { PluginAdvancedConfig } from "@/features/plugins/PluginAdvancedConfig";
-import {
-  builtinBasePermissions,
-  permissionLabel,
-} from "@/features/plugins/plugin-operation-permissions";
+import { permissionLabel } from "@/features/plugins/plugin-operation-permissions";
 import { useI18n } from "@/shared/i18n";
 import { JsonInspector } from "@/shared/ui/json-inspector";
 import type { TemplatePluginBinding } from "./template-plugin-dependencies";
@@ -66,7 +63,7 @@ export function TemplatePluginBindingEditor({
   );
   const [permissions, setPermissions] = useState((initial.permissions ?? []) as string[]);
   const [invalid, setInvalid] = useState(false);
-  const basePermissions = builtinBasePermissions(pkg);
+
   const update = (nextConfig: string, nextBindings: string, nextPermissions: string[]) => {
     setConfig(nextConfig);
     setBindings(nextBindings);
@@ -89,7 +86,7 @@ export function TemplatePluginBindingEditor({
         ...initial,
         config: parsedConfig,
         hostBindings: parsedBindings,
-        permissions: [...new Set([...nextPermissions, ...basePermissions])],
+        permissions: [...new Set([...nextPermissions])],
       });
     } catch {
       setInvalid(true);
@@ -98,14 +95,12 @@ export function TemplatePluginBindingEditor({
   };
   return (
     <div className="ops-stack">
-      {pkg.manifest.id === "iquops-cert" ? (
-        <CertificatePluginConfig
+      {pkg.builtin && pkg.manifest.capabilities.includes("certificate-http01") ? (
+        <CertificateAccountSelect
           config={config}
-          hostBindings={bindings}
-          onConfig={(raw) => update(raw, bindings, permissions)}
-          onHostBindings={(raw) => update(config, raw, permissions)}
+          onSelect={(nextConfig, nextBindings) => update(nextConfig, nextBindings, permissions)}
         />
-      ) : pkg.manifest.id === "iquops-deploy" ? (
+      ) : pkg.builtin && pkg.manifest.capabilities.includes("application-deployment") ? (
         requiresBuild ? (
           <div className="ops-stack">
             <strong>{t("deployments.roleBuild")}</strong>
@@ -126,36 +121,17 @@ export function TemplatePluginBindingEditor({
         />
       ) : null}
       {invalid && <IqujiAlert tone="danger" title={t("operations.editorInvalid")} />}
-      {basePermissions.length ? (
-        <p className="ops-muted">
-          {t("plugins.basePermissionsIncluded", {
-            permissions: basePermissions
-              .map((permission) => permissionLabel(permission, t))
-              .join(" · "),
-          })}
-        </p>
-      ) : null}
       {!pkg.builtin && pkg.manifest.permissions.length ? (
         <p className="ops-muted">{t("plugins.externalPermissionReview")}</p>
       ) : null}
-      {pkg.manifest.permissions
-        .filter((permission) => !basePermissions.includes(permission))
-        .map((permission) => (
-          <IqujiCheckbox
-            key={permission}
-            checked={permissions.includes(permission)}
-            label={permissionLabel(permission, t)}
-            onChange={(event) =>
-              update(
-                config,
-                bindings,
-                event.currentTarget.checked
-                  ? [...permissions, permission]
-                  : permissions.filter((item) => item !== permission),
-              )
-            }
-          />
-        ))}
+      {permissions.map((permission) => (
+        <IqujiCheckbox
+          key={permission}
+          checked={permissions.includes(permission)}
+          label={permissionLabel(permission, t)}
+          disabled
+        />
+      ))}
     </div>
   );
 }

@@ -1,5 +1,5 @@
-import { IqujiIcon, type IqujiIconName } from "@iquji-community/web-icons";
 import type { ReactNode } from "react";
+import { OpsIcon as IqujiIcon, type IqujiIconName } from "@/shared/ui/ops-icon";
 import "./plugin-records.css";
 
 /** 业务空态靠近工具栏，直接说明当前对象和下一步，不占满工作区。 */

@@ -7,11 +7,11 @@ import (
 	"github.com/haydardsx/iquji-community-ops/server/internal/domain"
 )
 
-// 启停只操作已确认的当前代；候选切流未决或旧代仍有连接时不能绕过恢复和清理。
+// 启停只操作已确认的当前代；候选就绪核验未决或旧代仍有连接时不能绕过恢复和清理。
 func applicationOperationGenerationGuard(app domain.Object) error {
 	generations := objectMapFromAny(app["deploymentGenerations"])
 	if pending := objectMapFromAny(generations["pending"]); len(pending) > 0 {
-		if pending["phase"] == "switching" {
+		if pending["phase"] == "checking" {
 			return errors.New("APPLICATION_GENERATION_RECOVERY_REQUIRED")
 		}
 		return errors.New("APPLICATION_GENERATION_PENDING")
@@ -25,7 +25,7 @@ func applicationOperationGenerationGuard(app domain.Object) error {
 // 仅固定操作目标，不让探测时间、日志和健康状态变化使排队任务失效。
 func applicationOperationTargetRevision(app, config domain.Object) string {
 	services := []domain.Object{}
-	swarm := objectMapFromAny(config["swarmRuntime"])
+	swarm := deploymentRuntime(config)
 	for _, service := range objectSlice(swarm["services"]) {
 		services = append(services, domain.Object{
 			"slotKey": stringValue(service["slotKey"]), "serviceName": stringValue(service["serviceName"]),
@@ -50,15 +50,8 @@ func validateApplicationOperationTarget(state domain.State, task domain.Task) er
 	if err := applicationOperationGenerationGuard(app); err != nil {
 		return err
 	}
-	config := activeGenerationConfig(app, runtimeLocationConfig(app, findObjectBy(state.ApplicationDeploymentConfigs, "applicationId", task.TargetID)))
+	config := activeGenerationConfig(app, findObjectBy(state.ApplicationDeploymentConfigs, "applicationId", task.TargetID))
 	expected := stringValue(task.Payload["runtimeTargetRevision"])
-	if expected == "" {
-		// 旧队列没有代际指纹，只能在尚未启用代际且原服务映射一致时继续执行。
-		if len(objectMapFromAny(objectMapFromAny(app["deploymentGenerations"])["current"])) > 0 {
-			return errors.New("APPLICATION_GENERATION_STATE_CHANGED")
-		}
-		expected = applicationOperationTargetRevision(app, objectMapFromAny(task.Payload["runtimeConfigSnapshot"]))
-	}
 	if applicationOperationTargetRevision(app, config) != expected || applicationOperationTargetRevision(app, objectMapFromAny(task.Payload["runtimeConfigSnapshot"])) != expected {
 		return errors.New("APPLICATION_GENERATION_STATE_CHANGED")
 	}

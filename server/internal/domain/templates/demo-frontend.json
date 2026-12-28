@@ -2,7 +2,12 @@
   "id": "demo-frontend",
   "name": "演示前端",
   "description": "从公开 Git 仓库构建演示页面。选择 Jenkins 和部署节点，将三个运行变量绑定到后端的两个定向入口和加权入口。",
+  "plugins": [
+    { "pluginId": "iquops-deploy", "version": "1.0.0", "role": "runtime" },
+    { "pluginId": "iquops-deploy", "version": "1.0.0", "role": "build", "config": { "role": "build" } }
+  ],
   "config": {
+    "runtimeKind": "swarm",
     "sourceConfig": {
       "provider": "git",
       "repositoryUrl": "https://github.com/haydardsx/demo_deploy_frontend.git",
@@ -11,14 +16,12 @@
       "jenkinsfilePath": "Jenkinsfile",
       "sourcePath": "."
     },
-    "swarmRuntime": {
-      "services": [
-        {
-          "slotKey": "frontend",
-          "replicas": 1
-        }
-      ],
-      "containerPort": 80,
+    "services": [
+      {
+        "slotKey": "frontend"
+      }
+    ],
+    "containerConfig": {
       "ports": [
         {
           "name": "web",
@@ -26,6 +29,11 @@
           "protocol": "http"
         }
       ]
+    },
+    "swarmRuntime": {
+      "replicas": {
+        "frontend": 1
+      }
     },
     "environmentVariables": [
       {

@@ -22,7 +22,7 @@ export const enUSTutorial: Record<keyof typeof zhCNTutorial, string> = {
   "tutorial.guide.server_deployments":
     "Read the selected server’s last inventory and missing bindings.",
   "tutorial.guide.server_deployments_refresh":
-    "Inspect managed services and routes and update the local project inventory.",
+    "Scan the selected server and preview changes without importing deployments.",
   "tutorial.guide.server_deployment_adopt":
     "Use the highlighted adoption button, then review the project and application before confirming.",
   "tutorial.guide.chooseDeployment":
@@ -30,6 +30,7 @@ export const enUSTutorial: Record<keyof typeof zhCNTutorial, string> = {
   "tutorial.guide.page": "The requested page or tab is highlighted.",
   "tutorial.guide.control": "Use the highlighted control to make this change.",
   "tutorial.guide.open": "Open the form using this control.",
+  "tutorial.guide.createProjectMenu": "Open this menu and choose New project.",
   "tutorial.guide.openMenu": "Open this menu and choose Edit.",
   "tutorial.guide.fill": "Enter the value in the highlighted field.",
   "tutorial.guide.close": "Review your draft before closing the form with this button.",
@@ -57,13 +58,13 @@ export const enUSTutorial: Record<keyof typeof zhCNTutorial, string> = {
   "tutorial.project-create.title": "Create your first project",
   "tutorial.workspace.home.title": "Review runtime health",
   "tutorial.workspace.home.description":
-    "Filter projects, servers and Swarm to find resources that need attention.",
+    "Review assets and enabled plugins. Select a card item to open its details.",
   "tutorial.workspace.projects.title": "Manage projects and applications",
   "tutorial.workspace.projects.description":
-    "Use the create button to organize applications, or select an existing project from the sidebar.",
+    "Create a project from the sidebar menu. Expand a project to view an application or use the plus button on its row to add one.",
   "tutorial.workspace.servers.title": "Register a server",
   "tutorial.workspace.servers.description":
-    "Add a server here, then manage its SSH connection and Docker environment.",
+    "Register a host and manage SSH here. Manage Docker and other shared environments under Plugins → Runtime environments.",
   "tutorial.workspace.tunnels.title": "Configure tunnels",
   "tutorial.workspace.tunnels.description":
     "Use the create button to select a proxy server and set forwarding rules.",
@@ -72,7 +73,7 @@ export const enUSTutorial: Record<keyof typeof zhCNTutorial, string> = {
     "Manage appearance, proxy, backups and automation access. Select General to view the control plane version and location.",
   "tutorial.project-create.open.title": "Open the new project form",
   "tutorial.project-create.open.description":
-    "Click the highlighted create button to open the form. The tutorial will move to the name field.",
+    "Open the highlighted menu and choose New project. The tutorial will move to the name field.",
   "tutorial.project-create.name.title": "Enter a project name",
   "tutorial.project-create.name.description":
     "Enter a name and an optional description, then choose Next.",

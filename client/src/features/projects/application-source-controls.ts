@@ -1,84 +1,102 @@
-import { useState } from "react";
 import type { UseFormReturn } from "react-hook-form";
-import { useAutomationForm, useAutomationOpener } from "@/shared/desktop/automation-controls";
+import { useAutomationForm } from "@/shared/desktop/automation-controls";
+import { packageManagers } from "./application-source";
 import type { ApplicationForm } from "./model";
 
 export function useApplicationSourceControls(
-  applicationId: string,
-  visible: boolean,
+  deploymentId: string,
   form: UseFormReturn<ApplicationForm>,
-  save: (value: ApplicationForm) => Promise<unknown>,
-  controlledOpen?: boolean,
-  onOpenChange?: (open: boolean) => void,
+  visible: boolean,
+  disabled: boolean,
+  selectStep: (step: number, advanced?: boolean) => void,
+  close: () => void,
+  submit: () => Promise<void>,
 ) {
-  const [internalOpen, setInternalOpen] = useState(false);
-  const open = controlledOpen ?? internalOpen;
-  const setOpen = onOpenChange ?? setInternalOpen;
   const provider = form.watch("source.provider");
-  const gitFields = [
-    "source.repositoryUrl",
-    "source.ref",
-    "source.authSecretRef",
-    "source.sourcePath",
-    "source.jenkinsfilePath",
-    "source.registryMirrorUrl",
-    "buildServerId",
-    "registry.repository",
-    "registry.username",
-    "registry.secretRef",
-  ] as const;
-  const imageFields = ["source.image", "source.registryMirrorUrl"] as const;
-  const packageFields = ["source.baseImage", "source.packageName", "source.version"] as const;
-  const fields =
-    provider === "git" ? gitFields : provider === "image" ? imageFields : packageFields;
   const setters: Record<string, (value: string) => void> = {};
-  const values: Record<string, string> = {};
-  for (const key of fields) {
-    setters[key] = (value) =>
-      form.setValue(key, value, { shouldDirty: true, shouldValidate: true });
-    values[key] = form.watch(key);
-  }
-  setters["source.provider"] = (v) => {
-    if (v !== "git" && v !== "image" && v !== "package") throw Error("AUTOMATION_FIELD_INVALID");
-    form.setValue("source.provider", v, { shouldDirty: true });
+  const values: Record<string, string> = { "source.provider": provider };
+  const bind = (
+    name: string,
+    step: number,
+    value: string,
+    assign: (input: string) => void,
+    advanced = false,
+  ) => {
+    values[name] = value;
+    setters[name] = (input) => {
+      if (disabled) throw Error("AUTOMATION_TARGET_UNAVAILABLE");
+      selectStep(step, advanced);
+      assign(input);
+    };
   };
-  values["source.provider"] = provider;
+  const field = (
+    key:
+      | "source.repositoryUrl"
+      | "source.ref"
+      | "source.authSecretRef"
+      | "source.sourcePath"
+      | "source.jenkinsfilePath"
+      | "source.registryMirrorUrl"
+      | "source.image"
+      | "source.baseImage"
+      | "source.packageName"
+      | "source.version"
+      | "source.command.text"
+      | "buildServerId"
+      | "registry.repository"
+      | "registry.username"
+      | "registry.secretRef",
+    step: number,
+    advanced = false,
+  ) =>
+    bind(
+      key,
+      step,
+      form.watch(key),
+      (input) => {
+        form.setValue(key, input, { shouldDirty: true, shouldValidate: true });
+      },
+      advanced,
+    );
   if (provider === "git") {
-    setters["source.refType"] = (value) => {
-      if (value !== "branch" && value !== "tag" && value !== "commit")
+    field("source.repositoryUrl", 1);
+    field("source.ref", 1);
+    bind("source.refType", 1, form.watch("source.refType"), (input) => {
+      if (input !== "branch" && input !== "tag" && input !== "commit")
         throw Error("AUTOMATION_FIELD_INVALID");
-      form.setValue("source.refType", value, { shouldDirty: true });
-    };
-    values["source.refType"] = form.watch("source.refType");
-    setters["registry.mode"] = (v) => {
-      if (v !== "enabled" && v !== "disabled") throw Error("AUTOMATION_FIELD_INVALID");
-      form.setValue("registry.mode", v, { shouldDirty: true });
-    };
-    values["registry.mode"] = form.watch("registry.mode");
+      form.setValue("source.refType", input, { shouldDirty: true });
+    });
+    field("buildServerId", 2);
+    field("source.authSecretRef", 3);
+    field("source.sourcePath", 3, true);
+    field("source.jenkinsfilePath", 3, true);
+    field("source.registryMirrorUrl", 3, true);
+    bind(
+      "registry.mode",
+      3,
+      form.watch("registry.mode"),
+      (input) => {
+        if (input !== "enabled" && input !== "disabled") throw Error("AUTOMATION_FIELD_INVALID");
+        form.setValue("registry.mode", input, { shouldDirty: true });
+      },
+      true,
+    );
+    field("registry.repository", 3, true);
+    field("registry.username", 3, true);
+    field("registry.secretRef", 3, true);
+  } else if (provider === "image") {
+    field("source.image", 1);
+    field("source.registryMirrorUrl", 1, true);
+  } else {
+    bind("source.packageManager", 1, form.watch("source.packageManager"), (input) => {
+      const manager = packageManagers.find((item) => item === input);
+      if (!manager) throw Error("AUTOMATION_FIELD_INVALID");
+      form.setValue("source.packageManager", manager, { shouldDirty: true });
+    });
+    field("source.packageName", 1);
+    field("source.version", 1);
+    field("source.baseImage", 2);
+    field("source.command.text", 3);
   }
-  const close = () => {
-    form.reset();
-    setOpen(false);
-  };
-  useAutomationOpener("application.source", () => setOpen(true), visible);
-  useAutomationForm(
-    "application.source",
-    open && visible,
-    applicationId,
-    values,
-    setters,
-    close,
-    async () => {
-      await form.handleSubmit(
-        async (data) => {
-          await save(data);
-          setOpen(false);
-        },
-        () => {
-          throw Error("AUTOMATION_FORM_INVALID");
-        },
-      )();
-    },
-  );
-  return { open, setOpen, close };
+  useAutomationForm("application.source", visible, deploymentId, values, setters, close, submit);
 }

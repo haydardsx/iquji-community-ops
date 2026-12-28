@@ -12,20 +12,26 @@ func tunnelFrpsPreparation(state domain.State, serverID string, requested bool) 
 	if !requested {
 		return nil, nil
 	}
+	if !legacyCapabilityEnabled(state, "tunnel-server") {
+		return nil, errors.New("FRPS_PLUGIN_NOT_RUNNING")
+	}
 	server := findObject(state.Servers, serverID)
 	if server == nil {
 		return nil, errors.New("SERVER_NOT_FOUND")
 	}
 	for _, instance := range state.PluginInstances {
 		if instance["serverId"] == serverID && instance["pluginId"] == "iquops-frps" {
-			if instance["status"] != "running" {
+			if instance["status"] != "running" || pluginRequiresApproval(instance) {
 				return nil, errors.New("FRPS_PLUGIN_NOT_RUNNING")
 			}
 			return nil, nil
 		}
 	}
-	// 服务器实时预检和执行器仍校验 Swarm；这里不靠缓存判断，更不初始化集群。
-	for _, pkg := range builtinPackages() {
+	// 显式请求安装时由预检与执行器核对目标机 Docker，无需集群。
+	for _, pkg := range allPluginPackages(state) {
+		if pkg["builtin"] != true {
+			continue
+		}
 		manifest, err := pluginManifest(pkg)
 		if err != nil {
 			return nil, err
@@ -37,7 +43,7 @@ func tunnelFrpsPreparation(state domain.State, serverID string, requested bool) 
 	return nil, errors.New("PLUGIN_PACKAGE_NOT_FOUND")
 }
 
-// 父任务持有服务器和集群维护锁，子步骤使用同一租约和幂等安装身份。
+// 父任务持有服务器维护锁，子步骤使用同一租约和幂等安装身份。
 func (r *Runtime) prepareTunnelFrps(ctx context.Context, task domain.Task) error {
 	step := objectMapFromAny(task.Payload["prepareFrps"])
 	if len(step) == 0 {

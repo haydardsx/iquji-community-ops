@@ -13,12 +13,13 @@ export const zhCNTutorial = {
   "tutorial.guide.application_generations": "查看当前版本和待清理版本。",
   "tutorial.guide.application_generation_cleanup": "选择保留的服务，确认连接中断风险后清理。",
   "tutorial.guide.server_deployments": "读取指定服务器最近一次盘点及待补齐项。",
-  "tutorial.guide.server_deployments_refresh": "读取受管服务与网关并更新本机项目清单。",
-  "tutorial.guide.server_deployment_adopt": "点击高亮的登记按钮，核对项目和应用后确认。",
-  "tutorial.guide.chooseDeployment": "在受管部署列表中找到要恢复的应用，点击它的「登记旧部署」。",
+  "tutorial.guide.server_deployments_refresh": "只读扫描目标服务器，生成接管预览。",
+  "tutorial.guide.server_deployment_adopt": "点击高亮的接管按钮，核对项目和应用后确认。",
+  "tutorial.guide.chooseDeployment": "在服务器部署清单中找到要恢复的应用，点击「接管部署」。",
   "tutorial.guide.page": "已定位到指定页面或页签。",
   "tutorial.guide.control": "使用高亮控件调整此项。",
   "tutorial.guide.open": "点击高亮入口打开表单。",
+  "tutorial.guide.createProjectMenu": "打开此菜单，选择「新建项目」。",
   "tutorial.guide.openMenu": "打开此菜单，选择编辑。",
   "tutorial.guide.fill": "请在高亮字段中填写内容。",
   "tutorial.guide.close": "使用此按钮关闭表单。关闭前请核对草稿。",
@@ -43,13 +44,13 @@ export const zhCNTutorial = {
   "tutorial.workspace.title": "认识工作区",
   "tutorial.project-create.title": "创建第一个项目",
   "tutorial.workspace.home.title": "查看运行概况",
-  "tutorial.workspace.home.description":
-    "在此筛选项目、服务器或 Swarm 的运行状态，定位需要处理的异常。",
+  "tutorial.workspace.home.description": "查看资产和已启用插件的摘要，选择卡片中的条目打开详情。",
   "tutorial.workspace.projects.title": "管理项目与应用",
-  "tutorial.workspace.projects.description": "使用新建项目按钮组织应用，或从左侧列表进入现有项目。",
+  "tutorial.workspace.projects.description":
+    "在侧栏菜单中新建项目。展开项目后，选择应用查看资料，或点击项目行的加号新建应用。",
   "tutorial.workspace.servers.title": "登记服务器",
   "tutorial.workspace.servers.description":
-    "从此处添加服务器，再在详情中管理 SSH 连接和 Docker 环境。",
+    "在此登记主机并管理 SSH 连接。Docker 等共享环境在「插件 → 运行环境」中管理。",
   "tutorial.workspace.tunnels.title": "配置隧道",
   "tutorial.workspace.tunnels.description": "使用新建隧道按钮选择代理服务器和转发规则。",
   "tutorial.workspace.settings.title": "查找工作区设置",
@@ -57,7 +58,7 @@ export const zhCNTutorial = {
     "管理外观、网络代理、备份和自动化授权。选择常规可查看控制面的版本和运行位置。",
   "tutorial.project-create.open.title": "打开新建项目表单",
   "tutorial.project-create.open.description":
-    "点击高亮的新建项目按钮打开表单，教程将定位到名称字段。",
+    "打开高亮的操作菜单，选择「新建项目」。教程将定位到名称字段。",
   "tutorial.project-create.name.title": "填写项目名称",
   "tutorial.project-create.name.description":
     "在名称字段输入项目名称，可按需填写说明，然后选择下一步。",

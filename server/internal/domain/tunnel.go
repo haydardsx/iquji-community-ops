@@ -1,10 +1,6 @@
 package domain
 
-import (
-	"fmt"
-	"sort"
-	"strings"
-)
+import "sort"
 
 type FrpTunnelStatus string
 
@@ -71,28 +67,26 @@ type FrpTunnel struct {
 }
 
 type FrpTunnelRun struct {
-	GatewayServerID     string             `json:"gatewayServerId,omitempty"`
-	ID                  string             `json:"id"`
-	TunnelID            string             `json:"tunnelId"`
-	ServerID            string             `json:"serverId"`
-	Status              FrpTunnelStatus    `json:"status"`
-	FrpsBindPort        int                `json:"frpsBindPort"`
-	FrpsImage           string             `json:"frpsImage"`
-	FrpVersion          string             `json:"frpVersion,omitempty"`
-	Mappings            []FrpTunnelMapping `json:"mappings"`
-	TokenSecretRef      string             `json:"tokenSecretRef,omitempty"`
-	ContainerName       string             `json:"containerName"`
-	RemoteDir           string             `json:"remoteDir"`
-	ManagedFrps         bool               `json:"managedFrps,omitempty"`
-	StartOperationRunID string             `json:"startOperationRunId,omitempty"`
-	StopOperationRunID  string             `json:"stopOperationRunId,omitempty"`
-	ErrorSummary        string             `json:"errorSummary,omitempty"`
-	StartedAt           string             `json:"startedAt,omitempty"`
-	StoppedAt           string             `json:"stoppedAt,omitempty"`
-	FailedAt            string             `json:"failedAt,omitempty"`
-	LastVerifiedAt      string             `json:"lastVerifiedAt,omitempty"`
-	CreatedAt           string             `json:"createdAt"`
-	UpdatedAt           string             `json:"updatedAt"`
+	GatewayServerID string             `json:"gatewayServerId,omitempty"`
+	ID              string             `json:"id"`
+	TunnelID        string             `json:"tunnelId"`
+	ServerID        string             `json:"serverId"`
+	Status          FrpTunnelStatus    `json:"status"`
+	FrpsBindPort    int                `json:"frpsBindPort"`
+	Mappings        []FrpTunnelMapping `json:"mappings"`
+	TokenSecretRef  string             `json:"tokenSecretRef,omitempty"`
+
+	RemoteDir string `json:"remoteDir"`
+
+	StartOperationRunID string `json:"startOperationRunId,omitempty"`
+	StopOperationRunID  string `json:"stopOperationRunId,omitempty"`
+	ErrorSummary        string `json:"errorSummary,omitempty"`
+	StartedAt           string `json:"startedAt,omitempty"`
+	StoppedAt           string `json:"stoppedAt,omitempty"`
+	FailedAt            string `json:"failedAt,omitempty"`
+	LastVerifiedAt      string `json:"lastVerifiedAt,omitempty"`
+	CreatedAt           string `json:"createdAt"`
+	UpdatedAt           string `json:"updatedAt"`
 }
 
 type FrpProbeHit struct {
@@ -181,147 +175,7 @@ func ActiveFrpTunnelRunForServer(items []FrpTunnelRun, serverID string, exceptRu
 	return nil
 }
 
-func MigrateLegacyFrpTunnelSessions(state *State) {
-	if state == nil || len(state.LegacyFrpTunnelSessions) == 0 {
-		return
-	}
-	existingTunnels := map[string]bool{}
-	existingRuns := map[string]bool{}
-	for _, tunnel := range state.FrpTunnels {
-		existingTunnels[tunnel.ID] = true
-	}
-	for _, run := range state.FrpTunnelRuns {
-		existingRuns[run.ID] = true
-	}
-	for _, legacy := range state.LegacyFrpTunnelSessions {
-		legacyID := StringValue(legacy["id"])
-		if legacyID == "" {
-			continue
-		}
-		mappings := legacyFrpTunnelMappings(legacy["mappings"])
-		createdAt := StringValue(legacy["createdAt"])
-		if createdAt == "" {
-			createdAt = Now()
-		}
-		updatedAt := StringValue(legacy["updatedAt"])
-		if updatedAt == "" {
-			updatedAt = createdAt
-		}
-		if !existingTunnels[legacyID] {
-			state.FrpTunnels = append(state.FrpTunnels, FrpTunnel{
-				ID:           legacyID,
-				Name:         legacyFrpTunnelName(legacy, state.Servers),
-				ServerID:     StringValue(legacy["serverId"]),
-				FrpsBindPort: NumberOrDefault(legacy["frpsBindPort"], 7000),
-				Mappings:     mappings,
-				CreatedAt:    createdAt,
-				UpdatedAt:    updatedAt,
-			})
-			existingTunnels[legacyID] = true
-		}
-		if !existingRuns[legacyID] {
-			state.FrpTunnelRuns = append(state.FrpTunnelRuns, FrpTunnelRun{
-				ID:                  legacyID,
-				TunnelID:            legacyID,
-				ServerID:            StringValue(legacy["serverId"]),
-				Status:              legacyFrpTunnelStatus(legacy["status"]),
-				FrpsBindPort:        NumberOrDefault(legacy["frpsBindPort"], 7000),
-				FrpsImage:           StringValue(legacy["frpsImage"]),
-				FrpVersion:          StringValue(legacy["frpVersion"]),
-				Mappings:            mappings,
-				TokenSecretRef:      StringValue(legacy["tokenSecretRef"]),
-				ContainerName:       StringValue(legacy["containerName"]),
-				RemoteDir:           StringValue(legacy["remoteDir"]),
-				StartOperationRunID: StringValue(legacy["taskId"]),
-				StopOperationRunID:  StringValue(legacy["stopTaskId"]),
-				ErrorSummary:        StringValue(legacy["errorSummary"]),
-				StartedAt:           StringValue(legacy["startedAt"]),
-				StoppedAt:           StringValue(legacy["stoppedAt"]),
-				FailedAt:            StringValue(legacy["failedAt"]),
-				LastVerifiedAt:      StringValue(legacy["lastVerifiedAt"]),
-				CreatedAt:           createdAt,
-				UpdatedAt:           updatedAt,
-			})
-			existingRuns[legacyID] = true
-		}
-	}
-	state.LegacyFrpTunnelSessions = nil
-}
-
-func legacyFrpTunnelMappings(value any) []FrpTunnelMapping {
-	objects := ObjectSliceFromAny(value)
-	result := make([]FrpTunnelMapping, 0, len(objects))
-	for _, item := range objects {
-		name := StringValue(item["name"])
-		localPort := NumberValue(item["localPort"])
-		target := FrpTunnelMappingTargetLocalService
-		if localPort == 17990 || strings.HasPrefix(name, "probe") {
-			target = FrpTunnelMappingTargetHTTPProbe
-		}
-		proxyPort := NumberValue(item["frpsProxyPort"])
-		if proxyPort == 0 {
-			proxyPort = NumberValue(item["remotePort"])
-		}
-		path := StringValue(item["publicPathPrefix"])
-		if path == "" {
-			path = "/"
-		}
-		entrypoint := StringValue(item["entrypoint"])
-		if entrypoint == "" {
-			entrypoint = "web"
-		}
-		scheme := StringValue(item["publicScheme"])
-		if scheme == "" {
-			if entrypoint == "websecure" {
-				scheme = "https"
-			} else {
-				scheme = "http"
-			}
-		}
-		result = append(result, FrpTunnelMapping{
-			Name:             name,
-			TargetType:       target,
-			LocalHost:        StringValue(item["localHost"]),
-			LocalPort:        localPort,
-			FrpsProxyPort:    proxyPort,
-			PublicDomain:     StringValue(item["publicDomain"]),
-			PublicPathPrefix: path,
-			Entrypoint:       entrypoint,
-			PublicScheme:     scheme,
-		})
-	}
-	return result
-}
-
-func legacyFrpTunnelStatus(value any) FrpTunnelStatus {
-	status := FrpTunnelStatus(StringValue(value))
-	switch status {
-	case FrpTunnelStatusPendingConfirmation, FrpTunnelStatusStarting, FrpTunnelStatusRunning, FrpTunnelStatusStopping, FrpTunnelStatusStopped, FrpTunnelStatusFailed, FrpTunnelStatusCleanupRequired, FrpTunnelStatusCancelled:
-		return status
-	default:
-		return FrpTunnelStatusStopped
-	}
-}
-
-func legacyFrpTunnelName(session Object, servers []Object) string {
-	if name := strings.TrimSpace(StringValue(session["name"])); name != "" {
-		return name
-	}
-	serverName := "Tunnel"
-	if server := FindObject(servers, StringValue(session["serverId"])); server != nil {
-		serverName = StringValue(server["name"])
-		if serverName == "" {
-			serverName = "Tunnel"
-		}
-	}
-	id := StringValue(session["id"])
-	if len(id) > 8 {
-		id = id[len(id)-8:]
-	}
-	return strings.TrimSpace(fmt.Sprintf("%s %s", serverName, id))
-}
-
-// FrpGatewayServerID 保留旧隧道同机入口语义；直连映射不占用网关。
+// FrpGatewayServerID 在域名映射未指定网关时选择本机，直连映射不占用网关。
 func FrpGatewayServerID(serverID, gatewayServerID string, mappings []FrpTunnelMapping) string {
 	for _, mapping := range mappings {
 		if mapping.PublicDomain != "" {

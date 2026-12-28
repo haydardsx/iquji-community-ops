@@ -70,7 +70,7 @@ func validateRoute(s RouteSpec) error {
 	seen := map[string]bool{}
 	weights := map[string]int{}
 	for _, t := range s.Targets {
-		if t.ID == "" || seen[t.ID] || t.SlotKey == "" || net.ParseIP(t.Address) == nil || t.Port < 1 || t.Port > 65535 || t.Weight < 0 || t.Weight > 100000 || (t.State != "active" && t.State != "draining") || !validHealth(t.Health) || (t.Scheme != "" && t.Scheme != "http" && t.Scheme != "https") {
+		if t.ID == "" || seen[t.ID] || t.SlotKey == "" || (net.ParseIP(t.Address) == nil && !validDomain(t.Address)) || t.Port < 1 || t.Port > 65535 || t.Weight < 0 || t.Weight > 100000 || (t.State != "active" && t.State != "draining") || !validHealth(t.Health) || (t.Scheme != "" && t.Scheme != "http" && t.Scheme != "https") {
 			return errors.New("GATEWAY_TARGET_INVALID")
 		}
 		seen[t.ID] = true

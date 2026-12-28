@@ -2,9 +2,50 @@ package application
 
 import (
 	"errors"
+	"strconv"
+	"strings"
 
 	"github.com/haydardsx/iquji-community-ops/server/internal/domain"
 )
+
+var errRestoreApplicationMigration = errors.New("APPLICATION_MIGRATION_CONFLICT")
+
+// 先分别检查归档和本地的原始归属，避免重写标识后将身份冲突误判为可覆盖的同名项。
+func (plan *restoreObjectPlan) checkApplicationMigration(current *domain.State, projects *domain.BackupProjectsData) error {
+	report := func(origin string, conflicts []domain.Object) {
+		for i, conflict := range conflicts {
+			asset := stringValue(conflict["assetId"])
+			deployment := stringValue(conflict["deploymentId"])
+			project := stringValue(conflict["projectId"])
+			key := "应用 " + firstNonEmptyString(asset, "（缺少标识）")
+			if _, ok := conflict["deploymentId"]; ok {
+				key = strings.Join([]string{
+					key,
+					"部署 " + firstNonEmptyString(deployment, "（缺少标识）"),
+					"项目 " + firstNonEmptyString(project, "（缺少标识）"),
+				}, " · ")
+			}
+			plan.conflicts = append(plan.conflicts, domain.RestoreConflict{
+				ID:          stableRestoreID("conflict", "application_migration", origin, asset, deployment, project, strconv.Itoa(i)),
+				Kind:        "application_migration",
+				SourceID:    firstNonEmptyString(deployment, asset),
+				NaturalKey:  key,
+				ReasonCodes: []string{errRestoreApplicationMigration.Error()},
+				Summary:     origin + "的应用标识或部署归属冲突，须先核对原记录",
+			})
+		}
+	}
+	local := domain.PreviewApplicationMigration(*current)
+	report("本地", local.Conflicts)
+	if projects != nil {
+		archive := domain.State{ApplicationAssets: projects.ApplicationAssets, Applications: projects.Applications}
+		report("备份", domain.PreviewApplicationMigration(archive).Conflicts)
+	}
+	if len(plan.conflicts) > 0 {
+		return errRestoreApplicationMigration
+	}
+	return local.Apply(current)
+}
 
 // 资产与默认部署允许同名 ID；备份映射必须分开，避免改写运行资源身份。
 func restoreApplicationAssets(state *domain.State, plan restoreObjectPlan) error {
@@ -38,8 +79,7 @@ func restoreApplicationAssets(state *domain.State, plan restoreObjectPlan) error
 			}
 		}
 	}
-	domain.MigrateApplicationAssets(state)
-	return nil
+	return domain.PreviewApplicationMigration(*state).Apply(state)
 }
 
 func prepareRestoreApplicationAssets(current domain.State, plan *restoreObjectPlan, uploadID string) {

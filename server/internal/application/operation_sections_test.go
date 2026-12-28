@@ -14,16 +14,16 @@ func TestOperationSectionsKeepRuntimeSuitesAndRoutesSeparate(t *testing.T) {
 		{ID: "runtime_one", Action: "install_docker_swarm", TargetKind: "server", TargetID: "server_one"},
 		{ID: "runtime_two", Action: "install_jenkins", TargetKind: "server", TargetID: "server_two"},
 		{ID: "build_one", Action: "request_jenkins_release", TargetKind: "application", TargetID: "application_one"},
-		{ID: "route_one", Action: "apply_route", TargetKind: "route", TargetID: "route_one"},
-		{ID: "route_two", Action: "disable_route", TargetKind: "route", TargetID: "route_two"},
-		{ID: "route_removed", Action: "delete_route", TargetKind: "route", TargetID: "route_removed"},
+		{ID: "route_one", Action: "apply_gateway_route", TargetKind: "gateway_route", TargetID: "route_one"},
+		{ID: "route_two", Action: "delete_gateway_route", TargetKind: "gateway_route", TargetID: "route_two"},
+		{ID: "route_removed", Action: "delete_gateway_route", TargetKind: "gateway_route", TargetID: "route_removed"},
 		{ID: "application_runtime", Action: "restart_application", TargetKind: "application", TargetID: "application_one"},
 		{ID: "server_metadata", Action: "update_servers", TargetKind: "servers", TargetID: "server_one"},
 	}
 	if err := store.MutateState(ctx, func(state *domain.State) error {
 		state.Applications = []domain.Object{{"id": "application_one", "projectId": "project_one"}, {"id": "application_two", "projectId": "project_two"}}
-		state.ApplicationDeploymentConfigs = []domain.Object{{"applicationId": "application_one", "buildServerId": "server_one", "gatewayServerId": "server_one"}}
-		state.Routes = []domain.Object{{"id": "route_one", "applicationId": "application_one"}, {"id": "route_two", "applicationId": "application_two"}}
+		state.ApplicationDeploymentConfigs = []domain.Object{{"applicationId": "application_one", "buildServerId": "server_one"}}
+		state.GatewayRoutes = []domain.GatewayRoute{{ID: "route_one", ServerID: "host_one", GatewayRouteInput: domain.GatewayRouteInput{ApplicationID: "application_one"}}, {ID: "route_two", ServerID: "host_two", GatewayRouteInput: domain.GatewayRouteInput{ApplicationID: "application_two"}}}
 		for _, run := range runs {
 			run.Status, run.CreatedAt, run.UpdatedAt = "succeeded", "2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z"
 			state.OperationRuns = append(state.OperationRuns, run)
@@ -31,7 +31,7 @@ func TestOperationSectionsKeepRuntimeSuitesAndRoutesSeparate(t *testing.T) {
 		}
 		state.Tasks = append(state.Tasks,
 			domain.Task{ID: "runtime_one", TargetKind: "server", TargetID: "server_one", QueueResources: []domain.TaskResourceLock{{Key: "server:server_two"}}},
-			domain.Task{ID: "route_removed", TargetKind: "route", TargetID: "route_removed", Payload: map[string]any{"applicationId": "application_one"}},
+			domain.Task{ID: "route_removed", TargetKind: "gateway_route", TargetID: "route_removed", Payload: map[string]any{"assetApplicationId": "application_one", "serverId": "host_one"}},
 		)
 		return nil
 	}); err != nil {
@@ -43,8 +43,8 @@ func TestOperationSectionsKeepRuntimeSuitesAndRoutesSeparate(t *testing.T) {
 	}{
 		{TaskQuery{Section: "server-runtime", ServerID: "server_one"}, []string{"runtime_one"}},
 		{TaskQuery{Section: "server-runtime", ServerID: "server_two"}, []string{"runtime_two"}},
-		{TaskQuery{Section: "application-routes", ApplicationID: "application_one"}, []string{"route_one", "route_removed"}},
-		{TaskQuery{Section: "application-routes", ApplicationID: "application_two"}, []string{"route_two"}},
+		{TaskQuery{Section: "application-routes", AssetApplicationID: "application_one"}, []string{"route_one", "route_removed"}},
+		{TaskQuery{Section: "application-routes", AssetApplicationID: "application_two"}, []string{"route_two"}},
 	} {
 		t.Run(test.query.Section+"/"+test.query.ServerID+test.query.ApplicationID, func(t *testing.T) {
 			page, err := runtime.ListOperationRuns(ctx, test.query)
@@ -81,7 +81,7 @@ func TestDeletedTargetsKeepHistoryWithoutUnreachableNavigation(t *testing.T) {
 		state.Servers = []domain.Object{{"id": "server_present"}}
 		state.Applications = []domain.Object{{"id": "application_present"}}
 		state.Tasks = []domain.Task{
-			{ID: "route_removed", TargetKind: "route", TargetID: "route_removed", Payload: map[string]any{"applicationId": "application_present"}},
+			{ID: "route_removed", TargetKind: "gateway_route", TargetID: "route_removed", Payload: map[string]any{"assetApplicationId": "application_present", "serverId": "server_present"}},
 			{ID: "tunnel_removed", TargetKind: "frp_tunnel_run", TargetID: "tunnel_run_removed", Payload: map[string]any{"tunnelId": "tunnel_removed"}},
 		}
 		for _, run := range []domain.OperationRun{
@@ -90,7 +90,7 @@ func TestDeletedTargetsKeepHistoryWithoutUnreachableNavigation(t *testing.T) {
 			{ID: "backup_restore", Action: "restore_backup", TargetKind: "backup_restore", TargetID: "upload_example"},
 			{ID: "server_removed", Action: "install_docker_engine", TargetKind: "server", TargetID: "server_removed"},
 			{ID: "tunnel_removed", Action: "start_frp_tunnel", TargetKind: "frp_tunnel_run", TargetID: "tunnel_run_removed"},
-			{ID: "route_removed", Action: "delete_route", TargetKind: "route", TargetID: "route_removed"},
+			{ID: "route_removed", Action: "delete_gateway_route", TargetKind: "gateway_route", TargetID: "route_removed"},
 			{ID: "secret_removed", Action: "rotate_secret_asset", TargetKind: "secret_asset", TargetID: "secret_removed"},
 			{ID: "certificate_removed", Action: "verify_certificate", TargetKind: "certificate", TargetID: "certificate_removed"},
 		} {

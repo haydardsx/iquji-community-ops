@@ -146,7 +146,6 @@ func clearOperationalHistoryState(state *domain.State) {
 	state.MetricAggregates = []domain.Object{}
 	state.SwarmSnapshots = []domain.Object{}
 	state.FrpTunnelRuns = []domain.FrpTunnelRun{}
-	state.LegacyFrpTunnelSessions = nil
 	state.RuntimeLogs = []domain.RuntimeLog{}
 	state.BuildLogs = []domain.Object{}
 	state.OperationLogs = []domain.OperationLog{}
@@ -184,7 +183,6 @@ func removableRestoreSessionSecretRefs(state domain.State) []string {
 		state.Applications,
 		state.ApplicationInstances,
 		state.ApplicationDeploymentConfigs,
-		state.Routes,
 		state.ReleasePlans,
 		state.RuntimeLogStreams,
 	}
@@ -228,7 +226,6 @@ func stripOperationalReferencesFromState(state *domain.State) {
 		state.Applications,
 		state.ApplicationInstances,
 		state.ApplicationDeploymentConfigs,
-		state.Routes,
 		state.ReleasePlans,
 		state.RuntimeLogStreams,
 	}
@@ -294,6 +291,7 @@ func cloneNormalizedState(state domain.State) (domain.State, error) {
 }
 
 func writeCurrentStateConn(ctx context.Context, conn *sql.Conn, state domain.State) error {
+	retainStateOperationalHistory(&state)
 	data, err := json.Marshal(state)
 	if err != nil {
 		return err

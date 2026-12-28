@@ -1,0 +1,455 @@
+/* 抽屉沿用 InspectorDrawer 外框，内容样式按 MCP 参考稿调整。 */
+.ops-mcp-drawer.iquji-drawer {
+  color: var(--iquji-color-text);
+  font-family: var(--iquji-font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  min-width: 0;
+}
+
+.ops-mcp-drawer .iquji-drawer__header {
+  align-items: center;
+  gap: 16px;
+  padding: 24px 36px 20px;
+}
+
+.ops-mcp-drawer .iquji-dialog__title {
+  color: var(--iquji-color-text);
+  font-family: inherit;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.5;
+}
+
+.ops-mcp-drawer .iquji-drawer__meta {
+  margin-inline-start: auto;
+}
+
+.ops-mcp-drawer .ops-record-snippet:not([data-inline]) {
+  background: var(--iquji-color-surface-muted);
+  border: 1px solid var(--iquji-color-border);
+  border-radius: var(--iquji-radius-sm);
+  color: var(--iquji-color-muted);
+  gap: 8px;
+  min-height: 30px;
+  padding: 0 6px 0 11px;
+}
+
+.ops-mcp-drawer .ops-record-snippet__code {
+  font-size: 12px;
+}
+
+.ops-mcp-drawer .ops-record-snippet__copy-btn {
+  border-radius: var(--iquji-radius-xs);
+  color: var(--iquji-color-subtle);
+  height: 22px;
+  width: 22px;
+}
+
+.ops-mcp-drawer .iquji-drawer__header .iquji-icon-button {
+  border-radius: var(--iquji-radius-control);
+  color: var(--iquji-color-subtle);
+  height: 32px;
+  width: 32px;
+}
+
+.ops-mcp-drawer-body {
+  box-sizing: border-box;
+  max-width: 100%;
+  min-height: 0;
+  min-width: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-x: none;
+  padding: 28px 36px 64px;
+}
+
+.ops-mcp-drawer-content {
+  max-width: 100%;
+  gap: 32px;
+  min-width: 0;
+}
+
+.ops-mcp-name-section {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.ops-mcp-drawer .iquji-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ops-mcp-drawer .iquji-field__label {
+  color: var(--iquji-color-text);
+  font-size: 13px;
+  font-weight: 600;
+  gap: 2px;
+  line-height: 1.5;
+}
+
+.ops-mcp-drawer .iquji-input:not(.ops-mcp-search-input) {
+  background: var(--iquji-color-surface-muted);
+  background-image: none;
+  border: 1px solid var(--iquji-color-border);
+  border-radius: var(--iquji-radius-control);
+  box-shadow: none;
+  color: var(--iquji-color-text);
+  font-family: inherit;
+  font-size: 14px;
+  height: 42px;
+  padding: 0 14px;
+}
+
+.ops-mcp-drawer .iquji-input:not(.ops-mcp-search-input):hover {
+  background: var(--iquji-color-surface-hover);
+  border-color: var(--iquji-color-control-hover-border);
+}
+
+.ops-mcp-drawer .iquji-input:not(.ops-mcp-search-input):focus {
+  background: var(--iquji-color-surface);
+  border-color: var(--iquji-color-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--iquji-color-accent) 8%, transparent);
+}
+
+.ops-mcp-section-head {
+  align-items: center;
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  min-height: 20px;
+}
+
+.ops-mcp-section-title,
+.ops-mcp-section-heading {
+  align-items: center;
+  color: var(--iquji-color-text);
+  display: inline-flex;
+  font-size: 13.5px;
+  font-weight: 600;
+  gap: 8px;
+  letter-spacing: 0.01em;
+  line-height: 1.5;
+  margin: 0;
+}
+
+.ops-mcp-section-index {
+  color: var(--iquji-color-subtle);
+  font-family: var(--iquji-font-mono);
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+}
+
+.ops-mcp-section-subtitle {
+  color: var(--iquji-color-subtle);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.ops-mcp-presets {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.ops-mcp-presets__options {
+  border: 0;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0;
+  min-width: 0;
+  padding: 0;
+}
+
+.ops-mcp-presets__option {
+  align-items: stretch;
+  background: var(--iquji-color-surface-muted);
+  border: 1px solid var(--iquji-color-border);
+  border-radius: var(--iquji-radius-lg);
+  color: var(--iquji-color-text);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  height: auto;
+  justify-content: space-between;
+  min-height: 0;
+  min-width: 0;
+  padding: 14px 15px;
+  text-align: start;
+  transition:
+    background 160ms cubic-bezier(0.2, 0, 0, 1),
+    border-color 160ms cubic-bezier(0.2, 0, 0, 1);
+  white-space: normal;
+}
+
+.ops-mcp-presets__option:hover:not(:disabled) {
+  background: var(--iquji-color-surface-hover);
+  border-color: var(--iquji-color-border-strong);
+}
+
+.ops-mcp-presets__option[aria-pressed="true"] {
+  background: var(--iquji-color-accent-soft);
+  border-color: var(--iquji-color-info-border);
+}
+
+.ops-mcp-presets__top {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  min-width: 0;
+  width: 100%;
+}
+
+.ops-mcp-presets__name {
+  color: var(--iquji-color-text);
+  font-size: 13.5px;
+  font-weight: 600;
+  min-width: 0;
+}
+
+.ops-mcp-presets__option[aria-pressed="true"] .ops-mcp-presets__name {
+  color: var(--iquji-color-accent-strong);
+}
+
+.ops-mcp-presets__card-description {
+  color: var(--iquji-color-muted);
+  display: block;
+  font-size: 11.5px;
+  font-weight: 400;
+  line-height: 1.4;
+  text-align: start;
+  width: 100%;
+}
+
+.ops-mcp-presets__check {
+  align-items: center;
+  background: var(--iquji-color-surface);
+  border: 1.5px solid var(--iquji-color-border-strong);
+  border-radius: var(--iquji-radius-circle);
+  color: var(--iquji-color-surface);
+  display: inline-flex;
+  flex: none;
+  height: 16px;
+  justify-content: center;
+  width: 16px;
+}
+
+.ops-mcp-presets__option[aria-pressed="true"] .ops-mcp-presets__check {
+  background: var(--iquji-color-accent);
+  border-color: var(--iquji-color-accent);
+}
+
+.ops-mcp-presets__description {
+  color: var(--iquji-color-subtle);
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 0;
+}
+
+.ops-mcp-presets__scope-note {
+  border: 0;
+  clip: rect(0, 0, 0, 0);
+  clip-path: inset(50%);
+  height: 1px;
+  overflow: hidden;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
+}
+
+.ops-mcp-permission-details {
+  border-top: 1px solid var(--iquji-color-border);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  padding-top: 26px;
+}
+
+.ops-mcp-drawer-tools-head {
+  align-items: center;
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  min-width: 0;
+}
+
+.ops-mcp-tools-heading {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  min-width: 0;
+}
+
+.ops-mcp-grant-summary {
+  align-items: center;
+  background: var(--iquji-color-accent-soft);
+  border: 1px solid var(--iquji-color-info-border);
+  border-radius: var(--iquji-radius-pill);
+  color: var(--iquji-color-accent);
+  display: inline-flex;
+  font-family: var(--iquji-font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  gap: 8px;
+  min-height: 26px;
+  padding: 2px 10px 2px 8px;
+  white-space: nowrap;
+}
+
+.ops-mcp-grant-summary__pulse {
+  background: var(--iquji-color-accent);
+  border-radius: var(--iquji-radius-circle);
+  flex: none;
+  height: 6px;
+  width: 6px;
+}
+
+.ops-mcp-progress-track {
+  background: color-mix(in srgb, var(--iquji-color-accent) 16%, transparent);
+  border-radius: var(--iquji-radius-pill);
+  display: inline-block;
+  flex: none;
+  height: 3px;
+  overflow: hidden;
+  width: 48px;
+}
+
+.ops-mcp-progress-fill {
+  background: var(--iquji-color-accent);
+  border-radius: inherit;
+  display: block;
+  height: 100%;
+  transition: width 200ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.ops-mcp-drawer-tools-head .iquji-button {
+  border-radius: var(--iquji-radius-xs);
+  color: var(--iquji-color-muted);
+  font-size: 12.5px;
+  font-weight: 500;
+  gap: 5px;
+  height: auto;
+  min-height: 0;
+  padding: 4px 8px;
+}
+
+.ops-mcp-drawer-tools-head .iquji-button:hover:not(:disabled) {
+  background: var(--iquji-color-surface-hover);
+  color: var(--iquji-color-text);
+}
+
+.ops-mcp-drawer-tools-head .iquji-button svg {
+  transition: transform 160ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.ops-mcp-permission-details.is-open .ops-mcp-drawer-tools-head .iquji-button svg {
+  transform: rotate(180deg);
+}
+
+.ops-mcp-drawer-footer {
+  align-items: center;
+  display: flex;
+  gap: 16px;
+  justify-content: space-between;
+  min-width: 0;
+  width: 100%;
+}
+
+.ops-mcp-drawer-footer > p {
+  align-items: center;
+  color: var(--iquji-color-subtle);
+  display: flex;
+  font-size: 12.5px;
+  gap: 8px;
+  margin: 0;
+}
+
+.ops-mcp-drawer-footer > p > span {
+  background: var(--iquji-color-accent);
+  border-radius: var(--iquji-radius-circle);
+  flex: none;
+  height: 6px;
+  width: 6px;
+}
+
+.ops-mcp-drawer-footer__actions {
+  align-items: center;
+  display: flex;
+  flex: none;
+  gap: 10px;
+}
+
+.ops-mcp-drawer .iquji-drawer__actions {
+  background: var(--iquji-color-surface);
+  border-top: 1px solid var(--iquji-color-border);
+  padding: 16px 36px 22px;
+}
+
+.ops-mcp-drawer-footer__actions .iquji-button {
+  border-radius: var(--iquji-radius-control);
+  font-size: 13px;
+  font-weight: 500;
+  height: 36px;
+  min-height: 36px;
+  padding: 0 18px;
+}
+
+.ops-mcp-drawer-footer__actions .iquji-button--secondary {
+  background: var(--iquji-color-surface-muted);
+  border-color: var(--iquji-color-border-strong);
+  color: var(--iquji-color-muted);
+}
+
+.ops-mcp-drawer-footer__actions .iquji-button--secondary:hover:not(:disabled) {
+  background: var(--iquji-color-surface-hover);
+  border-color: var(--iquji-color-control-hover-border);
+  color: var(--iquji-color-text);
+}
+
+.ops-mcp-drawer-footer__actions .iquji-button--primary {
+  background: var(--iquji-color-action-primary);
+  background-image: none;
+  border-color: var(--iquji-color-action-primary);
+  box-shadow: none;
+  color: var(--iquji-color-action-contrast);
+  padding-inline: 20px;
+}
+
+.ops-mcp-drawer-footer__actions .iquji-button--primary:hover:not(:disabled) {
+  background: var(--iquji-color-action-primary-hover);
+  border-color: var(--iquji-color-action-primary-hover);
+}
+
+.ops-mcp-drawer-footer__actions .iquji-button:active:not(:disabled) {
+  transform: translateY(0.5px);
+}
+
+@media (max-width: 780px) {
+  .ops-mcp-drawer .iquji-drawer__header,
+  .ops-mcp-drawer-body,
+  .ops-mcp-drawer .iquji-drawer__actions {
+    padding-left: 20px;
+    padding-right: 20px;
+  }
+
+  .ops-mcp-drawer-footer {
+    align-items: stretch;
+    flex-direction: column-reverse;
+    gap: 10px;
+  }
+
+  .ops-mcp-drawer-footer__actions {
+    justify-content: flex-end;
+  }
+}

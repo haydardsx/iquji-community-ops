@@ -116,9 +116,6 @@ func TestReservedDriversDoNotClaimImplementation(t *testing.T) {
 			t.Fatal("保留驱动不应声明可用")
 		}
 	}
-	if _, err := (CloudSLBAdapter{}).SyncRoute(context.Background(), RouteSpec{}); !errors.Is(err, ErrUnsupported) {
-		t.Fatal(err)
-	}
 }
 
 func TestSnapshotRevisionIgnoresProbeCounters(t *testing.T) {

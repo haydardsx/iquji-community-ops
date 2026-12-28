@@ -24,6 +24,13 @@ const state = vi.hoisted(() => ({
   buttons: [] as Action[],
   permissions: [] as Permission[],
 }));
+vi.mock("@iquji-community/web-component/patterns", () => ({
+  IqujiConfirmDialog: (props: Dialog) => {
+    state.kind = "danger";
+    state.dialog = props;
+    return <>{props.children}</>;
+  },
+}));
 vi.mock("@iquji-community/web-component", async (original) => ({
   ...(await original<typeof import("@iquji-community/web-component")>()),
   IqujiDialog: (props: Dialog) => {
@@ -125,7 +132,7 @@ it.each([
       version: "1.0.0",
       protocolVersion: 1,
       capabilities: [],
-      permissions: ["status-read"],
+      permissions: [],
       dependencies: [],
       configSchema: {},
       actions: [],
@@ -146,7 +153,7 @@ it.each([
           version: "1.0.0",
           status: "running",
           config: { role: "runtime" },
-          permissions: ["status-read"],
+          permissions: [],
         },
       }}
       pkg={pkg}
@@ -155,7 +162,7 @@ it.each([
       retryInstall={false}
       config='{"role":"build"}'
       bindings="[]"
-      permissions={["status-read"]}
+      permissions={[]}
       isPending={false}
       failure={null}
       onConfig={vi.fn()}
@@ -176,11 +183,66 @@ it.each([
 });
 
 it.each([
+  ["install_plugin", "zh-CN"],
+  ["start_plugin", "zh-CN"],
+  ["install_plugin", "en-US"],
+  ["start_plugin", "en-US"],
+] as const)("监控 %s 的标题和确认按钮均为启用监控（%s）", (action, locale) => {
+  const onConfirm = vi.fn();
+  const pkg: PluginPackage = {
+    id: "package_health",
+    builtin: true,
+    digest: "builtin",
+    manifest: {
+      id: "iquops-health",
+      name: "Server monitoring",
+      version: "1.0.0",
+      protocolVersion: 1,
+      capabilities: ["host-monitoring"],
+      permissions: [],
+      dependencies: [],
+      configSchema: {},
+      actions: [],
+      reversible: true,
+    },
+  };
+  const html = renderToStaticMarkup(
+    <PluginInstanceConfirmDialog
+      pending={{ serverId: "server_one", input: { action } }}
+      pkg={pkg}
+      serverList={[]}
+      editable={action === "install_plugin"}
+      retryInstall={false}
+      config="{}"
+      bindings="[]"
+      permissions={[]}
+      isPending={false}
+      failure={null}
+      onConfig={vi.fn()}
+      onBindings={vi.fn()}
+      onPermissions={vi.fn()}
+      onClose={vi.fn()}
+      onConfirm={onConfirm}
+    />,
+    locale,
+  );
+  const label = locale === "zh-CN" ? "启用监控" : "Enable monitoring";
+  expect(state.dialog?.title).toBe(label);
+  expect(html).toContain(locale === "zh-CN" ? "安装并纳管" : "only if one is missing");
+  expect(html).toContain(locale === "zh-CN" ? "核验身份后直接接管" : "verifies its identity");
+  const primary = state.buttons.find((button) => button.variant === "primary");
+  expect(primary?.children).toBe(label);
+  expect(onConfirm).not.toHaveBeenCalled();
+  primary?.onClick();
+  expect(onConfirm).toHaveBeenCalledOnce();
+});
+
+it.each([
   "install_plugin",
   "upgrade_plugin",
 ] as const)("外部插件 %s 只使用明确选择的权限，升级新增权限不可勾选", (action) => {
   const onPermissions = vi.fn();
-  const previous = action === "upgrade_plugin" ? ["status-read"] : [];
+  const previous = action === "upgrade_plugin" ? ["resources-read"] : [];
   const pkg: PluginPackage = {
     id: "package_external",
     builtin: false,
@@ -191,7 +253,7 @@ it.each([
       version: "2.0.0",
       protocolVersion: 1,
       capabilities: [],
-      permissions: ["status-read", "secret-read"],
+      permissions: ["resources-read", "secret-read"],
       dependencies: [],
       configSchema: {},
       actions: [],

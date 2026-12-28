@@ -1,6 +1,7 @@
 import { IqujiButton, IqujiField, IqujiInput } from "@iquji-community/web-component";
 import { useMutation } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import type { Deployment } from "@/contracts/deployments";
 import type { Application } from "@/contracts/types";
 import { useAutomationForm } from "@/shared/desktop/automation-controls";
 import { useI18n } from "@/shared/i18n";
@@ -20,7 +21,7 @@ export function DeploymentDialog({
   applicationId: string;
   deployment?: Application;
   onOpenChange: (open: boolean) => void;
-  onSaved: () => void;
+  onSaved: (deployment: Deployment) => void;
 }) {
   const { t } = useI18n();
   const [name, setName] = useState("");
@@ -32,8 +33,8 @@ export function DeploymentDialog({
       deployment
         ? updateDeployment(deployment.id, { name: name.trim() })
         : createDeployment({ applicationId, name: name.trim() }),
-    onSuccess: () => {
-      onSaved();
+    onSuccess: (saved) => {
+      onSaved(saved);
       onOpenChange(false);
     },
   });

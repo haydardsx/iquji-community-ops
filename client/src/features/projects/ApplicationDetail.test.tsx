@@ -10,249 +10,145 @@ vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => vi.fn(),
   useRouter: () => ({ navigate: vi.fn() }),
 }));
-
 vi.mock("@/shared/operations/use-confirmed-operation", () => ({
   useConfirmedOperation: () => ({ isPending: false, submit: vi.fn(), reset: vi.fn() }),
 }));
-
-vi.mock("@/shared/operations/operation-tracker", () => ({
-  useOperationTracker: () => vi.fn(),
-}));
-
+vi.mock("@/shared/operations/operation-tracker", () => ({ useOperationTracker: () => vi.fn() }));
 const timestamp = "2026-01-01T00:00:00Z";
 const application: Application = {
-  id: "application_example",
+  id: "deployment_example",
   projectId: "project_example",
   name: "example-app",
+  deploymentName: "线上",
   createdAt: timestamp,
   updatedAt: timestamp,
 };
-
-const workspace: ProjectWorkspace = {
-  project: {
-    id: "project_example",
-    name: "示例项目",
-    createdAt: timestamp,
-    updatedAt: timestamp,
-  },
-  applications: [application],
-  routes: [],
-
-  servers: [],
-  applicationDeploymentConfigs: [],
+const config = {
+  applicationId: application.id,
+  sourceKind: "image" as const,
+  runtimeKind: "docker" as const,
+  sourceConfig: { provider: "image" as const, image: "example/app:1" },
+  services: [{ slotKey: "svc-main", serviceName: "web", serverId: "server-one" }],
+  containerConfig: { ports: [], volumes: [] },
 };
-
-describe("ApplicationDetail 底部保存栏", () => {
-  it("没有未保存修改时不渲染底部保存横条", () => {
-    const client = new QueryClient();
-    const markup = renderToStaticMarkup(
-      <QueryClientProvider client={client}>
-        <IqujiOverlayProvider>
-          <IqujiNotificationProvider closeLabel="关闭通知">
-            <ApplicationDetail
-              application={application}
-              onChanged={() => {}}
-              onClose={() => {}}
-              onDeleted={() => {}}
-              onTabChange={() => {}}
-              tab="source"
-              workspace={workspace}
-            />
-          </IqujiNotificationProvider>
-        </IqujiOverlayProvider>
-      </QueryClientProvider>,
-    );
-    expect(markup).not.toContain("ops-application-page__footer");
-    expect(markup).not.toContain("配置已保存");
-    expect(markup).not.toContain("编辑应用来源");
-    expect(markup).toContain("来源配置");
-    expect(markup).toMatch(
-      /<button\b[^>]*data-ops-guide-open="application\.source"[^>]*>[\s\S]*编辑配置/,
-    );
-    expect(markup).not.toContain('data-ops-guide-field="source.provider"');
+const workspace: ProjectWorkspace = {
+  project: { id: "project_example", name: "示例项目", createdAt: timestamp, updatedAt: timestamp },
+  applications: [application],
+  servers: [
+    {
+      id: "server-one",
+      name: "服务器 A",
+      publicHost: "server.example.test",
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    },
+  ],
+  applicationDeploymentConfigs: [config],
+};
+function render(
+  tab: "source" | "config" | "logs" = "source",
+  value = workspace,
+  generations?: object,
+) {
+  const client = new QueryClient();
+  if (generations) client.setQueryData(["application-generations", application.id], generations);
+  return renderToStaticMarkup(
+    <QueryClientProvider client={client}>
+      <IqujiOverlayProvider>
+        <IqujiNotificationProvider closeLabel="关闭">
+          <ApplicationDetail
+            application={application}
+            onChanged={() => {}}
+            onClose={() => {}}
+            onDeleted={() => {}}
+            onTabChange={() => {}}
+            tab={tab}
+            workspace={value}
+          />
+        </IqujiNotificationProvider>
+      </IqujiOverlayProvider>
+    </QueryClientProvider>,
+  );
+}
+describe("部署工作区重构", () => {
+  it("已配置部署始终显示方案、构建与三标签", () => {
+    const html = render();
+    expect(html).toContain("部署方案");
+    expect(html).toContain("构建与发布");
+    expect(html).toContain("来源配置");
+    expect(html).toContain("部署配置");
+    expect(html).toContain("运行与日志");
   });
-
-  it("运行服务与容器设置页签各自以清晰只读概览呈现，不直接铺开表单卡片", () => {
-    const client = new QueryClient();
-    const runtimeMarkup = renderToStaticMarkup(
-      <QueryClientProvider client={client}>
-        <IqujiOverlayProvider>
-          <IqujiNotificationProvider closeLabel="关闭通知">
-            <ApplicationDetail
-              application={application}
-              onChanged={() => {}}
-              onClose={() => {}}
-              onDeleted={() => {}}
-              onTabChange={() => {}}
-              tab="runtime"
-              workspace={workspace}
-            />
-          </IqujiNotificationProvider>
-        </IqujiOverlayProvider>
-      </QueryClientProvider>,
-    );
-    expect(runtimeMarkup).toContain("部署位置");
-    expect(runtimeMarkup).toContain("编辑编排与服务");
-    expect(runtimeMarkup).toContain("发布代际");
-
-    const containerMarkup = renderToStaticMarkup(
-      <QueryClientProvider client={client}>
-        <IqujiOverlayProvider>
-          <IqujiNotificationProvider closeLabel="关闭通知">
-            <ApplicationDetail
-              application={application}
-              onChanged={() => {}}
-              onClose={() => {}}
-              onDeleted={() => {}}
-              onTabChange={() => {}}
-              tab="container"
-              workspace={workspace}
-            />
-          </IqujiNotificationProvider>
-        </IqujiOverlayProvider>
-      </QueryClientProvider>,
-    );
-    expect(containerMarkup).toContain("发布策略与业务就绪");
-    expect(containerMarkup).toContain("具名端口");
-    expect(containerMarkup).toContain("持久卷");
-    expect(containerMarkup).toContain("容器命令与脚本");
-    expect(containerMarkup).toContain('data-ops-guide-action="application_log_configure"');
+  it("普通发布的版本信息收在浮层入口，五个操作与运行区始终位于标签前", () => {
+    for (const tab of ["source", "config", "logs"] as const) {
+      const page = render(tab, workspace, { current: { id: "current-one", phase: "active" } });
+      const order = [
+        'class="ops-deployment-overview"',
+        'data-ops-guide-open="deployment.setup.edit"',
+        'aria-label="发布记录"',
+        'aria-label="版本与检查信息"',
+        'aria-label="运行操作"',
+        'data-ops-guide-action="application_release"',
+        'class="ops-runtime-overview"',
+        'class="ops-application-page__tabs"',
+      ].map((marker) => page.indexOf(marker));
+      expect(order.every((index, i) => index >= 0 && (!i || order[i - 1] < index))).toBe(true);
+      expect(page).not.toContain("ops-runtime-generations");
+      expect(page).not.toContain("current-one");
+    }
   });
-
-  it("顶部工具栏将容器终端收拢到操作菜单内", () => {
-    const client = new QueryClient();
-    const markup = renderToStaticMarkup(
-      <QueryClientProvider client={client}>
-        <IqujiOverlayProvider>
-          <IqujiNotificationProvider closeLabel="关闭通知">
-            <ApplicationDetail
-              application={application}
-              onChanged={() => {}}
-              onClose={() => {}}
-              onDeleted={() => {}}
-              onTabChange={() => {}}
-              tab="source"
-              workspace={workspace}
-            />
-          </IqujiNotificationProvider>
-        </IqujiOverlayProvider>
-      </QueryClientProvider>,
-    );
-    expect(markup).toContain("ops-application-page__toolbar");
-    expect(markup).not.toContain("<button>容器终端</button>");
+  it("首次配置只显示方案表单", () => {
+    const html = render("source", {
+      ...workspace,
+      applicationDeploymentConfigs: [{ applicationId: application.id }],
+    });
+    expect(html).toContain("部署方案");
+    expect(html).toContain("应用来源");
+    expect(html).not.toContain("构建与发布");
+    expect(html).not.toContain("实际运行状态");
+    expect(html).not.toContain("部署配置");
   });
-
-  it("在部署工作区场景下面包屑位于顶部，且仅渲染单个部署标题与副标题", () => {
-    const client = new QueryClient();
-    const markup = renderToStaticMarkup(
-      <QueryClientProvider client={client}>
-        <IqujiOverlayProvider>
-          <IqujiNotificationProvider closeLabel="关闭通知">
-            <ApplicationDetail
-              application={{ ...application, name: "default", deploymentName: "default" }}
-              applicationContextId="app_parent"
-              subtitle="每个部署独立维护构建、运行配置和发布状态。"
-              onChanged={() => {}}
-              onClose={() => {}}
-              onDeleted={() => {}}
-              onTabChange={() => {}}
-              tab="source"
-              workspace={workspace}
-            />
-          </IqujiNotificationProvider>
-        </IqujiOverlayProvider>
-      </QueryClientProvider>,
-    );
-    const breadcrumbIndex = markup.indexOf("ops-application-page__breadcrumb");
-    const headingIndex = markup.indexOf('<h1 data-ops-guide-object="application_example">');
-    expect(breadcrumbIndex).toBeGreaterThan(-1);
-    expect(headingIndex).toBeGreaterThan(breadcrumbIndex);
-    expect(markup.match(/class="ops-application-page__header"/g)).toHaveLength(1);
-    expect(markup).toContain('data-ops-guide-application="app_parent"');
-    expect(markup).toContain("每个部署独立维护构建、运行配置和发布状态。");
-    expect(markup).not.toContain("ops-plugin-application-context");
+  it("部署配置显示服务配置与高级配置", () => {
+    const html = render("config");
+    expect(html).toContain("服务配置");
+    expect(html).toContain("变量配置");
+    expect(html).toContain("高级配置");
+    expect(html).toContain("服务器 A");
+    expect(html).toContain("web");
   });
-});
-
-describe("应用变量设置", () => {
-  it.each([
-    ["zh-CN", "变量设置", "输入变量", "输出变量"],
-    ["en-US", "Variable settings", "Input variables", "Output variables"],
-  ] as const)("在 %s 下用一个标签显示输入和输出表格", (locale, label, inputs, outputs) => {
-    const markup = renderToStaticMarkup(
-      <QueryClientProvider client={new QueryClient()}>
-        <IqujiOverlayProvider>
-          <IqujiNotificationProvider closeLabel="关闭通知">
-            <ApplicationDetail
-              application={application}
-              onChanged={() => {}}
-              onClose={() => {}}
-              onDeleted={() => {}}
-              onTabChange={() => {}}
-              tab="variables"
-              workspace={{
-                ...workspace,
-                applicationDeploymentConfigs: [
-                  {
-                    applicationId: application.id,
-                    environmentVariables: [
-                      {
-                        key: "DEMO_FLAG",
-                        scope: "global",
-                        valueSource: "plain_text",
-                        plainValue: "sample",
-                      },
-                    ],
-                    outputVariables: [
-                      {
-                        id: "out_example",
-                        key: "PUBLIC_URL",
-                        visibility: "project",
-                        valueSource: "plain_text",
-                        plainValue: "https://example.test",
-                      },
-                    ],
-                  },
-                ],
-              }}
-            />
-          </IqujiNotificationProvider>
-        </IqujiOverlayProvider>
-      </QueryClientProvider>,
-      locale,
+  it("未发布时不虚构当前版本，窗口引导定位版本与检查信息", () => {
+    const html = render("logs", workspace, {});
+    expect(html).toContain('data-ops-guide-action="application_generations"');
+    expect(html).toMatch(
+      /<button[^>]*data-ops-guide-action="application_generations"[^>]*aria-label="版本与检查信息"/,
     );
-    expect(markup).toContain(`>${label}</`);
-    expect(markup).toContain(`aria-label="${inputs}"`);
-    expect(markup).toContain(`aria-label="${outputs}"`);
-    expect(markup).toContain("iquji-settings-section ops-variable-settings");
-    expect(markup).not.toContain("ops-section-panel");
-    expect(markup).toContain('data-tab="variables"');
-    expect(markup).toContain('name="variables.0.key"');
-    expect(markup).toContain('name="outputs.0.key"');
-    expect(markup).not.toContain('class="ops-variable-guide"');
+    expect(html).not.toContain("当前版本");
+    expect(html).not.toContain("ops-runtime-generations");
   });
-
-  it("变量为空时直接以轻量表面卡片展示空态而不再整块套框", () => {
-    const client = new QueryClient();
-    const markup = renderToStaticMarkup(
-      <QueryClientProvider client={client}>
-        <IqujiOverlayProvider>
-          <IqujiNotificationProvider closeLabel="关闭通知">
-            <ApplicationDetail
-              application={application}
-              onChanged={() => {}}
-              onClose={() => {}}
-              onDeleted={() => {}}
-              onTabChange={() => {}}
-              tab="variables"
-              workspace={{ ...workspace, applicationDeploymentConfigs: [] }}
-            />
-          </IqujiNotificationProvider>
-        </IqujiOverlayProvider>
-      </QueryClientProvider>,
+  it("有保留版本时摘要提示清理，操作仅在运行状态中出现", () => {
+    const data = {
+      current: { id: "release-two", phase: "active" },
+      previous: { id: "release-one", phase: "retained" },
+    };
+    const source = render("source", workspace, data);
+    expect(source).toContain("确认并清理保留版本");
+    expect(source).toContain("release-two");
+    for (const tab of ["source", "config", "logs"] as const) {
+      const page = render(tab, workspace, data);
+      const status = 'data-ops-guide-action="application_generations"';
+      expect(page.split(status)).toHaveLength(2);
+      expect(page.indexOf("构建与发布")).toBeLessThan(page.indexOf(status));
+      expect(page.indexOf(status)).toBeLessThan(page.indexOf("ops-application-page__tabs"));
+      expect(page).toContain("ops-runtime-generations");
+      expect(page.includes("ops-application-logs-panel")).toBe(tab === "logs");
+    }
+    const html = render("logs", workspace, data);
+    expect(html).toContain("ops-runtime-generations");
+    expect(html.indexOf('data-ops-guide-action="application_generations"')).toBeLessThan(
+      html.indexOf("ops-runtime-generations"),
     );
-    expect(markup).toContain("iquji-settings-section ops-variable-settings");
-    expect(markup).toContain("iquji-surface ops-variable-empty-card");
-    expect(markup).not.toContain("ops-section-panel");
+    expect(html.indexOf("ops-runtime-generations")).toBeLessThan(
+      html.indexOf("ops-application-logs-panel"),
+    );
   });
 });

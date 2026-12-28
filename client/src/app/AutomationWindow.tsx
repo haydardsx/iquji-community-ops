@@ -14,10 +14,10 @@ import { useI18n } from "@/shared/i18n";
 import { actionGuideActive } from "@/shared/tutorial/action-guide-state";
 import {
   awaitUI,
-  ensureAutomationFormTarget,
   jenkinsAutomationParent,
   navigateAutomationPage,
   pause,
+  prepareAutomationForm,
   visibleDialog,
 } from "./automation-navigation";
 import { router } from "./router";
@@ -81,7 +81,7 @@ async function operate(ticket: Ticket, pages: Pages) {
     return state(ticket.clientId, pages);
   }
   if (name === "form_open") {
-    const application = ensureAutomationFormTarget(a.target);
+    const application = await prepareAutomationForm(a.target);
     const open = liveControls.openers.get(a.target);
     if (!open) throw Error("AUTOMATION_FORM_UNAVAILABLE");
     const id = a.target.split("/")[0];

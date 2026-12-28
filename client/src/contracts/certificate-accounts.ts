@@ -18,6 +18,6 @@ export type CertificateAccountInput = z.infer<typeof certificateAccountInputSche
 
 /** Let's Encrypt 允许无联系邮箱的账户；其他签发机构沿用必填规则。 */
 export function certificateAccountEmailRequired(config: Record<string, unknown>) {
-  const provider = String(config.provider ?? (config.directoryUrl ? "custom" : "letsencrypt"));
+  const provider = String(config.provider ?? "");
   return !["letsencrypt", "letsencrypt-staging"].includes(provider);
 }

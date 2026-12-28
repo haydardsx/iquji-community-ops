@@ -21,6 +21,9 @@ func validateTemplatePluginStep(state domain.State, step domain.Object) (bool, e
 	if instance == nil {
 		return false, nil
 	}
+	if pluginRequiresApproval(instance) {
+		return false, errors.New("PLUGIN_PERMISSION_REQUIRED")
+	}
 	if instance["serverId"] != step["serverId"] || instance["pluginId"] != manifest.ID || instance["packageId"] != pkg["id"] || instance["version"] != manifest.Version {
 		return false, errors.New("APPLICATION_TEMPLATE_INSTANCE_NOT_READY")
 	}
@@ -34,4 +37,46 @@ func validateTemplatePluginStep(state domain.State, step domain.Object) (bool, e
 		return true, pluginDependencies(state, stringValue(step["serverId"]), manifest)
 	}
 	return false, nil
+}
+
+// 在任何安装和发布动作前重新核对原确认范围，不将排队期间修改过的主机当作原目标。
+func validateTemplateTargets(s domain.State, task domain.Task, plan domain.Object) error {
+	stored := findTask(s.Tasks, task.ID)
+	asset := findObject(s.ApplicationAssets, task.TargetID)
+	if stored == nil || stored.Action != task.Action || stored.TargetKind != task.TargetKind || stored.TargetID != task.TargetID ||
+		routeRevision(stored.Payload["plan"]) != routeRevision(plan) || asset == nil || asset["projectId"] != plan["projectId"] {
+		return errors.New("APPLICATION_TEMPLATE_PREVIEW_CHANGED")
+	}
+	hosts := map[string]domain.Object{}
+	for _, expected := range objectSlice(plan["servers"]) {
+		server := findObject(s.Servers, stringValue(expected["id"]))
+		metrics := serverRuntimeMetrics(server)
+		if server == nil || !serverAvailableToProject(server, stringValue(plan["projectId"])) ||
+			expected["clusterId"] != metrics["swarmClusterId"] || expected["nodeId"] != metrics["swarmNodeId"] ||
+			expected["connectionRevision"] != inventoryConnection(server) {
+			return errors.New("APPLICATION_TEMPLATE_PREVIEW_CHANGED")
+		}
+		if metrics["ssh"] != true || metrics["docker"] != true {
+			return errors.New("APPLICATION_TEMPLATE_SERVER_NOT_READY")
+		}
+		hosts[stringValue(expected["id"])] = metrics
+	}
+	// 复用已运行的提供者不会经过安装探测，必须在每个写入步骤前检查整个已确认环境。
+	for _, step := range objectSlice(plan["plugins"]) {
+		metrics := hosts[stringValue(step["serverId"])]
+		if metrics == nil {
+			return errors.New("APPLICATION_TEMPLATE_PREVIEW_CHANGED")
+		}
+		if step["role"] == "runtime" && !templateManagerAvailable(metrics) {
+			return errors.New("PLUGIN_SWARM_MANAGER_REQUIRED")
+		}
+		manifest, err := pluginManifest(objectMapFromAny(step["packageSnapshot"]))
+		if err != nil {
+			return err
+		}
+		if err := templatePluginEnvironment(metrics, manifest); err != nil {
+			return err
+		}
+	}
+	return nil
 }

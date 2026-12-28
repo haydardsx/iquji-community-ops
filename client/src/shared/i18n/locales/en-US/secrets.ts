@@ -1,6 +1,10 @@
 import type { zhCNSecrets } from "../zh-CN/secrets";
 
 export const enUSSecrets: { [K in keyof typeof zhCNSecrets]: string } = {
+  "secrets.basicInfo": "Basic information",
+  "secrets.credentialMeta": "CREDENTIAL",
+  "secrets.usageBound": "BOUND",
+  "secrets.readOnlyMetadata": "Read-only metadata",
   "secrets.technicalDetails": "Technical details",
   "secrets.usageTitle": "Used by",
   "secrets.chooseTags": "Select one or more tags",
@@ -28,6 +32,14 @@ export const enUSSecrets: { [K in keyof typeof zhCNSecrets]: string } = {
   "secrets.tagFilterSummary": "Showing {count} credentials under this tag.",
   // Secret Management
   "secrets.credentialValue": "Credential value",
+  "secrets.createNamePlaceholder": "e.g., Production Gateway SSH Key",
+  "secrets.createValuePlaceholder": "Paste a private key, password, or access token...",
+  "secrets.detectedSshKey": "SSH private key detected",
+  "secrets.detectedToken": "Access token detected",
+  "secrets.supportedFormats": "Supports",
+  "secrets.characters": "characters",
+  "secrets.multiSelectHint": "Multiple",
+  "secrets.createRemarkPlaceholder": "Add purpose, environment, or rotation notes (optional)",
   "secrets.emptyRegistryDesc":
     "Add a registry password or token, then select it in a Git application’s release settings.",
   "secrets.sectionRegistryApps": "Applications publishing images",

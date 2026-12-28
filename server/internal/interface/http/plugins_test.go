@@ -22,7 +22,7 @@ func TestPluginRoutesRegisteredAndStrict(t *testing.T) {
 	for _, test := range []struct {
 		method, path, body string
 		status             int
-	}{{"GET", "/platform/plugins", "", 200}, {"GET", "/platform/plugin-instances", "", 200}, {"POST", "/servers/example/plugins/operations", `{"action":"start_plugin","extra":true}`, 400}, {"POST", "/servers/example/plugins/operations", `{"action":"start_plugin"}{}`, 400}} {
+	}{{"GET", "/platform/plugins", "", 200}, {"GET", "/platform/home/cards", "", 200}, {"GET", "/platform/plugin-instances", "", 200}, {"POST", "/servers/example/plugins/operations", `{"action":"start_plugin","extra":true}`, 400}, {"POST", "/servers/example/plugins/operations", `{"action":"start_plugin"}{}`, 400}} {
 		request := httptest.NewRequest(test.method, test.path, strings.NewReader(test.body))
 		request.Header.Set("Content-Type", "application/json")
 		response := httptest.NewRecorder()

@@ -445,6 +445,9 @@ func (r *Runtime) executeRestoreTask(ctx context.Context, task domain.Task) (sum
 	}
 	filteredPayload := filterBackupPayload(opened.Payload, selected, payload.Options.IncludeLogsAndAudit)
 	plan := buildRestoreObjectPlan(current, filteredPayload, selected, payload.UploadID, r.Config.StateDir)
+	if plan.outputError != nil {
+		return "", plan.outputError
+	}
 	if payload.Options.ConflictPolicy == domain.RestoreConflictAbortOnConflict && len(plan.conflicts) > 0 {
 		return "", errors.New("RESTORE_CONFLICTS_PRESENT")
 	}

@@ -26,10 +26,28 @@ export const enUSOperations = {
 
   "operations.error.FRP_GATEWAY_SERVER_NOT_FOUND":
     "The selected gateway server no longer exists. Choose another gateway.",
-  "operations.error.FRP_GATEWAY_CLUSTER_MISMATCH":
-    "The tunnel server and gateway are not in the same available Swarm cluster. Review cluster membership under the shared environment.",
-  "operations.error.FRP_GATEWAY_NETWORK_MISMATCH":
-    "The tunnel server and gateway do not share the required overlay network. Review the network before retrying.",
+  "operations.error.FRPS_CONTAINER_REPLACE_FAILED":
+    "Could not replace the FRPS container. Check its state on the server.",
+  "operations.error.FRPS_CONTAINER_ACTIVATION_FAILED":
+    "Could not start the FRPS container. Check for port conflicts.",
+  "operations.error.FRPS_CONTAINER_NOT_READY":
+    "The FRPS container is not ready. Check the instance status.",
+  "operations.error.FRPS_CONTAINER_DEACTIVATION_FAILED":
+    "Could not stop the FRPS container. Check the tunnel and container status.",
+  "operations.error.FRPS_CONTAINER_CONFLICT":
+    "Multiple FRPS containers were found. Check the target server.",
+  "operations.error.FRPS_CONTAINER_PROBE_FAILED":
+    "Could not read the FRPS container status. Check Docker and retry.",
+  "operations.error.FRPS_CONTAINER_STATE_UNSUPPORTED":
+    "The current FRPS container state does not allow this action.",
+  "operations.error.FRPS_CONTAINER_OWNERSHIP_MISMATCH":
+    "A container with this name does not belong to this FRPS instance. Check the server.",
+  "operations.error.FRPS_CONTAINER_CREATE_FAILED":
+    "Could not create the FRPS container. Check Docker and port availability.",
+  "operations.error.FRPS_CONTAINER_POST_INSTALL_PROBE_FAILED":
+    "Could not verify the FRPS container after installation. Check the instance again.",
+  "operations.error.FRPS_CONTAINER_REMOVE_FAILED":
+    "Could not remove the FRPS container. Check the instance status.",
   "operations.error.FRP_GATEWAY_CERTIFICATE_NOT_READY":
     "The HTTPS certificate is not valid or does not include the selected gateway. Complete issuance and distribution in the certificate plugin.",
   "operations.error.FRP_GATEWAY_CERTIFICATE_MISMATCH":
@@ -82,6 +100,13 @@ export const enUSOperations = {
   "operations.error.APPLICATION_HAS_DEPLOYMENTS":
     "This application still has deployments. Remove them before deleting the application.",
   "operations.error.APPLICATION_NAME_INVALID": "Enter a valid application name.",
+  "operations.error.ASSET_REFERENCE_BLOCKED":
+    "Release the following bindings in the owning plugin first.",
+  "operations.error.SECRET_ASSET_STILL_BOUND": "Remove server or source credential bindings first.",
+  "operations.error.APPLICATION_TEMPLATE_PROVIDER_REQUIRED":
+    "Select providers for deployment and any required build steps in the template.",
+  "operations.error.PLUGIN_PACKAGE_IN_USE":
+    "Stop affected instances and check dependencies, references and active tasks first.",
   "operations.error.APPLICATION_PROJECT_CHANGE_REQUIRES_NO_DEPLOYMENTS":
     "An application with deployments cannot move to another project.",
   "operations.error.APPLICATION_TEMPLATE_BINDING_INVALID":
@@ -118,11 +143,83 @@ export const enUSOperations = {
     "The server is not ready. Check its connection and the plugin instances required by the template.",
   "operations.error.DEPLOYMENT_INPUT_INVALID":
     "The deployment is invalid. Check its application, name and configuration.",
+  "operations.preview.serverReason": "Server “{target}” — {message}",
+  "operations.preview.blocked":
+    "Release checks failed. Review the deployment configuration and try again.",
+  "operations.error.APPLICATION_DEPLOYMENT_MANAGER_REQUIRED":
+    "Select a target server in Services. For Swarm, also select a manager in Swarm runtime.",
+  "operations.error.APPLICATION_NOT_DEPLOYED": "No services have been deployed yet.",
+  "operations.error.APPLICATION_REMOTE_QUERY_FAILED":
+    "Unable to read service status. Check the deployment server connection.",
+  "operations.error.APPLICATION_LOG_READ_FAILED":
+    "Unable to read logs. Check the logging driver and the deployment server connection.",
+  "operations.error.APPLICATION_RUNTIME_UNKNOWN":
+    "Unable to verify runtime status. Check the deployment server connection.",
+  "operations.error.APPLICATION_GENERATION_ACTIVE":
+    "The current version is still in use and cannot be removed.",
+  "operations.error.APPLICATION_GENERATION_NOT_FOUND":
+    "Version not found. Refresh the runtime status.",
+  "operations.error.APPLICATION_GENERATION_OPERATION_ACTIVE":
+    "An operation is in progress for this version. Try again later.",
+  "operations.error.APPLICATION_GENERATION_CLEANUP_REQUIRED":
+    "In Actual Runtime State, confirm that the previous version is no longer receiving requests before cleaning it up.",
+  "operations.error.APPLICATION_GENERATION_PENDING":
+    "A release is unfinished. In Actual Runtime State, resume the release or clean up the pending version.",
+  "operations.error.APPLICATION_RUNTIME_CHECK_REQUIRED":
+    "Unable to verify remote services. Check the deployment server connection and refresh the runtime status.",
+  "operations.error.APPLICATION_DOCKER_SINGLE_SERVER_REQUIRED":
+    "Single-host Docker requires one server. In Services, select the same target server for all services.",
+  "operations.error.APPLICATION_DEPLOYMENT_NODE_REQUIRED":
+    "In Services, select a target server for each service and save your changes.",
+  "operations.error.APPLICATION_SERVICE_CONFIG_INVALID":
+    "In Services, add at least one service and check the service names and target servers.",
+  "operations.error.APPLICATION_SERVICE_NAME_INVALID":
+    "In Services, check that service names and IDs are valid and unique.",
+  "operations.error.APPLICATION_SERVER_NOT_AVAILABLE_TO_PROJECT":
+    "The selected server is unavailable to this project. Select another server.",
+  "operations.error.APPLICATION_RUNTIME_KIND_INVALID":
+    "In Deployment plan, select single-host Docker or a Swarm cluster.",
+  "operations.error.APPLICATION_SOURCE_KIND_INVALID":
+    "The application source does not match its configuration. Check the source in Deployment plan.",
+  "operations.error.APPLICATION_DEPLOYMENT_CONFIG_REQUIRED":
+    "Configure and save the deployment plan first.",
+  "operations.error.APPLICATION_DEPLOYMENT_CONFIG_INVALID":
+    "The deployment configuration contains unsupported fields. Refresh and edit it again.",
+  "operations.error.APPLICATION_DEPLOYMENT_LOCATION_CHANGED":
+    "The deployment location changed. Refresh and verify the target server before retrying.",
+  "operations.error.APPLICATION_RUNTIME_UNINSTALL_REQUIRED":
+    "This deployment still has remote services. Uninstall them before changing the deployment method, moving the deployment or deleting it.",
+  "operations.error.APPLICATION_CONTAINER_CONFIG_INVALID":
+    "Check the ports, mounts and commands in Container.",
+  "operations.error.APPLICATION_SWARM_CONFIG_INVALID":
+    "Check the deployment method and Swarm runtime settings. Single-host Docker does not support Swarm settings.",
+  "operations.error.APPLICATION_SWARM_NAME_INVALID":
+    "Check the overlay network name in Swarm runtime.",
+  "operations.error.APPLICATION_REPLICAS_INVALID":
+    "In Swarm runtime, set a positive integer replica count for each existing service.",
+  "operations.error.APPLICATION_UPDATE_STRATEGY_INVALID":
+    "Check the Swarm update policy and set the update order to start-first.",
   "operations.error.DEPLOYMENT_MANAGER_NOT_AVAILABLE_TO_PROJECT":
     "The deployment manager is not available to this project. Select another server.",
   "operations.error.DEPLOYMENT_MANAGER_NOT_FOUND":
     "The deployment manager was not found. Select it again.",
-  "operations.error.DEPLOYMENT_MANAGER_REQUIRED": "Select a manager for the deployment cluster.",
+  "operations.error.APPLICATION_READINESS_INVALID":
+    "Check the HTTP path, ports and expected status codes.",
+  "operations.error.APPLICATION_READINESS_REQUIRED":
+    "Dual-generation releases require a service health check.",
+  "operations.error.APPLICATION_RELEASE_STRATEGY_INVALID":
+    "Select a maintenance or dual-generation release.",
+  "operations.error.APPLICATION_COEXISTENCE_INVALID":
+    "Specify whether the two versions may run together.",
+  "operations.error.APPLICATION_COEXISTENCE_REQUIRED":
+    "Confirm that both versions can run together and data migrations are backward compatible.",
+  "operations.error.APPLICATION_CONTINUOUS_VOLUME_UNSUPPORTED":
+    "Select a maintenance release when using persistent volumes.",
+  "operations.error.APPLICATION_CONTINUOUS_PORT_UNSUPPORTED":
+    "Dual-generation releases only support unpublished HTTP ports.",
+  "operations.error.DEPLOYMENT_MANAGER_NOT_IN_SERVICES":
+    "The manager must be one of the servers selected for services.",
+  "operations.error.DEPLOYMENT_MANAGER_REQUIRED": "Select a manager in Swarm runtime.",
   "operations.error.DEPLOYMENT_MANAGER_ROLE_REQUIRED":
     "The deployment plugin cannot manage this cluster. Check its cluster role in Server Environment.",
   "operations.error.DEPLOYMENT_MANAGER_SSH_UNAVAILABLE":
@@ -148,7 +245,8 @@ export const enUSOperations = {
     "The deployment server is not available to this project. Select another server.",
   "operations.error.DEPLOYMENT_SERVER_NOT_FOUND":
     "The deployment server was not found. Select it again.",
-  "operations.error.DEPLOYMENT_SERVER_REQUIRED": "Select a deployment server for the service slot.",
+  "operations.error.DEPLOYMENT_SERVER_REQUIRED":
+    "In Services, select a target server and save your changes.",
   "operations.error.DEPLOYMENT_SERVER_SSH_UNAVAILABLE":
     "SSH is unavailable on the deployment server. Check its connection and key.",
   "operations.error.DEPLOYMENT_SERVER_DOCKER_UNAVAILABLE":
@@ -174,15 +272,15 @@ export const enUSOperations = {
     "Published ports must be between 1 and 65535. Leave empty to unpublish.",
   "operations.action.adopt_server_deployment": "Adopt deployment",
   "operations.error.DEPLOYMENT_REVISION_CONFLICT":
-    "The remote deployment has changed. Open Actions → Managed deployments, refresh discovery and review the latest revision before adopting it.",
+    "The remote deployment has changed. Open Project deployments → Server inventory, refresh discovery and review the latest revision before adopting it.",
   "operations.error.DEPLOYMENT_ROUTE_CONFLICT":
     "Ops could not verify the current route on the gateway. Check for other route operations, then refresh discovery and review the gateway rules.",
   "operations.error.DEPLOYMENT_PROJECT_CONFLICT":
     "The selected project conflicts with the existing deployment. Check the project name, application ID and cluster.",
   "operations.error.DEPLOYMENT_BINDINGS_REQUIRED":
-    "Review the missing items in Actions → Managed deployments, connect the required nodes and complete the bindings in the application configuration.",
+    "Review the missing items in Project deployments → Server inventory, connect the required nodes and complete the bindings in the application configuration.",
   "operations.error.DEPLOYMENT_DISCOVERY_FAILED":
-    "Deployment discovery failed. Check the server connection and refresh discovery in Actions → Managed deployments.",
+    "Deployment discovery failed. Check the server connection and refresh discovery in Project deployments → Server inventory.",
   "operations.error.DEPLOYMENT_INVENTORY_UNAVAILABLE":
     "Ops could not read the Swarm status. Check Docker on the server and the SSH deployment credential.",
   "operations.error.DEPLOYMENT_INVENTORY_INCOMPLETE":
@@ -267,13 +365,16 @@ export const enUSOperations = {
   "operations.action.uninstall_frps": "Uninstall FRPS tunnel server",
   "operations.action.install_jenkins": "Install Jenkins runner",
   "operations.action.uninstall_jenkins": "Uninstall Jenkins runner",
-  "operations.action.install_monitoring_agent": "Install monitoring Agent",
+  "operations.action.install_monitoring_agent": "Enable monitoring",
   "operations.action.uninstall_monitoring_agent": "Uninstall monitoring Agent",
   "operations.action.request_jenkins_release": "Build and release",
   "operations.action.start_application": "Start application",
   "operations.action.stop_application": "Stop application",
   "operations.action.restart_application": "Restart application",
   "operations.action.uninstall_application": "Uninstall application",
+  "operations.action.save_gateway_route": "Save gateway draft",
+  "operations.action.apply_gateway_route": "Publish gateway route",
+  "operations.action.delete_gateway_route": "Delete gateway route",
   "operations.action.apply_route": "Publish route",
   "operations.action.apply_domain_redirect": "Publish redirect",
   "operations.action.remove_domain_redirect": "Revoke and remove",
@@ -296,7 +397,13 @@ export const enUSOperations = {
   "operations.error.MONITORING_AGENT_INSTALLATION_INCOMPLETE":
     "The monitoring Agent installation is incomplete. Check the existing installation on the server.",
   "operations.error.MONITORING_AGENT_NOT_INSTALLED":
-    "The monitoring Agent is not installed. Enable server monitoring first.",
+    "The monitoring Agent is not installed. Select “Enable monitoring” first.",
+  "operations.error.MONITORING_AGENT_SERVER_MISMATCH":
+    "The Agent belongs to a different server. Check the selected server and Agent ownership.",
+  "operations.error.MONITORING_AGENT_REPORT_INVALID":
+    "Cannot verify the Agent report. Check its server ID and sample time.",
+  "operations.error.MONITORING_AGENT_REPORT_UNAVAILABLE":
+    "Cannot read the Agent report. Check the monitoring service on the server and retry.",
   "operations.error.MONITORING_AGENT_PLATFORM_PROBE_FAILED":
     "Cannot identify the server platform. Check SSH connectivity and probe again.",
   "operations.error.MONITORING_AGENT_PLATFORM_UNSUPPORTED":
@@ -304,7 +411,7 @@ export const enUSOperations = {
   "operations.error.MONITORING_AGENT_SERVICE_CHANGE_FAILED":
     "Cannot change the monitoring service state. Check its server logs and retry.",
   "operations.error.MONITORING_AGENT_SERVICE_NOT_ACTIVE":
-    "The monitoring service is not running. Start it in server monitoring and retry.",
+    "The monitoring service is not running normally. Check its status on the server and retry.",
   "operations.error.MONITORING_AGENT_SERVICE_OWNERSHIP_INVALID":
     "The monitoring service differs from the OPS registration. Verify the existing server service first.",
   "operations.error.MONITORING_AGENT_SERVICE_PROBE_FAILED":
@@ -329,6 +436,18 @@ export const enUSOperations = {
     "Configure the certificate instance with a valid signing account first.",
   "operations.error.CERTIFICATE_ACCOUNT_REQUIRED":
     "Select a saved signing account for the certificate instance, then run preflight again.",
+  "operations.error.DOMAIN_SERVER_IDS_INVALID": "Select valid target servers.",
+  "operations.error.DOMAIN_SERVER_NOT_FOUND":
+    "The selected server is unavailable. Select another server.",
+  "operations.error.DOMAIN_NOT_FOUND": "Domain not found. Refresh the domain list.",
+  "operations.error.SERVER_REFERENCED_BY_DOMAIN":
+    "Remove this server from its associated domains first.",
+  "operations.error.CERTIFICATE_LOCAL_ENTRY_REQUIRED":
+    "Choose a signing instance on the same server as the HTTP-01 validation entrypoint.",
+  "operations.error.TRAEFIK_NETWORK_INVALID":
+    "Check the driver and ownership of the dedicated gateway Docker bridge network.",
+  "operations.error.CERTIFICATE_DOMAIN_SERVER_REQUIRED":
+    "In Domains, associate every domain on this certificate with the current HTTP-01 validation server.",
   "operations.error.CERTIFICATE_GATEWAY_UNAVAILABLE":
     "The gateway is unavailable. Check its connection and health in instance details.",
   "operations.error.CERTIFICATE_SSH_UNAVAILABLE":

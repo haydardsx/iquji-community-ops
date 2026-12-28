@@ -42,7 +42,7 @@ func TestOlderBrokersCannotReceiveDeploymentMaterials(t *testing.T) {
 	for _, version := range []string{"", "v8-jenkins-2.568.1", "v11-jenkins-2.568.1", "v15-jenkins-2.568.1", "v16-jenkins-2.568.1"} {
 		state := domain.EmptyState()
 		state.Servers = []domain.Object{readinessServer("build", domain.Object{"jenkinsBundleVersion": version})}
-		plan := domain.Object{"buildServerId": "build", "deploymentManagerServerId": "build"}
+		plan := domain.Object{"runtimeKind": "swarm", "buildServerId": "build", "deploymentManagerServerId": "build"}
 		if _, err := runtime.trustedJenkinsMaterials(ctx, state, plan); err == nil || err.Error() != "JENKINS_APPLICATION_BUNDLE_UPDATE_REQUIRED" {
 			t.Fatalf("未阻止旧版运行包下发材料 %q: %v", version, err)
 		}

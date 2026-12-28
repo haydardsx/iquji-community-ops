@@ -32,7 +32,7 @@ func TestVolumeDeclarationsRejectDuplicateAndEquivalentPaths(t *testing.T) {
 
 func TestVolumeClaimsPreventOtherApplicationsClaimingSamePhysicalName(t *testing.T) {
 	state := domain.EmptyState()
-	state.ApplicationDeploymentConfigs = []domain.Object{{"applicationId": "app-foo-bar", "swarmRuntime": domain.Object{"volumes": []domain.Object{{"name": "store", "target": "/data"}}}}}
+	state.ApplicationDeploymentConfigs = []domain.Object{{"applicationId": "app-foo-bar", "containerConfig": domain.Object{"volumes": []domain.Object{{"name": "store", "target": "/data"}}}}}
 	if err := validateVolumeClaims(state, "app", domain.Object{"volumes": []domain.Object{{"name": "store", "target": "/data"}}}); err != nil {
 		t.Fatal(err)
 	}
@@ -41,11 +41,11 @@ func TestVolumeClaimsPreventOtherApplicationsClaimingSamePhysicalName(t *testing
 	}
 	candidate := domain.Object{"volumes": []domain.Object{{"name": "bar-store", "target": "/data"}}}
 	app := domain.Object{"id": "app-foo", "projectId": domain.BuiltinProjectID}
-	if err := normalizeApplicationConfiguration(state, app, domain.Object{"swarmRuntime": domain.CloneObject(candidate), "placement": domain.Object{}}, false); err == nil || err.Error() != "APPLICATION_VOLUME_SOURCE_CONFLICT" {
+	if err := normalizeApplicationConfiguration(state, app, domain.Object{"runtimeKind": "swarm", "containerConfig": domain.CloneObject(candidate)}, false); err == nil || err.Error() != "APPLICATION_VOLUME_SOURCE_CONFLICT" {
 		t.Fatalf("configuration save got %v", err)
 	}
 	state.Applications = []domain.Object{app}
-	state.ApplicationDeploymentConfigs = append(state.ApplicationDeploymentConfigs, domain.Object{"applicationId": "app-foo", "sourceConfig": domain.Object{"provider": "image", "image": "example:1"}, "swarmRuntime": domain.CloneObject(candidate)})
+	state.ApplicationDeploymentConfigs = append(state.ApplicationDeploymentConfigs, domain.Object{"runtimeKind": "swarm", "applicationId": "app-foo", "sourceConfig": domain.Object{"provider": "image", "image": "example:1"}, "containerConfig": domain.CloneObject(candidate)})
 	if _, err := applicationReleaseConfig(state, "app-foo", nil); err == nil || err.Error() != "APPLICATION_VOLUME_SOURCE_CONFLICT" {
 		t.Fatalf("release preview got %v", err)
 	}

@@ -1,18 +1,5 @@
 [
   {
-    "name": "server_shared_environment",
-    "description": "查询指定服务器共享容器环境、集群成员、使用者与维护影响；不执行安装或维护",
-    "fields": [
-      "target"
-    ],
-    "required": [
-      "target"
-    ],
-    "confirm": false,
-    "guide": true,
-    "group": "data"
-  },
-  {
     "name": "plugin_packages",
     "description": "查询插件包及版本、权限、动作声明",
     "fields": [
@@ -56,8 +43,54 @@
     "group": "operations"
   },
   {
+    "name": "plugin_asset_read",
+    "description": "读取精确目标的公开资产资料，target 为 project、application、server 或 domain 加冒号和资产标识",
+    "fields": [
+      "target"
+    ],
+    "required": [
+      "target"
+    ],
+    "confirm": false,
+    "guide": true,
+    "exactTarget": true,
+    "group": "data"
+  },
+  {
+    "name": "plugin_enable_package",
+    "description": "启用指定版本或重新注册已移除的随包制品，不创建实例或授权",
+    "fields": [
+      "target",
+      "requestKey"
+    ],
+    "required": [
+      "target",
+      "requestKey"
+    ],
+    "confirm": true,
+    "guide": true,
+    "exactTarget": true,
+    "group": "operations"
+  },
+  {
+    "name": "plugin_disable_package",
+    "description": "停用指定插件包，保留已停止实例及引用",
+    "fields": [
+      "target",
+      "requestKey"
+    ],
+    "required": [
+      "target",
+      "requestKey"
+    ],
+    "confirm": true,
+    "guide": true,
+    "exactTarget": true,
+    "group": "operations"
+  },
+  {
     "name": "plugin_remove_package",
-    "description": "删除无业务引用的外部插件包",
+    "description": "移除无占用的插件包，保留历史和远端资源",
     "fields": [
       "target",
       "requestKey"
@@ -72,7 +105,7 @@
   },
   {
     "name": "plugin_install",
-    "description": "安装插件；target 为服务器ID。重试失败安装时传原instance及相同package，沿用原配置与权限",
+    "description": "安装插件，target 为服务器 ID。签发实例须在 config.certificateAccountId 指定已创建的账户。重试安装时使用原 instance 和 package，沿用原配置与权限",
     "fields": [
       "target",
       "package",
@@ -93,7 +126,7 @@
   },
   {
     "name": "plugin_configure",
-    "description": "配置并批准实例权限插件；target 为服务器ID",
+    "description": "配置插件并批准实例权限，target 为服务器 ID。签发实例须在 config.certificateAccountId 指定已创建的账户",
     "fields": [
       "target",
       "instance",
@@ -148,7 +181,7 @@
   },
   {
     "name": "plugin_upgrade",
-    "description": "升级且失败回退插件；target 为服务器ID",
+    "description": "升级插件，失败时回退，target 为服务器 ID。签发实例须保留原 config.certificateAccountId",
     "fields": [
       "target",
       "instance",
@@ -186,7 +219,7 @@
   },
   {
     "name": "plugin_invoke",
-    "description": "调用已声明且授权的动作插件；target 为服务器ID",
+    "description": "调用实例已授权的插件动作，target 为服务器 ID，实例绑定的资产需分别授予 plugin_asset_read",
     "fields": [
       "target",
       "instance",
@@ -219,7 +252,7 @@
   },
   {
     "name": "template_install_preview",
-    "description": "预览模板组合安装，target 为应用资产 ID；服务器另需 plugin_install 授权",
+    "description": "预览模板组合安装，target 为应用资产 ID。服务器另需 plugin_install，含复用实例在内的资产绑定另需 plugin_asset_read",
     "fields": [
       "target",
       "template",
@@ -236,7 +269,7 @@
   },
   {
     "name": "template_install",
-    "description": "按预览修订安装插件并创建独立部署；支持原操作恢复",
+    "description": "按预览修订安装模板，另需批准目标服务器和绑定资产，执行提供者动作需 plugin_invoke。支持原操作恢复",
     "fields": [
       "target",
       "template",

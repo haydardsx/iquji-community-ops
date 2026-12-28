@@ -1,7 +1,7 @@
-import { IqujiButton } from "@iquji-community/web-component";
-import { IqujiIcon } from "@iquji-community/web-icons";
+import { IqujiBadge, IqujiButton } from "@iquji-community/web-component";
 import { useI18n } from "@/shared/i18n";
 import { OperationActivityDot } from "@/shared/operations/activity";
+import { OpsIcon as IqujiIcon } from "@/shared/ui/ops-icon";
 import type { SystemHealthSummary } from "../monitoring-utils";
 
 export type MonitoringTabKey = "projects" | "servers" | "swarm";
@@ -25,7 +25,7 @@ export function MonitoringStatCards({
 
   const serverTone = hasServerOrProbeIssue
     ? "warning"
-    : summary.onlineServers > 0
+    : summary.onlineServers > 0 && allAgentsOnline
       ? "success"
       : "neutral";
 
@@ -46,7 +46,7 @@ export function MonitoringStatCards({
               scope={{ pluginId: "iquops-deploy", targetKind: "application" }}
             />
           </span>
-          <span className="ops-stat-modern__icon">
+          <span className="ops-stat-modern__icon" data-tone="info">
             <IqujiIcon decorative name="boxes" size={16} />
           </span>
         </div>
@@ -55,9 +55,10 @@ export function MonitoringStatCards({
           <span className="ops-stat-modern__unit">/ {summary.totalProjects}</span>
         </div>
         <div className="ops-stat-modern__footer">
-          <span
-            className="ops-status-dot"
-            data-tone={summary.runningProjects > 0 ? "success" : "neutral"}
+          <IqujiBadge
+            variant="dot"
+            aria-hidden="true"
+            tone={summary.runningProjects > 0 ? "success" : "neutral"}
           />
           <span className="ops-stat-modern__desc">
             {summary.runningProjects} {t("state.running")} · {summary.idleProjects}{" "}
@@ -79,7 +80,7 @@ export function MonitoringStatCards({
             {t("monitoring.serversAndProbesTitle")}
             <OperationActivityDot scope={{ navigation: "servers" }} />
           </span>
-          <span className="ops-stat-modern__icon" data-alert={hasServerOrProbeIssue || undefined}>
+          <span className="ops-stat-modern__icon" data-tone={serverTone}>
             <IqujiIcon decorative name="server" size={16} />
           </span>
         </div>
@@ -90,10 +91,7 @@ export function MonitoringStatCards({
           </span>
         </div>
         <div className="ops-stat-modern__footer">
-          <span
-            className={`ops-status-dot ${!hasServerOrProbeIssue && summary.onlineServers > 0 ? "ops-status-dot--pulse" : ""}`}
-            data-tone={serverTone}
-          />
+          <IqujiBadge variant="dot" aria-hidden="true" tone={serverTone} />
           <span className="ops-stat-modern__desc">
             {summary.unknownServers > 0
               ? t("monitoring.serversUnverifiedSummary", {
@@ -135,7 +133,7 @@ export function MonitoringStatCards({
             {t("monitoring.swarmCluster")}
             <OperationActivityDot scope={{ action: "docker_swarm" }} />
           </span>
-          <span className="ops-stat-modern__icon">
+          <span className="ops-stat-modern__icon" data-tone="neutral">
             <IqujiIcon decorative name="container" size={16} />
           </span>
         </div>
@@ -148,9 +146,10 @@ export function MonitoringStatCards({
           </span>
         </div>
         <div className="ops-stat-modern__footer">
-          <span
-            className="ops-status-dot"
-            data-tone={
+          <IqujiBadge
+            variant="dot"
+            aria-hidden="true"
+            tone={
               summary.swarmStatus === "ready"
                 ? "success"
                 : summary.swarmStatus === "not_enabled"

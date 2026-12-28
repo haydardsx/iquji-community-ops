@@ -326,7 +326,7 @@ func stateObjectIDs(state domain.State) map[string]bool {
 	groups := [][]domain.Object{
 		state.Servers, state.ServerRoles, state.PluginPackages, state.PluginInstances, state.SecretTags, state.SecretAssets, state.Domains, state.Certificates, state.CertificateAccounts,
 		state.Resolvers, state.Ingresses, state.MonitoringAgents, state.Projects, state.Applications,
-		state.ApplicationInstances, state.ApplicationDeploymentConfigs, state.Routes,
+		state.ApplicationInstances, state.ApplicationDeploymentConfigs,
 		state.ReleasePlans, state.BuildLogs, state.RuntimeLogStreams, state.JenkinsReleaseRuns,
 		state.HealthSnapshots, state.MetricSamples, state.MetricAggregates, state.SwarmSnapshots,
 		state.BackupRestoreJobs, state.ApplicationAssets,
@@ -340,6 +340,9 @@ func stateObjectIDs(state domain.State) map[string]bool {
 	}
 	for _, tunnel := range state.FrpTunnels {
 		result[tunnel.ID] = true
+	}
+	for _, route := range state.GatewayRoutes {
+		result[route.ID] = true
 	}
 	for _, task := range state.Tasks {
 		result[task.ID] = true

@@ -54,16 +54,6 @@ func (r *Runtime) checkedApplicationManager(ctx context.Context, applicationID s
 	if manager == stringValue(nextManager) || manager == "" && location == nil {
 		return manager, nil
 	}
-	if manager == "" && stringValue(nextManager) == stringValue(location["deploymentManagerServerId"]) {
-		snapshot, err := r.ApplicationRuntime(ctx, applicationID)
-		if err != nil {
-			return manager, err
-		}
-		if snapshot.Availability == "unavailable" {
-			return manager, errors.New("APPLICATION_RUNTIME_CHECK_REQUIRED")
-		}
-		return manager, nil
-	}
 	return manager, r.RefreshApplicationBeforeDelete(ctx, applicationID)
 }
 
@@ -84,6 +74,7 @@ func (r *Runtime) ApplicationRuntime(ctx context.Context, applicationID string) 
 	if err != nil {
 		return r.recordUnavailableApplicationRuntime(ctx, applicationID, err)
 	}
+	r.observeRuntimeHealth(queryCtx, input, &snapshot)
 	if err := r.observeAndRecordRuntime(ctx, queryCtx, input, snapshot); err != nil {
 		return ApplicationRuntimeSnapshot{}, err
 	}
@@ -118,9 +109,20 @@ func (r *Runtime) recordUnavailableApplicationRuntime(ctx context.Context, appli
 	return result, err
 }
 
+func applicationNotDeployed(err error) bool {
+	if err == nil {
+		return false
+	}
+	switch err.Error() {
+	case "APPLICATION_DEPLOYMENT_MANAGER_REQUIRED", "APPLICATION_DEPLOYMENT_NODE_REQUIRED", "APPLICATION_NOT_DEPLOYED":
+		return true
+	}
+	return false
+}
+
 func unavailableApplicationRuntime(err error) ApplicationRuntimeSnapshot {
 	availability, status := "unavailable", "unknown"
-	if err != nil && (err.Error() == "APPLICATION_DEPLOYMENT_MANAGER_REQUIRED" || err.Error() == "APPLICATION_NOT_DEPLOYED") {
+	if applicationNotDeployed(err) {
 		availability, status = "not_deployed", "not_deployed"
 	}
 	return ApplicationRuntimeSnapshot{Availability: availability, UnavailableReason: applicationUnavailableReason(err), Status: status, CheckedAt: domain.Now(), Services: []ApplicationServiceState{}}
@@ -146,7 +148,7 @@ func (r *Runtime) ApplicationServiceLogs(ctx context.Context, applicationID, ser
 	}
 	if err != nil {
 		result.Availability = "unavailable"
-		if err.Error() == "APPLICATION_DEPLOYMENT_MANAGER_REQUIRED" || err.Error() == "APPLICATION_NOT_DEPLOYED" {
+		if applicationNotDeployed(err) {
 			result.Availability = "not_deployed"
 		}
 		result.UnavailableReason = applicationUnavailableReason(err)
@@ -174,6 +176,19 @@ func (r *Runtime) executeApplicationServiceOperation(ctx context.Context, task d
 	}
 	operation := strings.TrimSuffix(task.Action, "_application")
 	removeVolumes, _ := task.Payload["removeVolumes"].(bool)
+	serviceSlotKey := stringValue(task.Payload["serviceSlotKey"])
+	executionInput := input
+	if serviceSlotKey != "" {
+		executionInput.Services = nil
+		for _, service := range input.Services {
+			if service.ServiceSlotKey == serviceSlotKey {
+				executionInput.Services = append(executionInput.Services, service)
+			}
+		}
+		if len(executionInput.Services) != 1 {
+			return "指定的服务槽位已不存在", errors.New("APPLICATION_SERVICE_SLOT_INVALID")
+		}
+	}
 	inputs := objectSlice(task.Payload["applicationInputs"])
 	if operation == "start" || operation == "restart" {
 		input.PreviousInputKeys = objectStringSlice(task.Payload["previousInputKeys"])
@@ -188,8 +203,16 @@ func (r *Runtime) executeApplicationServiceOperation(ctx context.Context, task d
 			}
 		}
 	}
-	r.appendRuntimeMessage(task, "swarm", operation, "info", "正在对受管 Swarm 服务执行 "+operation)
-	snapshot, executionErr := r.ApplicationRuntimeExecutor.Apply(ctx, input, operation, removeVolumes)
+	target := "受管 Swarm 服务"
+	if input.RuntimeKind == runtimeKindDocker {
+		target = "单机 Docker 容器"
+	}
+	scope := target
+	if serviceSlotKey != "" {
+		scope = "服务 " + executionInput.Services[0].ServiceName
+	}
+	r.appendRuntimeMessage(task, input.RuntimeKind, operation, "info", "正在对"+scope+"执行 "+operation)
+	snapshot, executionErr := r.ApplicationRuntimeExecutor.Apply(ctx, executionInput, operation, removeVolumes)
 	// 远端可能已经部分生效；使用独立有界上下文读取结果，不回写预测状态。
 	refreshCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 12*time.Second)
 	defer cancel()
@@ -232,7 +255,7 @@ func (r *Runtime) executeApplicationServiceOperation(ctx context.Context, task d
 			return "保存应用变量修订失败", err
 		}
 	}
-	return "受管 Swarm 服务操作已完成并验证", nil
+	return target + "操作已完成并验证", nil
 }
 
 func (r *Runtime) recordApplicationRuntime(ctx context.Context, applicationID string, snapshot ApplicationRuntimeSnapshot) error {
@@ -254,15 +277,15 @@ func (r *Runtime) recordApplicationRuntime(ctx context.Context, applicationID st
 			return nil
 		}
 		if snapshot.DeploymentManagerServerID != "" {
-			config := runtimeLocationConfig(app, findObjectBy(state.ApplicationDeploymentConfigs, "applicationId", applicationID))
+			config := findObjectBy(state.ApplicationDeploymentConfigs, "applicationId", applicationID)
 			if config["deploymentManagerServerId"] != snapshot.DeploymentManagerServerID {
 				return errors.New("APPLICATION_DEPLOYMENT_LOCATION_CHANGED")
 			}
-			if err := validateDeploymentLocation(app, config, snapshot.DeploymentClusterID, true); err != nil {
+			if err := validateDeploymentLocation(app, config, snapshot.DeploymentClusterID); err != nil {
 				return err
 			}
 			if len(snapshot.Services) > 0 {
-				app["deploymentLocation"] = domain.Object{"deploymentManagerServerId": snapshot.DeploymentManagerServerID, "deploymentClusterId": snapshot.DeploymentClusterID}
+				app["deploymentLocation"] = domain.Object{"runtimeKind": snapshot.RuntimeKind, "deploymentManagerServerId": snapshot.DeploymentManagerServerID, "deploymentClusterId": snapshot.DeploymentClusterID}
 			} else if snapshot.Availability == "not_deployed" {
 				active := applicationOperationActive(*state, applicationID)
 				if active == nil || active.Action != string(domain.TaskActionDeployApplication) && active.Action != string(domain.TaskActionRequestJenkinsRelease) {

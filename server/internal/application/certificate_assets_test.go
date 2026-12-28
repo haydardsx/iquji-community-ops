@@ -15,7 +15,7 @@ func TestManagedEntryRenameKeepsIdentityAndProtectsBindings(t *testing.T) {
 		state.Resolvers = []domain.Object{{"id": "resolver", "name": managedResolverName, "ingressId": "ingress"}}
 		state.Certificates = []domain.Object{{"id": "certificate", "name": "证书", "resolverId": "resolver", "issuer": "lets_encrypt", "challengeType": "http-01", "domains": []string{"app.example.test"}, "status": "valid"}}
 		state.Domains = []domain.Object{{"id": "domain", "name": "app.example.test", "certificateId": "certificate"}}
-		state.Routes = []domain.Object{{"id": "route", "lastApplied": domain.Object{"domains": []domain.Object{{"id": "domain", "certificateId": "certificate"}}}}}
+		state.GatewayRoutes = []domain.GatewayRoute{{ID: "route", ServerID: "server", Applied: domain.GatewayRouteRevision{Domains: []domain.Object{{"id": "domain", "certificateId": "certificate"}}}}}
 		return nil
 	}); err != nil {
 		t.Fatal(err)
@@ -27,7 +27,7 @@ func TestManagedEntryRenameKeepsIdentityAndProtectsBindings(t *testing.T) {
 		}
 	}
 	after, _ := store.LoadState(ctx)
-	if !reflect.DeepEqual(before.Certificates, after.Certificates) || !reflect.DeepEqual(before.Routes, after.Routes) || after.Ingresses[0]["managedVerificationEntry"] != true {
+	if !reflect.DeepEqual(before.Certificates, after.Certificates) || !reflect.DeepEqual(before.GatewayRoutes, after.GatewayRoutes) || after.Ingresses[0]["managedVerificationEntry"] != true {
 		t.Fatal("改名改变证书/路由或丢失受管身份")
 	}
 	ingress, resolver, err := ensureManagedVerificationEntry(&after, []string{"gateway"})

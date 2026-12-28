@@ -133,7 +133,7 @@ describe("应用来源与容器表单往返", () => {
   it("多端口模板保留端口、挂载、检查及初始化，删除命令不会恢复草稿基线", () => {
     const config: ApplicationDeploymentConfig = {
       sourceConfig: { provider: "image", image: "example/service:1" },
-      swarmRuntime: {
+      containerConfig: {
         ports: [
           { name: "web", protocol: "http", targetPort: 80 },
           { name: "ssh", protocol: "tcp", targetPort: 22, publishedPort: 2222 },
@@ -147,15 +147,15 @@ describe("应用来源与容器表单往返", () => {
     const form = formValues(config);
     form.initializeCommand.text = "";
     const saved = configPayload(applicationFormSchema.parse(form), config);
-    expect(saved.swarmRuntime).toMatchObject({
-      ...config.swarmRuntime,
+    expect(saved.containerConfig).toMatchObject({
+      ...config.containerConfig,
       ports: [
         { name: "web", protocol: "http", targetPort: 80 },
         { name: "ssh", protocol: "tcp", targetPort: 22 },
       ],
       initializeCommand: undefined,
     });
-    expect(saved.swarmRuntime?.containerPort).toBeUndefined();
-    expect(saved.swarmRuntime?.ports?.[1]).not.toHaveProperty("publishedPort");
+    expect(saved.containerConfig).not.toHaveProperty("containerPort");
+    expect(saved.containerConfig?.ports?.[1]).not.toHaveProperty("publishedPort");
   });
 });

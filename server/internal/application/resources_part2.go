@@ -95,9 +95,6 @@ func (r *Runtime) UpdateServerSecretAssets(ctx context.Context, serverID string,
 	if err != nil {
 		return nil, err
 	}
-	if len(added) > 0 && stringValue(server["sshHostFingerprint"]) != "" {
-		r.discoverAfterConnection(ctx, serverID)
-	}
 	return map[string]any{"server": server, "addedAssetIds": added}, nil
 }
 
@@ -116,7 +113,6 @@ func (r *Runtime) DeletePreview(ctx context.Context, targetKind string, targetID
 		"releasePlans":  0,
 		"servers":       0,
 		"secretAssets":  0,
-		"routes":        0,
 		"domains":       0,
 		"certificates":  0,
 		"resolvers":     0,
@@ -129,7 +125,7 @@ func (r *Runtime) DeletePreview(ctx context.Context, targetKind string, targetID
 		impact[impactKey] = 1
 	}
 	if targetKind == "project" {
-		for _, item := range state.Applications {
+		for _, item := range state.ApplicationAssets {
 			if stringValue(item["projectId"]) == targetID {
 				impact["applications"]++
 			}
@@ -141,11 +137,6 @@ func (r *Runtime) DeletePreview(ctx context.Context, targetKind string, targetID
 		}
 	}
 	if targetKind == "application" {
-		for _, item := range state.Routes {
-			if stringValue(item["applicationId"]) == targetID {
-				impact["routes"]++
-			}
-		}
 		for _, item := range state.ReleasePlans {
 			if stringValue(item["applicationId"]) == targetID {
 				impact["releasePlans"]++
@@ -180,10 +171,14 @@ func (r *Runtime) DeletePreview(ctx context.Context, targetKind string, targetID
 			builder.Impact(domain.ResourceActionDelete, resourceRef(deleteResourceKind(key), key, key), count, domain.CheckSeverityDanger, "DELETE_"+processCheckCode(key))
 		}
 	}
+	refs := blockingReferences(state, targetKind, targetID)
+	for _, ref := range refs {
+		builder.Check("ASSET_REFERENCE_BLOCKED", targetKind, "delete-preview", subject, domain.CheckOutcomeFailed, domain.CheckSeverityDanger, true, "请在引用方解除绑定后重试", ref)
+	}
 	summaryCheck(builder, "DELETE_IMPACT_READY", "resource", "delete-preview", subject, true, false, "delete impact calculated")
 	report := builder.Report()
 	payload := map[string]any{
-		"targetKind": targetKind,
+		"references": refs, "targetKind": targetKind,
 		"targetId":   targetID,
 		"targetName": targetName,
 		"impact":     impact,
@@ -193,7 +188,7 @@ func (r *Runtime) DeletePreview(ctx context.Context, targetKind string, targetID
 		payload["blockers"] = serverImpact.Reasons
 	}
 	if targetKind == "secret_asset" {
-		// 凭据删除需要展示真实引用位置，供确认弹窗说明级联解绑与阻断原因。
+		// 凭据只在删除预览中说明阻断原因。
 		usage := collectSecretAssetUsage(state, targetID, stringValue(target["secretRef"]))
 		payload["secretUsage"] = usage.Object()
 		payload["blocked"] = usage.Blocking()

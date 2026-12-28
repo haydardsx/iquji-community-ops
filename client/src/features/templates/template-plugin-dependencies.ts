@@ -1,5 +1,4 @@
 import type { PluginInstance, PluginPackage } from "@/contracts/plugins";
-import { builtinBasePermissions } from "@/features/plugins/plugin-operation-permissions";
 import type { ApplicationTemplate } from "@/features/projects/api";
 
 export type TemplatePluginBinding = Record<string, unknown>;
@@ -10,7 +9,7 @@ export type TemplatePluginDependency = {
   serverId: string;
   config: Record<string, unknown>;
   permissions: string[];
-  origin: "direct" | "indirect" | "automatic";
+  origin: "direct" | "indirect";
   requiresBuild: boolean;
   pkg: PluginPackage;
 };
@@ -34,6 +33,7 @@ export function resolveTemplatePlugins(
   packages: PluginPackage[],
 ) {
   const declarations = new Map<string, Declaration>();
+  const runtimeKeys = new Set<string>();
   const items: TemplatePluginDependency[] = [];
   const issues: TemplatePluginIssue[] = [];
   const missingRoles = new Set<string>();
@@ -56,14 +56,7 @@ export function resolveTemplatePlugins(
       continue;
     }
     const config = { ...source.config };
-    const requiresBuild =
-      source.pluginId === "iquops-deploy" &&
-      (source.role === "build" || (git && serverId === roles.build));
-    if (requiresBuild) {
-      if (config.role && config.role !== "build")
-        issue("DEPLOYMENT_PLUGIN_BUILD_ROLE_REQUIRED", { ...source, serverId });
-      config.role = "build";
-    }
+    const requiresBuild = source.role === "build" && config.role === "build";
     const next: Declaration = {
       key: `${source.pluginId}:${serverId}`,
       pluginId: source.pluginId,
@@ -76,6 +69,11 @@ export function resolveTemplatePlugins(
     };
     const old = declarations.get(next.key);
     if (old) {
+      // 空运行配置允许复用同机已声明的构建配置。显式配置和权限仍须一致。
+      if (runtimeKeys.has(next.key) && !Object.keys(old.config).length && next.requiresBuild)
+        old.config = next.config;
+      else if (source.role === "runtime" && !Object.keys(next.config).length && old.requiresBuild)
+        next.config = old.config;
       if (old.version !== next.version) issue("PLUGIN_DEPENDENCY_VERSION_MISMATCH", next);
       else if (
         pluginConfigFingerprint(old.config) !== pluginConfigFingerprint(next.config) ||
@@ -84,33 +82,9 @@ export function resolveTemplatePlugins(
         issue("APPLICATION_TEMPLATE_PLUGIN_CONFIG_CONFLICT", next);
       old.requiresBuild ||= next.requiresBuild;
     } else declarations.set(next.key, next);
+    if (source.role === "runtime") runtimeKeys.add(next.key);
   }
-  for (const role of git ? ["runtime", "build"] : ["runtime"]) {
-    const serverId = roles[role];
-    if (!serverId) {
-      missingRoles.add(role);
-      continue;
-    }
-    const key = `iquops-deploy:${serverId}`;
-    const item: Declaration = declarations.get(key) ?? {
-      key,
-      pluginId: "iquops-deploy",
-      version: "1.0.0",
-      serverId,
-      config: {},
-      permissions: [],
-      origin: "automatic",
-      requiresBuild: false,
-    };
-    if (item.version !== "1.0.0") issue("PLUGIN_DEPENDENCY_VERSION_MISMATCH", item);
-    if (role === "build") {
-      if (item.config.role && item.config.role !== "build")
-        issue("DEPLOYMENT_PLUGIN_BUILD_ROLE_REQUIRED", item);
-      item.config.role = "build";
-      item.requiresBuild = true;
-    }
-    declarations.set(key, item);
-  }
+  if (git && !roles.build) missingRoles.add("build");
   const visiting = new Set<string>();
   const seen = new Map<string, string>();
   const add = (pluginId: string, version: string, serverId: string) => {
@@ -135,7 +109,7 @@ export function resolveTemplatePlugins(
       return;
     }
     if (seen.has(key)) return;
-    const pkg = packages.find((entry) => entry.id === `${pluginId}@${version}`);
+    const pkg = packages.find((entry) => !entry.choice && entry.id === `${pluginId}@${version}`);
     if (!pkg) {
       issue("PLUGIN_PACKAGE_NOT_FOUND", item);
       return;
@@ -155,10 +129,22 @@ export function templatePluginReuseConflict(
   dependency: TemplatePluginDependency,
   instance: PluginInstance,
 ): string | null {
-  if (instance.packageId !== dependency.pkg.id) return "APPLICATION_TEMPLATE_INSTANCE_NOT_READY";
   if (
-    (Object.keys(dependency.config).length > 0 &&
-      pluginConfigFingerprint(dependency.config) !== pluginConfigFingerprint(instance.config)) ||
+    instance.status !== "running" ||
+    instance.requiresReauthorization ||
+    instance.packageId !== dependency.pkg.id
+  )
+    return "APPLICATION_TEMPLATE_INSTANCE_NOT_READY";
+  const signing =
+    dependency.pkg.builtin && dependency.pkg.manifest.capabilities.includes("certificate-http01");
+  const configConflict = signing
+    ? !instance.config.certificateAccountId ||
+      (Object.keys(dependency.config).length > 0 &&
+        dependency.config.certificateAccountId !== instance.config.certificateAccountId)
+    : Object.keys(dependency.config).length > 0 &&
+      pluginConfigFingerprint(dependency.config) !== pluginConfigFingerprint(instance.config);
+  if (
+    configConflict ||
     dependency.permissions.some((permission) => !instance.permissions.includes(permission))
   )
     return "APPLICATION_TEMPLATE_PLUGIN_CONFIG_CONFLICT";
@@ -178,12 +164,7 @@ export function templatePluginInitialBinding(
     permissions: dependency.permissions,
     hostBindings: [],
   };
-  const base = builtinBasePermissions(dependency.pkg);
-  if (!base.length) return binding;
-  return {
-    ...binding,
-    permissions: [...new Set([...((binding.permissions as string[]) ?? []), ...base])],
-  };
+  return binding;
 }
 
 export function cleanTemplatePluginBindings(
@@ -202,23 +183,5 @@ export function cleanTemplatePluginBindings(
           instance.pluginId === binding.pluginId && instance.serverId === binding.serverId,
       ),
   );
-  // 仅为待安装的内置实例补齐已展示的基础能力，不改写复用实例或外部授权。
-  for (const dependency of dependencies) {
-    if (
-      !builtinBasePermissions(dependency.pkg).length ||
-      instances.some(
-        (instance) =>
-          instance.pluginId === dependency.pluginId && instance.serverId === dependency.serverId,
-      )
-    )
-      continue;
-    const index = active.findIndex(
-      (binding) =>
-        binding.pluginId === dependency.pluginId && binding.serverId === dependency.serverId,
-    );
-    const binding = templatePluginInitialBinding(dependency, active);
-    if (index < 0) active.push(binding);
-    else active[index] = binding;
-  }
   return active;
 }

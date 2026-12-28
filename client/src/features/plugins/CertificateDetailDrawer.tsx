@@ -1,12 +1,15 @@
-import { IqujiBadge, IqujiButton } from "@iquji-community/web-component";
+import { IqujiBadge, IqujiButton, IqujiDialog } from "@iquji-community/web-component";
+import type { ReactNode } from "react";
 import type { PluginInstance } from "@/contracts/plugins";
 import type { Certificate, Domain, Server } from "@/contracts/types";
 import { certificateStatusLabel, certificateStatusTone } from "@/features/domains/domain-model";
 import { errorMessage } from "@/shared/api/client";
 import { useI18n } from "@/shared/i18n";
-import { InspectorDrawer } from "@/shared/ui/inspector-drawer";
+import { CopyButton } from "@/shared/ui/copy-button";
 import { OperationHistoryButton } from "@/shared/ui/operation-history";
 import { RequestErrorNotice } from "@/shared/ui/request-error-notice";
+import { CertificateServerLabel } from "./CertificateServerLabel";
+import "./certificate-detail.css";
 
 export type CertificatePendingAction = {
   action: "issue" | "delete" | "release" | "bind" | "unbind";
@@ -14,11 +17,12 @@ export type CertificatePendingAction = {
   domain?: Domain;
 };
 
-/** 证书工作区详情抽屉：展示证书指纹、签发者、绑定域名、关联网关及签发/释放操作。 */
+/** 证书详情使用标准对话框，以属性行和独立分区展示绑定及签发操作。 */
 export function CertificateDetailDrawer({
   certificate,
   owner,
   linkedDomains,
+  boundElsewhere,
   gatewayServerIds,
   allServers,
   domainsPending,
@@ -34,42 +38,52 @@ export function CertificateDetailDrawer({
   certificate?: Certificate;
   owner?: PluginInstance;
   linkedDomains: Domain[];
+  boundElsewhere?: boolean;
   gatewayServerIds: string[];
   allServers: Server[];
   domainsPending: boolean;
   domainsError: unknown;
   gatewayError: unknown;
   issuerLabel: string;
-  ownerLabel: string;
+  ownerLabel: ReactNode;
   renewalLabel: string;
   onClose: () => void;
   onEdit: (certificate: Certificate) => void;
   onAction: (next: CertificatePendingAction) => void;
 }) {
   const { t, locale } = useI18n();
+  const bindingBlocked =
+    domainsPending ||
+    Boolean(domainsError) ||
+    boundElsewhere ||
+    linkedDomains.some((domain) => domain.certificateId === certificate?.id);
 
   return (
-    <InspectorDrawer
+    <IqujiDialog
       open={Boolean(certificate)}
-      title={certificate?.name ?? t("certificateWorkspace.title")}
-      size="lg"
-      onClose={onClose}
-      headerMeta={
-        certificate ? (
-          <IqujiBadge tone={certificateStatusTone(certificate)}>
-            {certificateStatusLabel(certificate, t)}
-          </IqujiBadge>
-        ) : null
+      title={
+        <span className="ops-certificate-detail__title">
+          <span>{certificate?.name ?? t("certificateWorkspace.title")}</span>
+          {certificate ? (
+            <IqujiBadge tone={certificateStatusTone(certificate)}>
+              {certificateStatusLabel(certificate, t)}
+            </IqujiBadge>
+          ) : null}
+        </span>
       }
-      headerToolbar={
-        certificate ? <OperationHistoryButton scope={{ certificateId: certificate.id }} /> : null
-      }
-      footer={
+      size="md"
+      className="ops-certificate-detail"
+      closeLabel={t("common.close")}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      actions={
         certificate ? (
           <>
             <IqujiButton
               variant="danger"
-              disabled={linkedDomains.some((domain) => domain.certificateId === certificate.id)}
+              className="ops-certificate-detail__delete"
+              disabled={bindingBlocked}
               onClick={() => onAction({ action: "delete", certificate })}
             >
               {t("common.delete")}
@@ -82,18 +96,16 @@ export function CertificateDetailDrawer({
               {t("common.edit")}
             </IqujiButton>
             <IqujiButton
-              data-ops-guide-action={owner ? "plugin.iquops-cert.request" : "certificate.request"}
-              data-ops-plugin-action={owner ? "request" : undefined}
+              data-ops-guide-action="plugin.iquops-cert.request"
+              data-ops-plugin-action="request"
               data-ops-guide-instance={owner?.id}
               data-ops-guide-certificate={certificate.id}
               disabled={
                 Boolean(certificate.signingReleasedAt) ||
-                Boolean(
-                  certificate.signingPluginInstanceId &&
-                    (!owner ||
-                      owner.status !== "running" ||
-                      !owner.permissions.includes("certificate-request")),
-                )
+                !owner ||
+                owner.requiresReauthorization ||
+                owner.status !== "running" ||
+                !owner.permissions.includes("certificate-request")
               }
               onClick={() => onAction({ action: "issue", certificate })}
             >
@@ -104,40 +116,57 @@ export function CertificateDetailDrawer({
       }
     >
       {certificate ? (
-        <div className="ops-stack" data-ops-guide-object={certificate.id}>
-          <dl className="ops-plugin-facts">
+        <div className="ops-certificate-detail__toolbar">
+          <OperationHistoryButton scope={{ certificateId: certificate.id }} />
+        </div>
+      ) : null}
+      {certificate ? (
+        <div className="ops-certificate-detail__content" data-ops-guide-object={certificate.id}>
+          <dl className="ops-certificate-detail__facts">
             <dt>{t("certificateWorkspace.issuer")}</dt>
             <dd>{issuerLabel}</dd>
             <dt>{t("certificateWorkspace.owner")}</dt>
             <dd>{ownerLabel}</dd>
             <dt>{t("certificateWorkspace.validity")}</dt>
-            <dd>
+            <dd className="ops-certificate-detail__date">
               {certificate.expiresAt ? new Date(certificate.expiresAt).toLocaleString(locale) : "—"}
             </dd>
             <dt>{t("certificateWorkspace.renewal")}</dt>
             <dd>{renewalLabel}</dd>
             <dt>{t("certificateWorkspace.lastVerified")}</dt>
-            <dd>
+            <dd className="ops-certificate-detail__date">
               {certificate.lastVerifiedAt
                 ? new Date(certificate.lastVerifiedAt).toLocaleString(locale)
                 : "—"}
             </dd>
             <dt>{t("certificateWorkspace.fingerprint")}</dt>
-            <dd>
+            <dd className="ops-certificate-fingerprint">
               <code>{certificate.fingerprint || "—"}</code>
+              {certificate.fingerprint ? (
+                <CopyButton
+                  value={certificate.fingerprint}
+                  label={t("certificateWorkspace.fingerprint")}
+                />
+              ) : null}
             </dd>
           </dl>
-          <section className="ops-plugin-detail-section">
+          <hr className="ops-certificate-detail__separator" />
+          <section className="ops-certificate-detail__section">
             <h3>{t("certificateWorkspace.bindings")}</h3>
+            {boundElsewhere ? (
+              <p className="ops-muted">{t("certificateWorkspace.otherBindings")}</p>
+            ) : null}
             {linkedDomains.length ? (
               linkedDomains.map((domain) => (
                 <div
-                  className="ops-certificate-binding"
+                  className="ops-certificate-detail__binding"
                   key={domain.id}
                   data-ops-guide-domain={domain.id}
                   data-ops-guide-current-certificate={domain.certificateId ?? ""}
                 >
-                  <span>{domain.name}</span>
+                  <span className="ops-certificate-detail__domain" title={domain.name}>
+                    {domain.name}
+                  </span>
                   {domain.certificateId && domain.certificateId !== certificate.id ? (
                     <span className="ops-muted">{t("certificateWorkspace.boundElsewhere")}</span>
                   ) : null}
@@ -177,7 +206,8 @@ export function CertificateDetailDrawer({
               <p className="ops-muted">{t("certificateWorkspace.noBindings")}</p>
             )}
           </section>
-          <section className="ops-plugin-detail-section">
+          <hr className="ops-certificate-detail__separator" />
+          <section className="ops-certificate-detail__section">
             <h3>{t("certificateWorkspace.gateways")}</h3>
             {gatewayError ? (
               <RequestErrorNotice
@@ -186,34 +216,34 @@ export function CertificateDetailDrawer({
               />
             ) : (
               gatewayServerIds.map((id) => (
-                <div className="ops-certificate-binding" key={id}>
-                  <span>{allServers.find((server) => server.id === id)?.name ?? id}</span>
+                <div className="ops-certificate-detail__binding" key={id}>
+                  <CertificateServerLabel servers={allServers} id={id} />
                   <IqujiBadge tone="neutral">HTTP-01</IqujiBadge>
                 </div>
               ))
             )}
           </section>
           {owner ? (
-            <section className="ops-plugin-detail-section">
-              <IqujiButton
-                variant="secondary"
-                data-ops-guide-action="plugin.iquops-cert.release"
-                data-ops-plugin-action="release"
-                data-ops-guide-instance={owner.id}
-                data-ops-guide-certificate={certificate.id}
-                disabled={
-                  !owner.permissions.includes("certificate-release") ||
-                  linkedDomains.some((domain) => domain.certificateId === certificate.id)
-                }
-                onClick={() => onAction({ action: "release", certificate })}
-              >
-                {t("certificateWorkspace.release")}
-              </IqujiButton>
-              <p className="ops-muted">{t("certificateWorkspace.releaseDescription")}</p>
-            </section>
+            <>
+              <hr className="ops-certificate-detail__separator" />
+              <section className="ops-certificate-detail__section ops-certificate-detail__release">
+                <IqujiButton
+                  variant="secondary"
+                  data-ops-guide-action="plugin.iquops-cert.release"
+                  data-ops-plugin-action="release"
+                  data-ops-guide-instance={owner.id}
+                  data-ops-guide-certificate={certificate.id}
+                  disabled={!owner.permissions.includes("certificate-release") || bindingBlocked}
+                  onClick={() => onAction({ action: "release", certificate })}
+                >
+                  {t("certificateWorkspace.release")}
+                </IqujiButton>
+                <p className="ops-muted">{t("certificateWorkspace.releaseDescription")}</p>
+              </section>
+            </>
           ) : null}
         </div>
       ) : null}
-    </InspectorDrawer>
+    </IqujiDialog>
   );
 }

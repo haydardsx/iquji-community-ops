@@ -1,0 +1,127 @@
+.ops-deployment-direct {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+  padding: 4px 0;
+}
+
+.ops-deployment-direct__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ops-deployment-direct__header h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.ops-deployment-direct__body {
+  container: direct-ports / inline-size;
+  padding-inline: 16px;
+  border: 1px solid var(--iquji-color-border);
+  border-radius: var(--iquji-radius-panel);
+}
+
+.ops-deployment-port,
+.ops-deployment-direct__actual {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-block: 12px;
+}
+
+.ops-deployment-port + .ops-deployment-port,
+.ops-deployment-port + .ops-deployment-direct__actual {
+  border-top: 1px solid var(--iquji-color-border);
+}
+
+.ops-deployment-port__identity {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ops-deployment-port__identity strong,
+.ops-deployment-direct__actual h4 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 550;
+  line-height: 1.5;
+}
+
+.ops-deployment-port__identity small {
+  color: var(--iquji-color-muted);
+  font-size: 12px;
+}
+
+.ops-deployment-port__input {
+  flex-shrink: 0;
+  width: 130px;
+  max-width: 100%;
+}
+
+.ops-deployment-direct__actual h4 {
+  flex: none;
+  align-self: flex-start;
+}
+
+.ops-deployment-direct__endpoints {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  gap: 6px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.ops-deployment-direct__endpoints li {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.ops-deployment-direct__endpoints code {
+  font-family: var(--iquji-font-mono);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.ops-deployment-direct__actual p,
+.ops-deployment-direct__hint {
+  margin: 0;
+  color: var(--iquji-color-muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.ops-deployment-direct__hint {
+  padding-bottom: 12px;
+}
+
+@container direct-ports (max-width: 380px) {
+  .ops-deployment-port,
+  .ops-deployment-direct__actual {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .ops-deployment-port__input {
+    width: 100%;
+  }
+
+  .ops-deployment-direct__endpoints li {
+    justify-content: space-between;
+  }
+}

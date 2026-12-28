@@ -76,7 +76,8 @@ func (r *Runtime) executeRebuildDockerSwarm(ctx context.Context, task domain.Tas
 	input.SaveSwarmRebuildCheckpoint = func(saveCtx context.Context, checkpoint domain.Object) error {
 		return saveCheckpoint(domain.WithTaskClaim(saveCtx, task), checkpoint)
 	}
-	if _, err = r.ServerRuntimeExecutor.RebuildDockerSwarm(executionCtx, input); err != nil {
+	result, err := r.ServerRuntimeExecutor.RebuildDockerSwarm(executionCtx, input)
+	if err != nil {
 		recovered := errors.Is(err, errSwarmRebuildRecovered)
 		if recovered || errors.Is(err, context.Canceled) {
 			statusCtx, stopStatus := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
@@ -111,11 +112,12 @@ func (r *Runtime) executeRebuildDockerSwarm(ctx context.Context, task domain.Tas
 			return "Swarm 重建未完成，已执行恢复核验", err
 		}
 	}
-	probe, err := r.refreshServerRuntimeAfterAction(ctx, input)
-	if err == nil {
-		err = verifySwarmInstallProbe(probe, "manager")
+	// 中断前已提交的新集群须与本次执行结果和后续复核一致，回滚恢复不算新建。
+	created := objectMapFromAny(result["metrics"])
+	if explicitRecovery || restoreOnly && (checkpoint["phase"] != "verified" || checkpoint["newClusterId"] != created["swarmClusterId"] || checkpoint["newNodeId"] != created["swarmNodeId"]) {
+		result = nil
 	}
-	if err != nil {
+	if err = r.refreshInstalledSwarm(ctx, input, result); err != nil {
 		return "Swarm 重建复探测失败", err
 	}
 	if explicitRecovery {

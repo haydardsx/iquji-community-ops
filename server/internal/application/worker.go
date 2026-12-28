@@ -94,6 +94,15 @@ func (r *Runtime) executeWorkerTask(ctx context.Context, task domain.Task) (stri
 		return "资源范围已变化，请重新提交确认", errors.New("TASK_RESOURCE_SCOPE_CHANGED")
 	}
 	if handler, ok := r.workerTaskHandlers()[domain.TaskAction(task.Action)]; ok {
+		if task.TargetID != "" && legacyTaskCapability[domain.TaskAction(task.Action)] != "" {
+			state, err := r.Store.LoadState(ctx)
+			if err != nil {
+				return "读取插件状态失败", err
+			}
+			if err := legacyPluginTaskGuard(state, task); err != nil {
+				return "插件状态或授权已变更", err
+			}
+		}
 		return handler(ctx, task)
 	}
 	return "操作没有可用执行器", errors.New("TASK_ACTION_UNSUPPORTED")
@@ -104,6 +113,8 @@ func (r *Runtime) workerTaskHandlers() map[domain.TaskAction]taskHandler {
 		certificateHandoverAction:    r.executeCertificateHandover,
 		templateInstallAction:        r.executeTemplateInstall,
 		"import_plugin_package":      r.executePluginTask,
+		"enable_plugin_package":      r.executePluginTask,
+		"disable_plugin_package":     r.executePluginTask,
 		"remove_plugin_package":      r.executePluginTask,
 		"install_plugin":             r.executePluginTask,
 		"configure_plugin":           r.executePluginTask,
@@ -182,14 +193,13 @@ func (r *Runtime) workerTaskHandlers() map[domain.TaskAction]taskHandler {
 		"start_application":                    r.executeApplicationServiceOperation,
 		"stop_application":                     r.executeApplicationServiceOperation,
 		"restart_application":                  r.executeApplicationServiceOperation,
-		"apply_route":                          r.executeRouteOperation,
+		"apply_gateway_route":                  r.executeGatewayRoute,
+		"delete_gateway_route":                 r.executeGatewayRoute,
 		"adopt_server_deployment":              r.executeDeploymentAdoption,
 		domain.TaskActionBindJenkinsAccess:     r.executeJenkinsAccess,
 		domain.TaskActionUnbindJenkinsAccess:   r.executeJenkinsAccess,
 		applyDomainRedirect:                    r.executeDomainRedirect,
 		removeDomainRedirect:                   r.executeDomainRedirect,
-		"disable_route":                        r.executeRouteOperation,
-		"delete_route":                         r.executeRouteOperation,
 		domain.TaskActionRequestJenkinsRelease: r.executeRequestJenkinsRelease,
 		domain.TaskActionDeployApplication:     r.executeContainerRelease,
 		domain.TaskActionRestoreBackup: func(ctx context.Context, task domain.Task) (string, error) {

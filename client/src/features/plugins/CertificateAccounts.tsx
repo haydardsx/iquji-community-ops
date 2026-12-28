@@ -1,16 +1,15 @@
 import { IqujiBadge, IqujiButton } from "@iquji-community/web-component";
 import { IqujiConfirmDialog } from "@iquji-community/web-component/patterns";
-import { IqujiIcon } from "@iquji-community/web-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { fetchDomainServers } from "@/features/domains/api";
-import { AssetOverviewSection } from "@/features/projects/AssetOverviewSection";
 import { errorMessage } from "@/shared/api/client";
 import { useAutomationScope } from "@/shared/desktop/automation-controls";
 import { useI18n } from "@/shared/i18n";
 import { useConfirmedOperation } from "@/shared/operations/use-confirmed-operation";
 import { OperationHistoryButton } from "@/shared/ui/operation-history";
+import { OpsIcon as IqujiIcon } from "@/shared/ui/ops-icon";
 import { RequestErrorNotice } from "@/shared/ui/request-error-notice";
 import { SectionSkeleton } from "@/shared/ui/section-skeleton";
 import { fetchPluginInstances, pluginQueryKey } from "./api";
@@ -22,25 +21,10 @@ import {
   deleteCertificateAccount,
   fetchCertificateAccounts,
 } from "./certificate-accounts-api";
-import { LegacyCertificateAccount } from "./LegacyCertificateAccount";
 import { PluginWorkspaceEmpty } from "./PluginWorkspaceEmpty";
-import "@/features/projects/asset-overview.css";
+import "./certificate-account-details.css";
 
-export function CertificateAccounts({
-  instanceId,
-  accountId,
-}: {
-  instanceId?: string;
-  accountId?: string;
-}) {
-  return instanceId && !accountId ? (
-    <LegacyCertificateAccount instanceId={instanceId} />
-  ) : (
-    <SavedCertificateAccount key={accountId ?? "empty"} accountId={accountId} />
-  );
-}
-
-function SavedCertificateAccount({ accountId }: { accountId?: string }) {
+export function CertificateAccounts({ accountId }: { accountId?: string }) {
   const { t } = useI18n();
   const navigate = useNavigate();
   const client = useQueryClient();
@@ -137,7 +121,7 @@ function SavedCertificateAccount({ accountId }: { accountId?: string }) {
           />
           <IqujiButton
             compact
-            variant="secondary"
+            variant="ghost"
             iconStart={<IqujiIcon decorative name="pencil" size={14} />}
             onClick={() => setEdit(true)}
             data-ops-guide-action="certificate.account.edit"
@@ -158,18 +142,24 @@ function SavedCertificateAccount({ accountId }: { accountId?: string }) {
       {failure ? (
         <RequestErrorNotice title={t("common.opFailed")} message={errorMessage(failure, t)} />
       ) : null}
-      <CertificateAccountDetails account={account} title={account.name} />
-      <AssetOverviewSection title={t("certificateAccount.instances")} count={linked.length}>
-        {linked.length ? (
+      <CertificateAccountDetails account={account} />
+      <section className="ops-certificate-account-servers">
+        <h2>
+          {t("certificateAccount.instances")}
+          {instances.isSuccess && <small>{linked.length}</small>}
+        </h2>
+        {instances.isPending ? (
+          <SectionSkeleton label={t("common.loading")} rows={1} />
+        ) : linked.length ? (
           <CertificateAccountInstances instances={linked} servers={servers.data?.items ?? []} />
-        ) : (
+        ) : !instances.error ? (
           <PluginWorkspaceEmpty
             icon="server"
             title={t("certificateAccount.noInstances")}
             body={t("certificateAccount.noInstancesHint")}
           />
-        )}
-      </AssetOverviewSection>
+        ) : null}
+      </section>
       {edit ? (
         <CertificateAccountDialog account={{ ...account, inUse }} onClose={() => setEdit(false)} />
       ) : null}

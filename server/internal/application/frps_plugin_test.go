@@ -27,8 +27,8 @@ func TestFrpsPluginLifecycleUsesIdleRuntimeAndReadsStatus(t *testing.T) {
 	executor := &testFrpsPluginExecutor{}
 	r.FrpsRuntimeExecutor = executor
 	probe := r.ServerRuntimeExecutor.(*fakeServerRuntimeExecutor)
-	probe.probeResult = domain.Object{"metrics": domain.Object{"ssh": true, "docker": true, "swarm": true, "frps": true, "frpsStatus": "installed", "frpsManagedPresent": true, "frpsImage": "registry.example.test/frps@sha256:fixed", "frpsService": "iquops-frps-node-example"}}
-	install, err := r.RequestPluginOperation(ctx, "srv_gateway", PluginOperationInput{Action: "install_plugin", PackageID: "iquops-frps@1.0.0", Permissions: []string{"status-read"}})
+	probe.probeResult = domain.Object{"metrics": domain.Object{"ssh": true, "docker": true, "swarm": false, "frps": true, "frpsStatus": "installed", "frpsManagedPresent": true, "frpsImage": "registry.example.test/frps@sha256:fixed", "frpsContainer": "iquops-frps-node-example"}}
+	install, err := r.RequestPluginOperation(ctx, "srv_gateway", PluginOperationInput{Action: "install_plugin", PackageID: "iquops-frps@1.0.0", Permissions: []string{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -39,7 +39,7 @@ func TestFrpsPluginLifecycleUsesIdleRuntimeAndReadsStatus(t *testing.T) {
 	instance := state.PluginInstances[0]
 	id := stringValue(instance["id"])
 	if instance["status"] != "running" || objectMapFromAny(instance["health"])["idle"] != true {
-		t.Fatalf("零副本待机没有被识别为可用: %#v", instance)
+		t.Fatalf("已安装的待机容器没有被识别为可用: %#v", instance)
 	}
 	invoke, err := r.RequestPluginOperation(ctx, "srv_gateway", PluginOperationInput{Action: "invoke_plugin_action", InstanceID: id, PluginAction: "status"})
 	if err != nil {
@@ -85,7 +85,7 @@ func TestFrpsPluginLifecycleUsesIdleRuntimeAndReadsStatus(t *testing.T) {
 	}
 	state, _ = store.LoadState(ctx)
 	if state.PluginInstances[0]["status"] != "running" || executor.installs != 2 || executor.uninstalls != 0 {
-		t.Fatal("重新启用必须复用幂等安装和原服务")
+		t.Fatal("重新启动必须复用原容器")
 	}
 }
 
@@ -129,12 +129,15 @@ func TestFrpsPluginRejectsActiveReferencesAndUnavailableUpgrade(t *testing.T) {
 }
 
 func TestFrpsPluginStopRejectsRemoteReferencesAndFailedReadback(t *testing.T) {
-	for _, service := range []managedFrps{{Replicas: 1}, {RunID: "run-remote"}, {labels: map[string]string{"iquops.tunnelId": "tunnel-remote"}}, {labels: map[string]string{"traefik.enable": "true"}}} {
-		if err := frpsPluginIdleGuard(service); err == nil || err.Error() != "FRPS_PLUGIN_BLOCKED_REMOTE_TUNNEL" {
+	for _, container := range []managedFrpsContainer{
+		{ID: "container", State: "running", RunID: "run-remote", TunnelID: "tunnel-remote"},
+		{ID: "container", State: "running"},
+	} {
+		if err := frpsContainerIdleGuard(container); err == nil || err.Error() != "FRPS_PLUGIN_BLOCKED_REMOTE_TUNNEL" {
 			t.Fatal("远端残留引用未阻断停止")
 		}
 	}
-	if err := frpsPluginIdleGuard(managedFrps{Installed: true, Replicas: 0}); err != nil {
+	if err := frpsContainerIdleGuard(managedFrpsContainer{ID: "container", State: "created"}); err != nil {
 		t.Fatal(err)
 	}
 	r, store, ctx := newFrpRuntime(t)
@@ -162,8 +165,8 @@ func TestFrpsPluginStoppedStateBlocksTunnelButAllowsCleanup(t *testing.T) {
 		t.Fatal(err)
 	}
 	state, _ := store.LoadState(ctx)
-	if err := frpsPluginTunnelGuard(domain.State{}, "srv_gateway"); err != nil {
-		t.Fatal("未接管的历史服务不应失去兼容")
+	if err := frpsPluginTunnelGuard(domain.State{}, "srv_gateway"); err == nil || err.Error() != "FRPS_PLUGIN_NOT_RUNNING" {
+		t.Fatal("缺少 FRPS 实例时必须阻止启动隧道")
 	}
 	if _, _, err := r.createFrpTunnelRun(ctx, &domain.FrpTunnel{ID: "tunnel", ServerID: "srv_gateway"}, true); err == nil || err.Error() != "FRPS_PLUGIN_NOT_RUNNING" {
 		t.Fatalf("停止的插件仍可以创建隧道: %v", err)
@@ -187,19 +190,28 @@ func TestFrpsPluginManifestRejectsUnusedConfiguration(t *testing.T) {
 	if err != nil || len(manifest.Actions) != 1 || manifest.Actions[0].ControlID != "plugin.iquops-frps.status" {
 		t.Fatal("FRPS 状态动作缺少 MCP 和界面共用的控件声明")
 	}
+	if len(manifest.EnvironmentRequirements) != 1 || manifest.EnvironmentRequirements[0].Capability != "container.runtime" {
+		t.Fatal("FRPS 安装不应要求 Swarm 编排")
+	}
 }
 
-func TestFrpsPluginAdoptsExistingServiceWithoutRemoteMutation(t *testing.T) {
-	for _, replicas := range []string{"0", "1"} {
-		t.Run(replicas, func(t *testing.T) {
+func TestFrpsPluginAdoptsExistingContainerWithoutRemoteMutation(t *testing.T) {
+	for _, state := range []string{"created", "running"} {
+		t.Run(state, func(t *testing.T) {
 			_, server, key := runtimeProbeSSH(t, func(command string) (string, uint32) {
 				switch {
+				case strings.HasPrefix(command, "docker version --format "):
+					return "27.1.0", 0
+				case strings.HasPrefix(command, "docker container ls "):
+					return "container_example|iquops-frps-node-server", 0
+				case strings.HasPrefix(command, "docker container inspect --format "):
+					labels := `{"iquops.owner":"iquops","iquops.component":"frps","iquops.lifecycle":"persistent","iquops.serverId":"server"}`
+					if state == "running" {
+						labels = `{"iquops.owner":"iquops","iquops.component":"frps","iquops.lifecycle":"persistent","iquops.serverId":"server","iquops.tunnelRunId":"run_example","iquops.tunnelId":"tunnel_example"}`
+					}
+					return labels + "\n" + state + "\nregistry.example.test/frps:v1", 0
 				case strings.HasPrefix(command, "docker info --format "):
-					return "active|true|node_example", 0
-				case strings.HasPrefix(command, "docker service ls "):
-					return "service_example|iquops-frps-node-node_example", 0
-				case strings.HasPrefix(command, "docker service inspect "):
-					return `{"iquops.owner":"iquops","iquops.component":"frps","iquops.lifecycle":"persistent","iquops.nodeId":"node_example"}` + "\n" + `["node.id==node_example"]` + "\n" + `{"Replicas":` + replicas + `}` + "\nregistry.example.test/frps:v1", 0
+					return "inactive|false|", 0
 				default:
 					t.Errorf("接管执行了修改远端的命令: %s", command)
 					return "", 1
@@ -208,11 +220,27 @@ func TestFrpsPluginAdoptsExistingServiceWithoutRemoteMutation(t *testing.T) {
 			e := NewSystemServerRuntimeExecutor()
 			in := ServerRuntimeExecutionInput{Server: server, SSHKey: key}
 			if err := e.InstallFrps(context.Background(), in, "unreadable-local-binary", "unused-image"); err != nil {
-				t.Fatalf("既有服务接管失败: %v", err)
+				t.Fatalf("既有容器接管失败: %v", err)
 			}
-			if err := e.StopFrps(context.Background(), in); replicas == "0" && err != nil || replicas == "1" && (err == nil || err.Error() != "FRPS_PLUGIN_BLOCKED_REMOTE_TUNNEL") {
-				t.Fatalf("远端实际副本保护错误: %v", err)
+			stopErr := e.StopFrps(context.Background(), in)
+			if state == "created" && stopErr != nil || state == "running" && (stopErr == nil || stopErr.Error() != "FRPS_PLUGIN_BLOCKED_REMOTE_TUNNEL") {
+				t.Fatalf("远端实际运行状态保护错误: %v", stopErr)
 			}
 		})
+	}
+}
+
+func TestFrpsTunnelRejectsOtherServerAndPendingApproval(t *testing.T) {
+	state := domain.EmptyState()
+	state.Servers = []domain.Object{{"id": "target"}, {"id": "other"}}
+	state.PluginInstances = []domain.Object{
+		{"id": "remote", "pluginId": "iquops-frps", "serverId": "other", "status": "running"},
+		{"id": "local", "pluginId": "iquops-frps", "serverId": "target", "status": "running", "requiresReauthorization": true},
+	}
+	if err := frpsPluginTunnelGuard(state, "target"); err == nil || err.Error() != "FRPS_PLUGIN_NOT_RUNNING" {
+		t.Fatal("其他服务器的实例或未重新授权的实例不能运行隧道", err)
+	}
+	if _, err := tunnelFrpsPreparation(state, "target", true); err == nil || err.Error() != "FRPS_PLUGIN_NOT_RUNNING" {
+		t.Fatal("显式安装不能覆盖待授权实例", err)
 	}
 }

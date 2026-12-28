@@ -21,13 +21,13 @@ func TestGatewayPluginInitializesMissingAndOnlyAdoptsExisting(t *testing.T) {
 			creates, inspections := 0, 0
 			gateway := compatiblePluginGateway()
 			if scenario == "incompatible" {
-				objectMapFromAny(objectMapFromAny(objectMapFromAny(gateway["Spec"])["TaskTemplate"])["ContainerSpec"])["Mounts"] = []domain.Object{}
+				gateway["Mounts"] = []domain.Object{}
 			}
 			client, server, _ := runtimeProbeSSH(t, func(command string) (string, uint32) {
 				mu.Lock()
 				defer mu.Unlock()
 				switch {
-				case strings.HasPrefix(command, "docker service ls "):
+				case command == "docker container ls -a --format '{{.Names}}'":
 					if scenario == "query-failed" {
 						return "", 1
 					}
@@ -35,12 +35,10 @@ func TestGatewayPluginInitializesMissingAndOnlyAdoptsExisting(t *testing.T) {
 						return "", 0
 					}
 					return "iquops-traefik", 0
-				case command == "docker container ls -a --format '{{.Names}}'":
-					return "", 0
 				case strings.HasPrefix(command, "set -e\nservice_name="):
 					creates++
 					return "deployed", 0
-				case command == "docker service inspect 'iquops-traefik'":
+				case command == "docker container inspect 'iquops-traefik'":
 					inspections++
 					raw, _ := json.Marshal([]domain.Object{gateway})
 					return string(raw), 0
@@ -60,7 +58,7 @@ func TestGatewayPluginInitializesMissingAndOnlyAdoptsExisting(t *testing.T) {
 			if scenario == "configure-missing" {
 				config["driver"] = "traefik"
 			}
-			_, err := NewBuiltinPluginExecutor(platform.Config{}).gatewayForPlugin(context.Background(), client, PluginExecutionInput{Action: action, Server: server, Config: config}, "node-one")
+			_, err := NewBuiltinPluginExecutor(platform.Config{}).gatewayForPlugin(context.Background(), client, PluginExecutionInput{Action: action, Server: server, Config: config})
 			mu.Lock()
 			defer mu.Unlock()
 			if scenario == "missing" || scenario == "existing" || scenario == "configure-missing" {
@@ -81,24 +79,21 @@ func TestGatewayPluginInitializesMissingAndOnlyAdoptsExisting(t *testing.T) {
 }
 
 func compatiblePluginGateway() domain.Object {
-	return domain.Object{"Spec": domain.Object{
-		"Name": "iquops-traefik", "Labels": domain.Object{"iquops.owner": "iquops", "iquops.component": "traefik_gateway"},
-		"Mode": domain.Object{"Replicated": domain.Object{"Replicas": 1}},
-		"TaskTemplate": domain.Object{
-			"Placement": domain.Object{"Constraints": []string{"node.role==manager", "node.id==node-one"}},
-			"ContainerSpec": domain.Object{
-				"Args": []string{"--providers.file.directory=" + traefikRemoteRoot + "/dynamic", "--providers.file.watch=true", "--entrypoints.web.address=:80", "--entrypoints.websecure.address=:443"},
-				"Mounts": []domain.Object{
-					{"Type": "bind", "Source": traefikRemoteRoot + "/dynamic", "Target": traefikRemoteRoot + "/dynamic"},
-					{"Type": "bind", "Source": traefikRemoteRoot + "/certificates", "Target": "/certificates"},
-				},
-			},
+	return domain.Object{
+		"Name": "/iquops-traefik", "State": domain.Object{"Running": true},
+		"Config": domain.Object{
+			"Labels": domain.Object{"iquops.owner": "iquops", "iquops.component": "traefik_gateway"},
+			"Cmd":    []string{"--providers.file.directory=" + traefikRemoteRoot + "/dynamic", "--providers.file.watch=true", "--entrypoints.web.address=:80", "--entrypoints.websecure.address=:443"},
+			"Image":  "traefik:v3.7",
 		},
-		"EndpointSpec": domain.Object{"Ports": []domain.Object{
-			{"TargetPort": 80, "PublishedPort": 80, "Protocol": "tcp", "PublishMode": "host"},
-			{"TargetPort": 443, "PublishedPort": 443, "Protocol": "tcp", "PublishMode": "host"},
+		"Mounts": []domain.Object{
+			{"Type": "bind", "Source": traefikRemoteRoot + "/dynamic", "Destination": traefikRemoteRoot + "/dynamic"},
+			{"Type": "bind", "Source": traefikRemoteRoot + "/certificates", "Destination": "/certificates"},
+		},
+		"NetworkSettings": domain.Object{"Networks": domain.Object{gatewayBridge: domain.Object{}}, "Ports": domain.Object{
+			"80/tcp": []domain.Object{{"HostPort": "80"}}, "443/tcp": []domain.Object{{"HostPort": "443"}},
 		}},
-	}}
+	}
 }
 
 func TestGatewayPluginInstallationUsesFreshRuntimeProbe(t *testing.T) {
@@ -139,22 +134,18 @@ func TestGatewayInitializationScriptPreservesExistingAndConcurrentEntrypoints(t 
 set -e
 printf '%s\n' "$*" >> "$GATEWAY_TEST_DIR/commands"
 case "$1 $2" in
-  'service ls')
+  'container ls')
     count=0
     if test -f "$GATEWAY_TEST_DIR/list-count"; then count=$(cat "$GATEWAY_TEST_DIR/list-count"); fi
     count=$((count + 1))
     printf '%s' "$count" > "$GATEWAY_TEST_DIR/list-count"
     if test -f "$GATEWAY_TEST_DIR/created"; then printf 'iquops-traefik|1/1\n'
-    elif test "$GATEWAY_TEST_SCENARIO" = existing || { test "$GATEWAY_TEST_SCENARIO" = concurrent && test "$count" -ge 2; }; then printf 'iquops-traefik\n'; fi
+    elif test "$GATEWAY_TEST_SCENARIO" = existing || test "$GATEWAY_TEST_SCENARIO" = container || { test "$GATEWAY_TEST_SCENARIO" = concurrent && test "$count" -ge 2; }; then printf 'iquops-traefik\n'; fi
     ;;
-  'container ls') test "$GATEWAY_TEST_SCENARIO" != container || printf 'iquops-traefik\n' ;;
-  'info --format')
-    case "$3" in *LocalNodeState*) printf active ;; *ControlAvailable*) printf true ;; *NodeID*) printf node-one ;; esac
-    ;;
-  'network inspect') printf 'overlay|swarm\n' ;;
+  'network inspect') printf 'bridge|local|iquops\n' ;;
   'image inspect') exit 0 ;;
-  'service create') touch "$GATEWAY_TEST_DIR/created" ;;
-  'service inspect') test -f "$GATEWAY_TEST_DIR/created" ;;
+  'container run') touch "$GATEWAY_TEST_DIR/created" ;;
+  'container inspect') test -f "$GATEWAY_TEST_DIR/created" && printf 'true' ;;
   *) printf 'unexpected command\n' >&2; exit 91 ;;
 esac
 `

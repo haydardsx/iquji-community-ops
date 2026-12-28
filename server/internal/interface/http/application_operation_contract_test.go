@@ -26,22 +26,23 @@ func TestApplicationActionsReturnConfirmableOperationRuns(t *testing.T) {
 			ctx := context.Background()
 			if err := api.store.MutateState(ctx, func(state *domain.State) error {
 				state.Applications = []domain.Object{{"id": "app_release", "name": "发布示例"}}
+				state.PluginInstances = []domain.Object{{"id": "deploy_release", "pluginId": "iquops-deploy", "serverId": "srv_release", "status": "running", "config": domain.Object{"role": "build"}}}
 				state.Servers = []domain.Object{{"id": "srv_release", "health": domain.Object{"metrics": domain.Object{
 					"ssh": true, "docker": true, "jenkins": true, "jenkinsBundleVersion": "v17-jenkins-2.568.1", "swarm": true, "traefik": true,
 					"swarmRole": "manager", "swarmVerificationStatus": "verified", "swarmClusterId": "cluster_example",
 				}}}}
 				state.ApplicationDeploymentConfigs = []domain.Object{{
-					"applicationId": "app_release", "buildServerId": "srv_release", "deploymentManagerServerId": "srv_release",
+					"runtimeKind": "swarm", "sourceKind": "git", "applicationId": "app_release", "buildServerId": "srv_release", "deploymentManagerServerId": "srv_release",
 					"sourceConfig": domain.Object{
 						"provider": "git", "repositoryUrl": "https://example.com/demo.git", "ref": "main",
 						"refType": "branch", "sourcePath": ".", "jenkinsfilePath": "Jenkinsfile",
 					},
-					"swarmRuntime": domain.Object{"services": []domain.Object{{"serverId": "srv_release", "slotKey": "web", "serviceName": "demo-web"}}},
+					"services": []domain.Object{{"serverId": "srv_release", "slotKey": "web", "serviceName": "demo-web"}},
 				}}
 				cfg := state.ApplicationDeploymentConfigs[0]
 				state.ReleasePlans = []domain.Object{{"id": "plan_release", "applicationId": "app_release", "status": "queued",
 					"buildServerId": cfg["buildServerId"], "deploymentManagerServerId": cfg["deploymentManagerServerId"],
-					"buildSnapshot": domain.Object{"sourceSnapshot": cfg["sourceConfig"], "swarmRuntime": cfg["swarmRuntime"]},
+					"buildSnapshot": domain.Object{"runtimeKind": "swarm", "sourceSnapshot": cfg["sourceConfig"], "services": cfg["services"]},
 				}}
 				return nil
 			}); err != nil {

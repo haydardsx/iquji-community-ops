@@ -18,19 +18,19 @@ func TestJenkinsReleaseMaterialsContainOnlyGitSourceAndCallbackContract(t *testi
 	}
 	releasePlan := domain.Object{
 		"id": "rel_one", "applicationId": "app_one", "projectId": "project_one",
-		"artifactManifest":  domain.Object{"deployMode": "direct_load", "imageRef": "iquops/app:one", "builtAt": domain.Now()},
-		"placementSnapshot": domain.Object{"eligibleServerIds": []string{"srv_worker"}},
-		"configSnapshot":    []domain.Object{},
-		"buildSnapshot": domain.Object{
+		"artifactManifest": domain.Object{"deployMode": "direct_load", "imageRef": "iquops/app:one", "builtAt": domain.Now()},
+
+		"configSnapshot": []domain.Object{},
+		"buildSnapshot": domain.Object{"runtimeKind": "swarm",
 			"sourceSnapshot": domain.Object{
 				"sourceType": "git", "repositoryUrl": "https://example.com/repository.git", "authMode": "none",
 				"sourcePath": ".", "resolvedRef": "main", "refType": "branch",
 			},
 			"buildConfig":          domain.Object{"environment": "jenkins", "buildStrategy": "image_build", "buildType": "dockerfile"},
 			"resolvedSourceLayout": domain.Object{"sourcePath": ".", "buildContextPath": ".", "composeFilePath": "./docker-compose.yml"},
-			"swarmRuntime": domain.Object{"services": []domain.Object{{
-				"slotKey": "web", "serverId": "srv_worker", "serviceName": "app-one", "replicas": 1,
-			}}},
+			"services": []domain.Object{{
+				"slotKey": "web", "serverId": "srv_worker", "serviceName": "app-one",
+			}},
 			"deliveryConfig": domain.Object{"executor": "jenkins", "registrySync": domain.Object{"enabled": false}},
 		},
 	}
@@ -69,9 +69,9 @@ func TestJenkinsReleaseCallbackRevokesRunTokenAndUpdatesOperationRun(t *testing.
 			"id": "rel_one", "applicationId": "app_one", "status": "jenkins_triggered", "jenkinsRunId": "run_one",
 			"configSnapshot":   []domain.Object{{"valueSource": "secret_ref", "secretRef": "example_ref"}},
 			"artifactManifest": domain.Object{"deployMode": "direct_load"},
-			"buildSnapshot": domain.Object{"swarmRuntime": domain.Object{"services": []domain.Object{{
-				"slotKey": "web", "serverId": "srv_one", "serviceName": "app-one", "replicas": 1,
-			}}}},
+			"buildSnapshot": domain.Object{"runtimeKind": "swarm", "services": []domain.Object{{
+				"slotKey": "web", "serverId": "srv_one", "serviceName": "app-one",
+			}}},
 		}}
 		state.OperationRuns = []domain.OperationRun{{ID: "task_one", Action: "request_jenkins_release", Status: "running", CreatedAt: domain.Now(), UpdatedAt: domain.Now()}}
 		state.JenkinsReleaseRuns = []domain.Object{{
@@ -87,7 +87,7 @@ func TestJenkinsReleaseCallbackRevokesRunTokenAndUpdatesOperationRun(t *testing.
 		t.Fatalf("valid run token was rejected: allowed=%v err=%v", allowed, err)
 	}
 
-	releasePlan, err := runtime.RecordJenkinsReleaseCallback(ctx, domain.Object{
+	releasePlan, err := runtime.RecordJenkinsReleaseCallback(ctx, domain.Object{"runtimeKind": "swarm",
 		"runId": "run_one", "releasePlanId": "rel_one", "applicationId": "app_one", "status": "succeeded",
 		"summary":     "release completed by project Jenkinsfile",
 		"jenkinsRun":  domain.Object{"runId": "jenkins-one", "runNumber": 12, "runUrl": "https://jenkins.example/job/app/12/", "status": "succeeded"},
@@ -172,7 +172,7 @@ func TestJenkinsCallbackTerminalStatusDoesNotRunControlPlaneDeployment(t *testin
 	}); err != nil {
 		t.Fatalf("seed release state: %v", err)
 	}
-	_, err := runtime.RecordJenkinsReleaseCallback(ctx, domain.Object{
+	_, err := runtime.RecordJenkinsReleaseCallback(ctx, domain.Object{"runtimeKind": "swarm",
 		"runId": "run_one", "releasePlanId": "release_one", "applicationId": "app_one", "status": "succeeded",
 		"summary":     "Jenkinsfile deployed the application",
 		"jenkinsRun":  domain.Object{"runId": "jenkins-one", "runNumber": 1, "status": "succeeded"},
@@ -203,7 +203,7 @@ func TestApplicationConfigRejectsBuildServerOutsideProjectScope(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("seed project scope: %v", err)
 	}
-	_, err := runtime.UpsertApplicationConfig(ctx, "app_one", domain.Object{"buildServerId": "srv_other"})
+	_, err := runtime.UpsertApplicationConfig(ctx, "app_one", domain.Object{"runtimeKind": "swarm", "buildServerId": "srv_other"})
 	if err == nil || err.Error() != "BUILD_SERVER_NOT_AVAILABLE_TO_PROJECT" {
 		t.Fatalf("out-of-scope build server error = %v", err)
 	}
@@ -215,19 +215,20 @@ func TestApplicationRebuildTaskCreatesAndReusesReleasePlan(t *testing.T) {
 	if err := store.MutateState(ctx, func(state *domain.State) error {
 		state.Projects = []domain.Object{{"id": "project_one", "serverIds": []string{"srv_one"}}}
 		state.Applications = []domain.Object{{"id": "app_one", "projectId": "project_one", "name": "App", "slug": "app"}}
+		state.PluginInstances = []domain.Object{runningDeploymentInstance("srv_one", "build")}
 		state.Servers = []domain.Object{readinessServer("srv_one", domain.Object{
 			"ssh": true, "docker": true, "jenkins": true, "jenkinsBundleVersion": "v17-jenkins-2.568.1", "swarm": true, "swarmRole": "manager",
 			"swarmVerificationStatus": "verified", "swarmClusterId": "cluster_one", "traefik": true,
 		})}
 		state.ApplicationDeploymentConfigs = []domain.Object{{
-			"id": "config_one", "applicationId": "app_one", "buildServerId": "srv_one", "deploymentManagerServerId": "srv_one",
+			"id": "config_one", "applicationId": "app_one", "runtimeKind": "swarm", "buildServerId": "srv_one", "deploymentManagerServerId": "srv_one",
 			"sourceConfig":   domain.Object{"provider": "git", "repositoryUrl": "https://example.com/repository.git", "sourcePath": "."},
 			"deliveryConfig": defaultDeliveryConfig("app_one"),
 			"buildConfig":    defaultBuildConfig(),
-			"placement":      domain.Object{"eligibleServerIds": []string{"srv_one"}},
-			"swarmRuntime": domain.Object{"services": []domain.Object{{
-				"slotKey": "web", "serverId": "srv_one", "serviceName": "app-one", "replicas": 1,
-			}}},
+
+			"services": []domain.Object{{
+				"slotKey": "web", "serverId": "srv_one", "serviceName": "app-one",
+			}},
 		}}
 		return nil
 	}); err != nil {

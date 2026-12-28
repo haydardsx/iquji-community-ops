@@ -1,8 +1,8 @@
 import { IqujiBadge, IqujiButton } from "@iquji-community/web-component";
-import { IqujiIcon } from "@iquji-community/web-icons";
 import type { OperationRun } from "@/contracts/types";
 import { useI18n } from "@/shared/i18n";
 import { operationActionLabel } from "@/shared/ui/operation-history";
+import { OpsIcon as IqujiIcon } from "@/shared/ui/ops-icon";
 
 interface ServerActiveRunsBannerProps {
   runs: OperationRun[];

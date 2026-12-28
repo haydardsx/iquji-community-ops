@@ -2,7 +2,12 @@
   "id": "demo-backend",
   "name": "演示后端",
   "description": "从公开 Git 仓库构建两个 API 服务槽位。选择 Jenkins 和部署节点，绑定 PostgreSQL 输入并填写前端的 origin。",
+  "plugins": [
+    { "pluginId": "iquops-deploy", "version": "1.0.0", "role": "runtime" },
+    { "pluginId": "iquops-deploy", "version": "1.0.0", "role": "build", "config": { "role": "build" } }
+  ],
   "config": {
+    "runtimeKind": "swarm",
     "sourceConfig": {
       "provider": "git",
       "repositoryUrl": "https://github.com/haydardsx/demo_deploy_backend.git",
@@ -11,18 +16,15 @@
       "jenkinsfilePath": "Jenkinsfile",
       "sourcePath": "."
     },
-    "swarmRuntime": {
-      "services": [
-        {
-          "slotKey": "backend-1",
-          "replicas": 1
-        },
-        {
-          "slotKey": "backend-2",
-          "replicas": 1
-        }
-      ],
-      "containerPort": 3000,
+    "services": [
+      {
+        "slotKey": "backend-1"
+      },
+      {
+        "slotKey": "backend-2"
+      }
+    ],
+    "containerConfig": {
       "ports": [
         {
           "name": "web",
@@ -30,6 +32,12 @@
           "protocol": "http"
         }
       ]
+    },
+    "swarmRuntime": {
+      "replicas": {
+        "backend-1": 1,
+        "backend-2": 1
+      }
     },
     "environmentVariables": [
       {

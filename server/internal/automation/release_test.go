@@ -18,15 +18,17 @@ func TestAuthorizedReleaseCanBeTrackedAndRetried(t *testing.T) {
 	serverID := "server_example"
 	if err := s.runtime.Store.MutateState(ctx, func(st *domain.State) error {
 		metrics := domain.Object{"ssh": true, "docker": true, "swarm": true, "swarmRole": "manager", "swarmVerificationStatus": "verified", "swarmClusterId": "cluster_example", "swarmNodeId": "node_example", "dockerRegistryMirrors": []string{}}
+		st.PluginInstances = []domain.Object{{"id": "deploy_example", "serverId": serverID, "pluginId": "iquops-deploy", "status": "running"}}
 		st.Servers = []domain.Object{{"id": serverID, "health": domain.Object{"metrics": metrics}}}
 		return nil
 	}); err != nil {
 		t.Fatal(err)
 	}
 	config := domain.Object{
+		"runtimeKind":               "swarm",
 		"sourceConfig":              domain.Object{"provider": "image", "image": "example:1"},
 		"deploymentManagerServerId": serverID,
-		"swarmRuntime":              domain.Object{"services": []domain.Object{{"serverId": serverID, "slotKey": "main", "serviceName": "sample-main", "replicas": 1}}},
+		"services":                  []domain.Object{{"serverId": serverID, "slotKey": "main", "serviceName": "sample-main"}},
 	}
 	permissions := []Permission{{"application_release", []string{id}, ModeDirect}, {"operation_get", []string{}, ModeDirect}}
 	_, token, err := s.grants.Add("发布客户端", permissions, []Rule{{"application_release", id}})

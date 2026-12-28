@@ -1,10 +1,10 @@
 import { IqujiBadge, IqujiButton, IqujiLoadingState } from "@iquji-community/web-component";
-import { IqujiIcon } from "@iquji-community/web-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { errorMessage } from "@/shared/api/client";
 import { useI18n } from "@/shared/i18n";
 import { OperationHistoryButton } from "@/shared/ui/operation-history";
+import { OpsIcon as IqujiIcon } from "@/shared/ui/ops-icon";
 import { RequestErrorNotice } from "@/shared/ui/request-error-notice";
 import { probeServerRuntime } from "./api";
 import { SharedEnvironmentResourceDetail } from "./SharedEnvironmentResourceDetail";
@@ -12,6 +12,7 @@ import { fetchSharedEnvironment, sharedEnvironmentKey } from "./shared-environme
 import {
   type EnvironmentCapability,
   environmentName,
+  environmentSource,
   environmentStatus,
   environmentUsers,
 } from "./shared-environment-presentation";
@@ -26,14 +27,16 @@ export function useSharedEnvironment(serverId: string) {
   });
 }
 
-/** 环境概览始终保持资源列表，详情和维护使用独立对话框。 */
+/** 概览按资源分卡展示，详情和维护使用独立对话框。 */
 export function SharedEnvironmentPanel({
   serverId,
+  heading,
   initialResource,
   suspended = false,
   onBusyChange,
 }: {
   serverId: string;
+  heading?: ReactNode;
   initialResource?: EnvironmentCapability;
   suspended?: boolean;
   onBusyChange?: (busy: boolean) => void;
@@ -74,18 +77,29 @@ export function SharedEnvironmentPanel({
     }
   };
 
-  if (query.isPending) return <IqujiLoadingState label={t("common.loading")} />;
+  if (query.isPending)
+    return (
+      <div className="ops-shared-environment">
+        {heading}
+        <IqujiLoadingState label={t("common.loading")} />
+      </div>
+    );
 
   return (
-    <div className="ops-shared-environment">
+    <div
+      className="ops-shared-environment"
+      data-ops-guide-action="server.shared-environment"
+      data-ops-guide-server={serverId}
+    >
       <div className="ops-environment-toolbar">
-        <span className="ops-shared-environment__meta">
-          {query.data?.checkedAt
-            ? t("sharedEnvironment.checkedAt", {
-                time: new Date(query.data.checkedAt).toLocaleString(locale),
-              })
-            : null}
-        </span>
+        {heading}
+        {query.data?.checkedAt ? (
+          <time className="ops-shared-environment__meta" dateTime={query.data.checkedAt}>
+            {t("sharedEnvironment.checkedAt", {
+              time: new Date(query.data.checkedAt).toLocaleString(locale),
+            })}
+          </time>
+        ) : null}
         <div className="ops-environment-toolbar__actions">
           <OperationHistoryButton
             scope={{ serverId, navigation: "servers", section: "server-runtime" }}
@@ -95,9 +109,9 @@ export function SharedEnvironmentPanel({
             variant="secondary"
             disabled={busy}
             loading={probing}
+            iconStart={<IqujiIcon decorative name="refresh" size={14} />}
             onClick={() => void refresh()}
           >
-            <IqujiIcon decorative name="refresh" size={14} />
             {t("environmentOverview.refresh")}
           </IqujiButton>
         </div>
@@ -110,39 +124,64 @@ export function SharedEnvironmentPanel({
       ) : null}
       <div className="ops-environment-list">
         {query.data?.resources.map((resource) => {
-          const presentation = environmentStatus(resource.status, resource.scope === "cluster", t);
-          const users = environmentUsers(resource.users, t);
+          const cluster = resource.scope === "cluster";
+          const presentation = environmentStatus(resource.status, cluster, t);
+          const name = environmentName(resource, t);
+          const source = environmentSource(resource, t);
+          const count = environmentUsers(resource.users, t).length;
+          const usage = count
+            ? t("environmentOverview.uses", { count })
+            : t("environmentOverview.noUses");
+          const version = resource.status !== "missing" && resource.version;
+          const role =
+            resource.status !== "missing" &&
+            (resource.role === "manager" || resource.role === "worker")
+              ? t(`sharedEnvironment.${resource.role}`)
+              : "";
+          const value = [version, role].filter(Boolean).join(" · ");
           return (
             <IqujiButton
               key={resource.id}
               variant="ghost"
-              className="ops-environment-resource"
+              className="ops-server-fact ops-environment-resource"
+              allowLabelWrap
               disabled={busy}
-              aria-label={`${environmentName(resource, t)} · ${presentation.label} · ${t("environmentOverview.details")}`}
+              aria-label={[
+                name,
+                presentation.label,
+                value,
+                usage,
+                source,
+                t("environmentOverview.details"),
+              ]
+                .filter(Boolean)
+                .join(" · ")}
               onClick={() => setSelected(resource.capability)}
             >
-              <IqujiIcon
-                decorative
-                name={resource.scope === "cluster" ? "network" : "boxes"}
-                size={20}
-              />
-              <span className="ops-environment-resource__copy">
-                <strong>{environmentName(resource, t)}</strong>
-                <span>
-                  {[
-                    resource.status !== "missing" && resource.version ? resource.version : "",
-                    resource.status !== "missing" &&
-                    (resource.role === "manager" || resource.role === "worker")
-                      ? t(`sharedEnvironment.${resource.role}`)
-                      : "",
-                    users.length ? t("environmentOverview.uses", { count: users.length }) : "",
-                  ]
-                    .filter(Boolean)
-                    .join(" · ") || t("environmentOverview.noUses")}
+              <span className="ops-server-fact__head">
+                <span className="ops-server-fact__label">
+                  <IqujiIcon
+                    decorative
+                    name={cluster ? "network" : "boxes"}
+                    size={15}
+                    strokeWidth={1.6}
+                  />
+                  {name}
+                </span>
+                <IqujiBadge className="ops-server-pill" tone={presentation.tone}>
+                  {presentation.label}
+                </IqujiBadge>
+              </span>
+              <span className="ops-server-fact__body">
+                <span className="ops-environment-resource__value">
+                  <strong data-mono={version ? true : undefined}>{value || usage}</strong>
+                  {value ? <span>{usage}</span> : null}
+                </span>
+                <span className="ops-environment-resource__source">
+                  {source}
+                  <IqujiIcon decorative name="chevron-right" size={14} />
                 </span>
               </span>
-              <IqujiBadge tone={presentation.tone}>{presentation.label}</IqujiBadge>
-              <IqujiIcon decorative name="chevron-right" size={16} />
             </IqujiButton>
           );
         })}
@@ -152,6 +191,7 @@ export function SharedEnvironmentPanel({
           key={`${serverId}:${current.id}`}
           serverId={serverId}
           resource={current}
+          checkedAt={query.data?.checkedAt}
           open
           suspended={suspended}
           onClose={() => {

@@ -27,21 +27,25 @@ func (r *Runtime) Workspace(ctx context.Context, projectID string, applicationID
 	}
 	configs := projectApplicationObjects(state.ApplicationDeploymentConfigs, applicationIDs)
 	instances := projectApplicationObjects(state.ApplicationInstances, applicationIDs)
-	routes := projectApplicationObjects(state.Routes, applicationIDs)
 	releasePlans := filterObjectsBy(state.ReleasePlans, "projectId", projectID)
 	candidateServers, relatedServers := projectServers(state, project, configs, instances)
 	selectedApplication := domain.Object(nil)
 	if applicationID != "" {
 		selectedApplication = applicationDetailFromState(state, applicationID)
 	}
+	// 项目树按资产分组，配置、服务和历史始终按部署身份索引。
+	if applicationID == "" {
+		applications = filterObjectsBy(state.ApplicationAssets, "projectId", projectID)
+		for i, asset := range applications {
+			applications[i] = applicationAssetView(asset)
+		}
+	}
 	return map[string]any{
 		"project": projectWithApplications(project, applications), "applications": applications,
 		"availableOutputs": availableApplicationOutputs(state, projectID), "selectedApplication": selectedApplication, "applicationInstances": instances,
-		"applicationDeploymentConfigs": configs, "routes": routes,
-		"relatedOperations": projectOperations(state, projectID, applicationIDs, routes, releasePlans),
-		"servers":           candidateServers, "relatedServers": relatedServers,
-		"domains": state.Domains, "certificates": state.Certificates,
-		"resolvers": state.Resolvers, "ingresses": state.Ingresses,
+		"applicationDeploymentConfigs": configs,
+		"relatedOperations":            projectOperations(state, projectID, applicationIDs, releasePlans),
+		"servers":                      candidateServers, "relatedServers": relatedServers,
 	}, nil
 }
 
@@ -83,16 +87,13 @@ func projectServers(state domain.State, project domain.Object, configs, instance
 	return candidates, related
 }
 
-func projectOperations(state domain.State, projectID string, applicationIDs map[string]bool, routes, plans []domain.Object) []domain.OperationRun {
-	routeIDs, planIDs := map[string]bool{}, map[string]bool{}
+func projectOperations(state domain.State, projectID string, applicationIDs map[string]bool, plans []domain.Object) []domain.OperationRun {
+	planIDs := map[string]bool{}
 	taskIDs := map[string]bool{}
 	for _, task := range state.Tasks {
 		if stringValue(task.Payload["projectId"]) == projectID || applicationIDs[taskApplicationID(state, task)] {
 			taskIDs[task.ID] = true
 		}
-	}
-	for _, route := range routes {
-		routeIDs[stringValue(route["id"])] = true
 	}
 	for _, plan := range plans {
 		planIDs[stringValue(plan["id"])] = true
@@ -101,7 +102,6 @@ func projectOperations(state domain.State, projectID string, applicationIDs map[
 	for _, operation := range state.OperationRuns {
 		if taskIDs[operation.ID] || operation.TargetKind == "project" && operation.TargetID == projectID ||
 			operation.TargetKind == "application" && applicationIDs[operation.TargetID] ||
-			operation.TargetKind == "route" && routeIDs[operation.TargetID] ||
 			operation.TargetKind == "release_plan" && planIDs[operation.TargetID] {
 			result = append(result, operation)
 		}
@@ -110,11 +110,27 @@ func projectOperations(state domain.State, projectID string, applicationIDs map[
 }
 
 func projectWithApplications(project domain.Object, applications []domain.Object) domain.Object {
-	result := cloneObject(project)
+	result := pickDeploymentFields(project, "id", "name", "description", "tags", "slug", "builtin", "serverIds", "createdAt", "updatedAt")
 	ids := make([]string, 0, len(applications))
 	for _, application := range applications {
 		ids = append(ids, stringValue(application["id"]))
 	}
 	result["applicationIds"] = ids
 	return result
+}
+
+func (r *Runtime) ProjectAssetWorkspace(ctx context.Context, id string) (domain.Object, error) {
+	s, err := r.Store.LoadState(ctx)
+	if err != nil {
+		return nil, err
+	}
+	project := findObject(s.Projects, id)
+	if project == nil {
+		return nil, errors.New("PROJECT_NOT_FOUND")
+	}
+	apps := filterObjectsBy(s.ApplicationAssets, "projectId", id)
+	for i, app := range apps {
+		apps[i] = applicationAssetView(app)
+	}
+	return domain.Object{"project": projectWithApplications(project, apps), "applications": apps}, nil
 }

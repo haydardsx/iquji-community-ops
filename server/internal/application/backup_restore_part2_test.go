@@ -102,7 +102,7 @@ func TestApplicationSourceConfigRejectsUploadSources(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("seed upload application: %v", err)
 	}
-	_, err := runtime.UpsertApplicationConfig(ctx, "app_upload", domain.Object{"sourceConfig": domain.Object{
+	_, err := runtime.UpsertApplicationConfig(ctx, "app_upload", domain.Object{"runtimeKind": "swarm", "sourceConfig": domain.Object{
 		"provider": "upload", "artifactFileName": "source.tar.gz", "sourcePath": ".",
 	}})
 	if err == nil || err.Error() != "APPLICATION_SOURCE_PROVIDER_INVALID" {

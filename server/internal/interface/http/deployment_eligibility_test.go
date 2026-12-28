@@ -20,11 +20,14 @@ func TestDeploymentEligibilityIncludesUnavailableProjectServers(t *testing.T) {
 			{"id": "other_cluster", "health": domain.Object{"metrics": domain.Object{"ssh": true, "docker": true, "swarm": true, "swarmClusterId": "two", "swarmVerificationStatus": "verified"}}},
 			{"id": "other_project", "projectIds": []string{"project_other"}},
 		}
+		for _, id := range []string{"gateway", "worker", "uninstalled", "other_cluster"} {
+			state.PluginInstances = append(state.PluginInstances, domain.Object{"id": "deploy_" + id, "pluginId": "iquops-deploy", "serverId": id, "status": "running"})
+		}
 		return nil
 	}); err != nil {
 		t.Fatal(err)
 	}
-	response := api.request(t, http.MethodGet, "/projects/applications/app_one/deployment-eligibility?deploymentManagerServerId=gateway", nil)
+	response := api.request(t, http.MethodGet, "/projects/applications/app_one/deployment-eligibility?phase=swarm&deploymentManagerServerId=gateway&runtimeKind=swarm", nil)
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
 		t.Fatalf("资格接口返回错误：%d", response.StatusCode)
@@ -65,10 +68,34 @@ func TestDeploymentEligibilityIncludesUnavailableProjectServers(t *testing.T) {
 	}
 }
 
+func TestDeploymentEligibilityRequiresExplicitRuntimeKind(t *testing.T) {
+	api := newTestAPI(t)
+	if err := api.store.MutateState(context.Background(), func(state *domain.State) error {
+		state.Applications = []domain.Object{{"id": "app_one", "projectId": "project_one"}}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, query := range []string{
+		"deploymentManagerServerId=gateway",
+		"deploymentManagerServerId=gateway&runtimeKind=",
+		"deploymentManagerServerId=gateway&runtimeKind=compose",
+	} {
+		response := api.request(t, http.MethodGet, "/projects/applications/app_one/deployment-eligibility?"+query, nil)
+		payload := decodeTestJSON[struct {
+			ErrorCode string `json:"errorCode"`
+		}](t, response)
+		if response.StatusCode != http.StatusBadRequest || payload.ErrorCode != "APPLICATION_RUNTIME_KIND_INVALID" {
+			t.Fatalf("未明确选择运行方式时应拒绝资格查询，query=%q status=%d code=%q", query, response.StatusCode, payload.ErrorCode)
+		}
+	}
+}
+
 func TestSwarmUninstallImpactReadDoesNotCreateAnOperation(t *testing.T) {
 	api := newTestAPI(t)
 	if err := api.store.MutateState(context.Background(), func(state *domain.State) error {
-		state.Servers = []domain.Object{{"id": "srv_one", "health": domain.Object{"metrics": domain.Object{"traefik": true}}}}
+		state.Servers = []domain.Object{{"id": "srv_one"}}
+		state.Tasks = []domain.Task{{ID: "task_install", Action: "install_docker_swarm", Status: "executing", TargetKind: "server", TargetID: "srv_one"}}
 		return nil
 	}); err != nil {
 		t.Fatal(err)
@@ -84,11 +111,11 @@ func TestSwarmUninstallImpactReadDoesNotCreateAnOperation(t *testing.T) {
 	if err := json.NewDecoder(response.Body).Decode(&payload); err != nil {
 		t.Fatal(err)
 	}
-	if response.StatusCode != http.StatusOK || !payload.Impact.Blocked || payload.ErrorCode != "SWARM_UNINSTALL_BLOCKED_TRAEFIK" {
+	if response.StatusCode != http.StatusOK || !payload.Impact.Blocked || payload.ErrorCode != "SWARM_UNINSTALL_BLOCKED_ACTIVE_TASK" {
 		t.Fatal("迁移影响查询未返回阻断原因")
 	}
 	state, err := api.store.LoadState(context.Background())
-	if err != nil || len(state.Tasks) != 0 {
+	if err != nil || len(state.Tasks) != 1 || state.Tasks[0].ID != "task_install" {
 		t.Fatalf("只读影响查询创建了操作：%v", err)
 	}
 }

@@ -1,6 +1,6 @@
 import { IqujiPanel } from "@iquji-community/web-component";
-import { IqujiIcon, type IqujiIconName } from "@iquji-community/web-icons";
 import type { ReactNode } from "react";
+import { OpsIcon as IqujiIcon, type IqujiIconName } from "@/shared/ui/ops-icon";
 import "./section-panel.css";
 
 export interface SectionPanelProps {

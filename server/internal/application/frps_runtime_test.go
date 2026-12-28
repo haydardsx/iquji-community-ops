@@ -2,66 +2,88 @@ package application
 
 import (
 	"context"
-	"errors"
 	"strings"
 	"testing"
 
 	"github.com/haydardsx/iquji-community-ops/server/internal/domain"
 )
 
-func TestManagedFrpsReadyRequiresExactNodeOwnership(t *testing.T) {
-	const ownedSpec = `{"iquops.owner":"iquops","iquops.component":"frps","iquops.lifecycle":"persistent","iquops.nodeId":"node_example","iquops.tunnelRunId":"run_example"}` + "\n" +
-		`["node.id == node_example"]` + "\n" + `{"Replicas":0}` + "\n" + "registry.example/frps:v1"
-	for _, tt := range []struct {
-		name    string
-		listed  string
-		spec    string
-		wantErr string
-	}{
-		{name: "已确认安装", listed: "service_example|iquops-frps-node-node_example", spec: ownedSpec},
-		{name: "名称前缀相同", listed: "service_other|iquops-frps-node-node_example2"},
-		{name: "其他节点", listed: "service_example|iquops-frps-node-node_example", spec: strings.Replace(ownedSpec, "node.id == node_example", "node.id == node_other", 1), wantErr: "FRPS_SERVICE_OWNERSHIP_MISMATCH"},
-		{name: "不同归属", listed: "service_example|iquops-frps-node-node_example", spec: strings.Replace(ownedSpec, `"iquops.owner":"iquops"`, `"iquops.owner":"other"`, 1), wantErr: "FRPS_SERVICE_OWNERSHIP_MISMATCH"},
-		{name: "非副本模式", listed: "service_example|iquops-frps-node-node_example", spec: strings.Replace(ownedSpec, `{"Replicas":0}`, "null", 1), wantErr: "FRPS_SERVICE_PROBE_FAILED"},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			result, err := probeManagedFrps(func(command string) (string, error) {
-				if strings.HasPrefix(command, "docker service ls") {
-					return tt.listed, nil
-				}
-				if strings.HasSuffix(command, " 'service_example'") {
-					return tt.spec, nil
-				}
-				t.Fatal("意外远端命令")
-				return "", nil
-			}, "node_example")
-			if tt.wantErr != "" {
-				if err == nil || err.Error() != tt.wantErr || result.Installed {
-					t.Fatal("非受管服务核验结果错误")
-				}
-				return
-			}
-			if err != nil || result.Installed != (tt.spec != "") {
-				t.Fatal("安装状态错误")
-			}
-			if result.Installed && (result.Replicas != 0 || result.RunID != "run_example" || result.ID != "service_example") {
-				t.Fatal("服务回读错误")
-			}
-		})
+func TestManagedFrpsContainerProbeChecksOwnershipAndState(t *testing.T) {
+	const labels = `{"iquops.owner":"iquops","iquops.component":"frps","iquops.lifecycle":"persistent","iquops.serverId":"server","iquops.tunnelRunId":"run_example","iquops.tunnelId":"tunnel_example"}`
+	container, err := probeManagedFrpsContainer(func(command string) (string, error) {
+		if strings.HasPrefix(command, "docker container ls") {
+			return "container_example|iquops-frps-node-server", nil
+		}
+		if strings.HasPrefix(command, "docker container inspect --format") {
+			return labels + "\nrunning\nregistry.example.test/frps:v1", nil
+		}
+		t.Fatalf("unexpected container probe command %s", command)
+		return "", nil
+	}, "server")
+	if err != nil || !container.installed() || container.RunID != "run_example" || container.TunnelID != "tunnel_example" {
+		t.Fatalf("managed container probe failed: %#v %v", container, err)
+	}
+	_, err = probeManagedFrpsContainer(func(command string) (string, error) {
+		if strings.HasPrefix(command, "docker container ls") {
+			return "container_example|iquops-frps-node-server", nil
+		}
+		return strings.Replace(labels, `"iquops.owner":"iquops"`, `"iquops.owner":"other"`, 1) + "\ncreated\nregistry.example.test/frps:v1", nil
+	}, "server")
+	if err == nil || err.Error() != "FRPS_CONTAINER_OWNERSHIP_MISMATCH" {
+		t.Fatal("container with mismatched labels was adopted")
 	}
 }
 
-func TestManagedFrpsInstallDoesNotExposePorts(t *testing.T) {
-	command := managedFrpsCreateCommand("node_example", "registry.example/frps:v1")
-	for _, expected := range []string{"--replicas 0", "node.id==node_example", "iquops.nodeId=node_example", "iquops.lifecycle=persistent", "traefik.enable=false"} {
-		if !strings.Contains(command, expected) {
-			t.Fatalf("安装命令缺少 %q", expected)
+func TestManagedFrpsContainerCommandsUseStandaloneDocker(t *testing.T) {
+	create := managedFrpsContainerCreateCommand("server", "registry.example.test/frps:v1")
+	for _, expected := range []string{"docker container create", "--name 'iquops-frps-node-server'", "iquops.serverId=server", "iquops.lifecycle=persistent"} {
+		if !strings.Contains(create, expected) {
+			t.Fatalf("container creation lacks %q", expected)
 		}
 	}
-	for _, forbidden := range []string{"--publish", "--env", "--mount"} {
-		if strings.Contains(command, forbidden) {
-			t.Fatalf("待机服务提前配置了 %q", forbidden)
+	for _, forbidden := range []string{"docker service", "--publish", "--network"} {
+		if strings.Contains(create, forbidden) {
+			t.Fatalf("idle container creation unexpectedly includes %q", forbidden)
 		}
+	}
+	input := FrpTunnelExecutionInput{
+		Server: domain.Object{"id": "server"},
+		Run:    domain.FrpTunnelRun{ID: "run_example", TunnelID: "tunnel_example", FrpsBindPort: 7000, RemoteDir: "/opt/iquops/tunnels/run_example", Mappings: []domain.FrpTunnelMapping{{Name: "web", FrpsProxyPort: 8080}}},
+	}
+	run := managedFrpsContainerRunCommand(input, managedFrpsContainer{Name: "iquops-frps-node-server", Image: "registry.example.test/frps:v1"})
+	for _, expected := range []string{"docker container run -d", "iquops.tunnelRunId=run_example", "0.0.0.0:7000:7000/tcp", "0.0.0.0:8080:8080/tcp", "/etc/frp/frps.toml"} {
+		if !strings.Contains(run, expected) {
+			t.Fatalf("active container command lacks %q", expected)
+		}
+	}
+}
+
+func TestManagedFrpsInstallWorksWithoutSwarm(t *testing.T) {
+	created := false
+	_, server, key := runtimeProbeSSH(t, func(command string) (string, uint32) {
+		switch {
+		case strings.HasPrefix(command, "docker version --format "):
+			return "27.1.0", 0
+		case strings.HasPrefix(command, "docker container ls "):
+			if created {
+				return "container_example|iquops-frps-node-server", 0
+			}
+			return "", 0
+		case strings.HasPrefix(command, "docker pull "):
+			return "", 0
+		case strings.HasPrefix(command, "docker container create "):
+			created = true
+			return "container_example", 0
+		case strings.HasPrefix(command, "docker container inspect --format "):
+			return `{"iquops.owner":"iquops","iquops.component":"frps","iquops.lifecycle":"persistent","iquops.serverId":"server"}` + "\ncreated\nregistry.example.test/frps:v1", 0
+		default:
+			t.Fatalf("FRPS installation used a command outside standalone Docker: %s", command)
+			return "", 1
+		}
+	})
+	e := NewSystemServerRuntimeExecutor()
+	if err := e.InstallFrps(context.Background(), ServerRuntimeExecutionInput{Server: server, SSHKey: key}, "", "registry.example.test/frps:v1"); err != nil {
+		t.Fatalf("standalone Docker install failed: %v", err)
 	}
 }
 
@@ -119,8 +141,5 @@ func TestFrpsIdleNoticeReflectsCurrentTunnelState(t *testing.T) {
 	state.FrpTunnelRuns[0].Status = domain.FrpTunnelStatusCleanupRequired
 	if metrics := serverRuntimeMetrics(enrichServer(server, state)); metrics["frpsIdle"] != true || metrics["frpsInUse"] != true {
 		t.Fatal("已断开的隧道应提醒卸载，停用入口前仍阻止卸载")
-	}
-	if _, err := probeManagedFrps(func(string) (string, error) { return "", errors.New("unavailable") }, "node_example"); err == nil {
-		t.Fatal("远端探测错误不能被当作未安装")
 	}
 }

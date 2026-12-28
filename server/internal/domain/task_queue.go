@@ -116,31 +116,17 @@ func CurrentTaskResources(state State, task Task) []TaskResourceLock {
 			domainAsset(StringValue(scope["targetDomainId"]))
 			domainAsset(StringValue(ObjectFromAny(scope["redirect"])["targetDomainId"]))
 		}
-		for _, route := range state.Routes {
-			for _, field := range []string{"lastApplied", "pendingRemote"} {
-				snapshot := ObjectFromAny(route[field])
-				bound := FindObject(ObjectSliceFromAny(snapshot["domains"]), task.TargetID)
-				if bound["httpsRedirectEnabled"] == true || bound["inheritedUpgrade"] == true {
-					server(StringValue(snapshot["gatewayServerId"]), false)
-					add("application:"+StringValue(route["applicationId"]), true)
-				}
-			}
-		}
 	case "application":
 		appID = task.TargetID
-	case "route":
-		if appID == "" {
-			appID = StringValue(FindObject(state.Routes, task.TargetID)["applicationId"])
+	case "gateway_route":
+		add("gateway_route:"+task.TargetID, true)
+		add("plugin-catalog", false)
+		if instanceID := StringValue(task.Payload["instanceId"]); instanceID != "" {
+			add("plugin_instance:"+instanceID, true)
 		}
-		route := FindObject(state.Routes, task.TargetID)
-		configured := ObjectFromAny(task.Payload["routeSnapshot"])
-		if len(configured) == 0 {
-			configured = route
-		}
-		for _, snapshot := range []Object{configured, ObjectFromAny(route["lastApplied"]), ObjectFromAny(route["pendingRemote"])} {
-			for _, asset := range ObjectSliceFromAny(snapshot["domains"]) {
-				domainAsset(StringValue(asset["id"]))
-			}
+		server(StringValue(task.Payload["serverId"]), true)
+		for _, id := range StringSliceFromAny(task.Payload["domainIds"]) {
+			domainAsset(id)
 		}
 	case "release_plan":
 		appID = StringValue(FindObject(state.ReleasePlans, task.TargetID)["applicationId"])
@@ -213,18 +199,10 @@ func CurrentTaskResources(state State, task Task) []TaskResourceLock {
 		if plan := FindObject(state.ReleasePlans, StringValue(task.Payload["releasePlanId"])); plan != nil && task.Action != "install_application_template" {
 			config = ObjectFromAny(plan["buildSnapshot"])
 			server(StringValue(plan["deploymentManagerServerId"]), false)
-			server(StringValue(plan["gatewayServerId"]), false)
 		}
 		server(StringValue(config["buildServerId"]), false)
 		server(StringValue(config["deploymentManagerServerId"]), false)
-		if task.TargetKind == "route" {
-			server(StringValue(config["gatewayServerId"]), false)
-			route := FindObject(state.Routes, task.TargetID)
-			for _, field := range []string{"lastApplied", "pendingRemote"} {
-				server(StringValue(ObjectFromAny(route[field])["gatewayServerId"]), false)
-			}
-		}
-		for _, item := range ObjectSliceFromAny(ObjectFromAny(config["swarmRuntime"])["services"]) {
+		for _, item := range ObjectSliceFromAny(config["services"]) {
 			server(StringValue(item["serverId"]), false)
 		}
 		secretReference(StringValue(ObjectFromAny(config["sourceConfig"])["authSecretRef"]))

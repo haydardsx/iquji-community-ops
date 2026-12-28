@@ -1,12 +1,13 @@
 import { IqujiButton, IqujiField, IqujiInput, IqujiTag } from "@iquji-community/web-component";
 import { IqujiTextEditor } from "@iquji-community/web-editor/text";
-import { IqujiIcon, type IqujiIconName } from "@iquji-community/web-icons";
 import { useEffect, useMemo, useState } from "react";
 import type { ApplicationTemplate } from "@/features/projects/api";
 import { TemplatePluginsEditor } from "@/features/templates/TemplatePluginsEditor";
 import { useI18n } from "@/shared/i18n";
 import { ExpandableFormDialog } from "@/shared/ui/expandable-form-dialog";
+import { OpsIcon as IqujiIcon, type IqujiIconName } from "@/shared/ui/ops-icon";
 import "./ApplicationTemplatesSection.css";
+import "./ApplicationTemplateEditorDialog.css";
 
 export interface TemplateDraft {
   original: string | null;
@@ -38,10 +39,11 @@ export function resolveTemplateIcon(id: string): IqujiIconName {
   ) {
     return "server";
   }
-  return "boxes";
+  // 应用模板代表可复用的布局，使用布局图标与插件能力图标区分。
+  return "layout-dashboard";
 }
 
-/** 新建或编辑应用模板的可伸缩弹窗：双列基础属性、扁平插件依赖选择与 JSON 编辑器。 */
+/** 模板编辑保留既有弹窗尺寸，左侧顺序编辑资料和依赖，右侧编辑部署配置。 */
 export function ApplicationTemplateDrawer({
   open,
   draft,
@@ -111,6 +113,7 @@ export function ApplicationTemplateDrawer({
 
   return (
     <ExpandableFormDialog
+      className="ops-template-editor-dialog"
       expandable
       open={open && Boolean(draft)}
       width="740px"
@@ -134,13 +137,11 @@ export function ApplicationTemplateDrawer({
         </>
       }
     >
-      <div className="ops-dialog-editor-layout">
-        <div className="ops-form-stack">
-          <section className="ops-form-section">
-            <div className="ops-form-section__header">
-              <h5 className="ops-form-section__title">{t("templates.basicInfo")}</h5>
-            </div>
-            <div className="ops-form-grid">
+      <div className="ops-dialog-editor-layout ops-template-editor">
+        <section className="ops-template-editor__left" aria-label={t("templates.basicInfo")}>
+          <div className="ops-template-editor__basics">
+            <h3 className="ops-template-editor__heading">{t("templates.basicInfo")}</h3>
+            <div className="ops-template-editor__fields">
               <IqujiField
                 label={t("templates.id")}
                 description={isEditing ? t("templates.idLocked") : t("templates.idHelp")}
@@ -150,6 +151,7 @@ export function ApplicationTemplateDrawer({
                 required={!isEditing}
               >
                 <IqujiInput
+                  className="ops-template-editor__id"
                   disabled={isEditing || loading}
                   onChange={(e) => {
                     const id = e.currentTarget.value;
@@ -172,30 +174,30 @@ export function ApplicationTemplateDrawer({
                   value={form.name}
                 />
               </IqujiField>
+              <IqujiField label={t("common.description")}>
+                <IqujiInput
+                  disabled={loading}
+                  onChange={(e) => {
+                    const description = e.currentTarget.value;
+                    setForm((prev) => ({ ...prev, description }));
+                  }}
+                  placeholder={t("templates.description")}
+                  value={form.description}
+                />
+              </IqujiField>
             </div>
+          </div>
 
-            <IqujiField label={t("common.description")}>
-              <IqujiInput
-                disabled={loading}
-                onChange={(e) => {
-                  const description = e.currentTarget.value;
-                  setForm((prev) => ({ ...prev, description }));
-                }}
-                placeholder={t("templates.description")}
-                value={form.description}
-              />
-            </IqujiField>
-          </section>
-
+          <div aria-hidden="true" className="ops-template-editor__divider" />
           <TemplatePluginsEditor
             value={form.plugins}
             onChange={(plugins) => setForm((prev) => ({ ...prev, plugins }))}
           />
-        </div>
-        <section className="ops-form-section ops-dialog-editor-main">
-          <div className="ops-form-section__header">
-            <h5 className="ops-form-section__title">{t("templates.deployConfig")}</h5>
-            <p className="ops-form-section__description">{t("templates.deployConfigHelp")}</p>
+        </section>
+        <section className="ops-template-editor__right" aria-label={t("templates.deployConfig")}>
+          <div className="ops-template-editor__json-head">
+            <h3 className="ops-template-editor__heading">{t("templates.deployConfig")}</h3>
+            <p>{t("templates.deployConfigHelp")}</p>
           </div>
 
           <div className="ops-template-drawer__editor-wrapper">

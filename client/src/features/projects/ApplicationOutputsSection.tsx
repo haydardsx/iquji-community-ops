@@ -1,6 +1,6 @@
 import { IqujiField, IqujiInput, IqujiSelect } from "@iquji-community/web-component";
 import { useFieldArray } from "react-hook-form";
-import type { ApplicationOutput, RouteRow, SecretAsset } from "@/contracts/types";
+import type { ApplicationOutput, SecretAsset } from "@/contracts/types";
 import { useI18n } from "@/shared/i18n";
 import type { ConfigFormProps } from "./ApplicationFields";
 import {
@@ -14,9 +14,8 @@ export function ApplicationOutputsSection({
   form,
   disabled,
   secrets,
-  routes,
   gitSource,
-}: ConfigFormProps & { secrets: SecretAsset[]; routes: RouteRow[]; gitSource: boolean }) {
+}: ConfigFormProps & { secrets: SecretAsset[]; gitSource: boolean }) {
   const { t } = useI18n();
   const rows = useFieldArray({ control: form.control, name: "outputs", keyName: "rowId" });
   const values = form.watch("outputs");
@@ -29,15 +28,17 @@ export function ApplicationOutputsSection({
     { value: "secret_ref", label: t("apps.varCredential") },
     { value: "service_host", label: t("apps.varServiceHost") },
     { value: "service_port", label: t("apps.varServicePort") },
-    { value: "route_url", label: t("apps.varRoute") },
-    { value: "static_url", label: t("apps.varStaticSite") },
     { value: "build_output", label: t("apps.varBuildResult") },
   ];
   const inputOptions = variables
     .filter((v) => v.key)
     .map((v) => ({
       value: JSON.stringify([v.stage, v.serviceSlotKey ?? "", v.key]),
-      label: [v.key, t(v.stage === "build" ? "apps.varBuild" : "apps.varRuntime"), v.serviceSlotKey]
+      label: [
+        v.key,
+        t(v.stage === "build" ? "apps.varBuild" : "apps.varRuntime"),
+        services.find((s) => s.slotKey === v.serviceSlotKey)?.serviceName,
+      ]
         .filter(Boolean)
         .join(" · "),
     }));
@@ -46,10 +47,6 @@ export function ApplicationOutputsSection({
     label: s.serviceName || s.slotKey,
   }));
   const portOptions = ports.map((p) => ({ value: p.name, label: `${p.name} · ${p.targetPort}` }));
-  const routeOptions = routes.map((r) => ({
-    value: r.id,
-    label: r.domains?.[0]?.name ?? r.id,
-  }));
   const credentialOptions = applicationCredentialOptions(secrets);
   const selectProps = { compact: true, disabled, placeholder: t("apps.varSelect") };
   return (
@@ -214,20 +211,6 @@ export function ApplicationOutputsSection({
                         t("apps.varUnavailable"),
                       )}
                       onValueChange={(s) => update({ portName: s ?? "" })}
-                    />
-                  </IqujiField>
-                )}
-                {(o.valueSource === "route_url" || o.valueSource === "static_url") && (
-                  <IqujiField label={t("apps.varInlet")}>
-                    <IqujiSelect
-                      {...selectProps}
-                      value={o.routeId || null}
-                      options={variableReferenceOptions(
-                        routeOptions,
-                        o.routeId,
-                        t("apps.varUnavailable"),
-                      )}
-                      onValueChange={(s) => update({ routeId: s ?? "" })}
                     />
                   </IqujiField>
                 )}

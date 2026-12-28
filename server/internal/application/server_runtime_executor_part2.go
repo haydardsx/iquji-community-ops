@@ -155,91 +155,35 @@ func monitoringAgentBinary(input ServerRuntimeExecutionInput, archOutput string)
 
 func applyRemoteTraefikProbe(ctx context.Context, client sshSessionClient, input ServerRuntimeExecutionInput, result domain.Object) {
 	service := firstNonEmptyString(strings.TrimSpace(input.TraefikService), "iquops-traefik")
-	network := firstNonEmptyString(strings.TrimSpace(input.TraefikNetwork), "iquops-public")
-	httpPort := input.TraefikHTTPPort
-	if httpPort <= 0 {
-		httpPort = 80
-	}
-	httpsPort := input.TraefikHTTPSPort
-	if httpsPort <= 0 {
-		httpsPort = 443
-	}
-	setMetric(result, "traefikService", service)
-	setMetric(result, "traefikImage", firstNonEmptyString(strings.TrimSpace(input.TraefikImage), "traefik:v3.7"))
-	setMetric(result, "traefikHttpPort", httpPort)
-	setMetric(result, "traefikHttpsPort", httpsPort)
-	setMetric(result, "traefikNetwork", network)
-	setMetric(result, "traefikSwarmNetwork", network)
-
-	swarm, err := readRemoteSwarmStatus(ctx, client, network)
-	if err != nil {
-		setMetric(result, "traefikStatus", "unavailable")
-		appendServerRuntimeCheck(result, "traefik", serverRuntimeCheckDanger, "TRAEFIK_PROBE_FAILED")
-		return
-	}
-	if !swarm.Active || swarm.Role != "manager" {
-		setMetric(result, "traefik", false)
-		setMetric(result, "traefikStatus", "missing")
-		appendServerRuntimeCheck(result, "traefik", serverRuntimeCheckSkipped, "TRAEFIK_NOT_INSTALLED")
-		return
-	}
-	names, err := remoteOutput(ctx, client, "docker service ls --format '{{.Name}}'")
-	if err != nil {
-		setMetric(result, "traefikStatus", "unavailable")
-		appendServerRuntimeCheck(result, "traefik", serverRuntimeCheckDanger, "TRAEFIK_PROBE_FAILED")
-		return
-	}
-	if !containsString(nonEmptyLines(names), service) {
-		setMetric(result, "traefik", false)
-		setMetric(result, "traefikStatus", "missing")
-		appendServerRuntimeCheck(result, "traefik", serverRuntimeCheckSkipped, "TRAEFIK_NOT_INSTALLED")
-		return
-	}
-	format := `{{index .Spec.Labels "iquops.owner"}}|{{index .Spec.Labels "iquops.component"}}|{{.Spec.TaskTemplate.ContainerSpec.Image}}`
-	output, err := remoteOutput(ctx, client, "docker service inspect -f "+shellQuote(format)+" "+shellQuote(service)+" 2>/dev/null")
-	if err != nil {
-		setMetric(result, "traefik", false)
-		setMetric(result, "traefikStatus", "unavailable")
-		appendServerRuntimeCheck(result, "traefik", serverRuntimeCheckDanger, "TRAEFIK_PROBE_FAILED")
-		return
-	}
-	parts := strings.SplitN(strings.TrimSpace(output), "|", 3)
-	if len(parts) != 3 {
-		setMetric(result, "traefik", false)
-		setMetric(result, "traefikStatus", "unavailable")
-		appendServerRuntimeCheck(result, "traefik", serverRuntimeCheckDanger, "TRAEFIK_GATEWAY_UNAVAILABLE:inspect_invalid")
-		return
-	}
-	owner := strings.TrimSpace(parts[0])
-	component := strings.TrimSpace(parts[1])
-	image := strings.TrimSpace(parts[2])
-	managed := owner == "iquops" && (component == "traefik_gateway" || component == "traefik")
-	replicaOutput, replicaErr := remoteOutput(ctx, client, "docker service ls --filter "+shellQuote("name="+service)+" --format '{{.Name}}|{{.Replicas}}'")
-	running := replicaErr == nil && serviceReplicasReady(replicaOutput, service)
-	networkOutput, networkErr := remoteOutput(ctx, client, "docker network inspect "+shellQuote(network)+" --format '{{.Id}}|{{.Driver}}|{{.Scope}}'")
-	networkID, networkReady := managedOverlayNetworkID(networkOutput, networkErr)
-	serviceNetworks, serviceNetworksErr := remoteOutput(ctx, client, "docker service inspect -f '{{range .Spec.TaskTemplate.Networks}}{{println .Target}}{{end}}' "+shellQuote(service)+" 2>/dev/null")
-	attached := networkReady && serviceNetworksErr == nil && serviceUsesNetwork(serviceNetworks, networkID)
-	if running && managed && attached {
-		setMetric(result, "traefik", true)
-		setMetric(result, "traefikStatus", "running")
-		setMetric(result, "traefikImage", image)
-		appendServerRuntimeCheck(result, "traefik", serverRuntimeCheckSuccess, "Traefik gateway available")
-		return
-	}
-	reason := []string{}
-	if !running {
-		reason = append(reason, "not_running")
-	}
-	if !managed {
-		reason = append(reason, "not_iquops_managed")
-	}
-	if !attached {
-		reason = append(reason, "network_missing")
-	}
+	config := withTraefikLogStep(TraefikRuntimeExecutionInput{Service: service, HTTPPort: input.TraefikHTTPPort, HTTPSPort: input.TraefikHTTPSPort})
+	config.HTTPPort = traefikExternalPort(input.Server, "http", config.HTTPPort, config.HTTPSPort)
+	config.HTTPSPort = traefikExternalPort(input.Server, "https", config.HTTPPort, config.HTTPSPort)
 	setMetric(result, "traefik", false)
-	setMetric(result, "traefikStatus", "unavailable")
-	appendServerRuntimeCheck(result, "traefik", serverRuntimeCheckDanger, "TRAEFIK_GATEWAY_UNAVAILABLE:"+strings.Join(reason, ","))
+	exists, err := remoteContainerExists(ctx, client, service)
+	if err != nil {
+		setMetric(result, "traefikStatus", "unavailable")
+		appendServerRuntimeCheck(result, "traefik", serverRuntimeCheckDanger, "TRAEFIK_PROBE_FAILED")
+		return
+	}
+	if !exists {
+		setMetric(result, "traefikStatus", "missing")
+		appendServerRuntimeCheck(result, "traefik", serverRuntimeCheckSkipped, "TRAEFIK_NOT_INSTALLED")
+		return
+	}
+	gateway, err := inspectGatewayContainer(ctx, client, service)
+	if err != nil || validatePluginGateway(gateway, config) != nil {
+		setMetric(result, "traefikStatus", "unavailable")
+		appendServerRuntimeCheck(result, "traefik", serverRuntimeCheckDanger, "TRAEFIK_GATEWAY_UNAVAILABLE")
+		return
+	}
+	setMetric(result, "traefik", true)
+	setMetric(result, "traefikStatus", "running")
+	setMetric(result, "traefikService", service)
+	setMetric(result, "traefikImage", objectMapFromAny(gateway["Config"])["Image"])
+	setMetric(result, "traefikHttpPort", config.HTTPPort)
+	setMetric(result, "traefikHttpsPort", config.HTTPSPort)
+	setMetric(result, "traefikNetwork", gatewayBridge)
+	appendServerRuntimeCheck(result, "traefik", serverRuntimeCheckSuccess, "Traefik gateway available")
 }
 
 func managedOverlayNetworkID(output string, err error) (string, bool) {
@@ -535,9 +479,6 @@ func (r *Runtime) probeServerRuntime(ctx context.Context, serverID string, manag
 	}
 	if err := r.applyServerRuntimeProbe(ctx, serverID, result); err != nil {
 		return nil, err
-	}
-	if stringValue(input.Server["sshHostFingerprint"]) != "" && objectMapFromAny(result["metrics"])["ssh"] == true {
-		r.discoverAfterConnection(ctx, serverID)
 	}
 	subject := resourceRef("server", serverID, stringValue(input.Server["name"]))
 	report := legacyRuntimeProcess(domain.CheckKindRuntimeProbe, subject, "probe", result)

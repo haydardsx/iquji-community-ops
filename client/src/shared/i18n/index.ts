@@ -1,15 +1,15 @@
 import {
   IQUJI_LOCALES,
-  type IqujiLocale,
   IqujiLocaleProvider,
   type IqujiMessageCatalog,
   type IqujiMessageValues,
+  type IqujiLocale as Locale,
   useIqujiLocale,
 } from "@iquji-community/web-i18n";
 import { enUS } from "./locales/en-US";
 import { type OpsMessageKey, zhCN } from "./locales/zh-CN";
 
-export const opsCatalogs: Readonly<Record<IqujiLocale, IqujiMessageCatalog<OpsMessageKey>>> = {
+export const opsCatalogs: Readonly<Record<Locale, IqujiMessageCatalog<OpsMessageKey>>> = {
   "zh-CN": zhCN,
   "en-US": enUS,
 };
@@ -26,4 +26,4 @@ export function useI18n() {
   return { locale, setLocale, t: translate as TranslateFn };
 }
 
-export { IQUJI_LOCALES, type IqujiLocale, IqujiLocaleProvider };
+export { IQUJI_LOCALES, IqujiLocaleProvider, type Locale };

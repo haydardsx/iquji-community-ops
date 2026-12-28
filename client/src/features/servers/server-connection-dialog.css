@@ -1,0 +1,69 @@
+.ops-server-connection-dialog__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ops-server-connection-dialog__title > :last-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ops-server-connection-dialog__icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--iquji-color-border);
+  border-radius: var(--iquji-radius-md);
+  background: var(--iquji-color-surface-muted);
+  color: var(--iquji-color-muted);
+}
+
+.ops-server-connection-form {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+  container: server-connection / inline-size;
+}
+
+.ops-server-connection-form .ops-server-connection-form__address {
+  font-family: var(--iquji-font-mono);
+  font-size: 13px;
+}
+
+.ops-server-connection-form .iquji-input::placeholder {
+  color: var(--iquji-color-subtle);
+  font-family: var(--iquji-font-sans);
+  font-size: 13px;
+}
+
+.ops-server-connection-form__separator {
+  flex: none;
+  width: 100%;
+  height: 1px;
+  margin: 2px 0;
+  border: 0;
+  background: var(--iquji-color-border);
+}
+
+.ops-server-connection-form__credentials {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  min-width: 0;
+}
+
+.ops-server-connection-form .iquji-alert code {
+  overflow-wrap: anywhere;
+}
+
+@container server-connection (max-width: 472px) {
+  .ops-server-connection-form__credentials {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

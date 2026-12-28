@@ -9,12 +9,19 @@ import (
 	"sync"
 	"time"
 
+	"github.com/haydardsx/iquji-community-ops/server/internal/domain"
 	"golang.org/x/crypto/ssh"
 )
 
 func (e *SystemApplicationRuntimeExecutor) Apply(ctx context.Context, input ApplicationServiceInput, operation string, removeVolumes bool) (ApplicationRuntimeSnapshot, error) {
 	if removeVolumes {
 		return ApplicationRuntimeSnapshot{}, errors.New("APPLICATION_VOLUME_REMOVAL_UNSUPPORTED")
+	}
+	if err := validateRuntimeKind(domain.Object{"runtimeKind": input.RuntimeKind}); err != nil {
+		return ApplicationRuntimeSnapshot{}, err
+	}
+	if input.RuntimeKind == runtimeKindDocker {
+		return e.applyDockerApplicationServices(ctx, input, operation)
 	}
 	ctx, cancel := context.WithTimeout(ctx, 120*time.Second)
 	defer cancel()

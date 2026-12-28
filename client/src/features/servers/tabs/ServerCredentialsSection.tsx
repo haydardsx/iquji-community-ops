@@ -3,10 +3,8 @@ import {
   IqujiBadge,
   IqujiButton,
   IqujiCheckbox,
-  IqujiDialog,
   useIqujiNotification,
 } from "@iquji-community/web-component";
-import { IqujiIcon } from "@iquji-community/web-icons";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
@@ -20,8 +18,9 @@ import {
 import { bindableSshAssets, materialLabel, materialTone } from "@/features/secrets/secrets-model";
 import { errorMessage } from "@/shared/api/client";
 import { useI18n } from "@/shared/i18n";
+import { FormDialog } from "@/shared/ui/form-dialog";
+import { OpsIcon as IqujiIcon } from "@/shared/ui/ops-icon";
 import { RequestErrorNotice } from "@/shared/ui/request-error-notice";
-import { SurfacePanel } from "@/shared/ui/surface-panel";
 import "./ServerOverviewTab.css";
 
 /**
@@ -63,52 +62,57 @@ export function ServerCredentialsSection({
       }),
   });
 
-  const goToSecrets = () => {
-    void navigate({ to: workspacePages.secrets.path });
+  const goToSecrets = (assetId?: string) => {
+    void navigate({ to: workspacePages.secrets.path, search: { assetId } });
   };
 
   return (
     <>
-      <SurfacePanel
-        actions={
+      <section className="ops-server-keys" aria-label={t("servers.credentialsSectionTitle")}>
+        <div className="ops-server-keys__heading">
+          <h2>
+            <span aria-hidden="true">02</span>
+            {t("servers.credentialsSectionTitle")}
+          </h2>
           <IqujiButton
             compact
+            iconStart={<IqujiIcon decorative name="key-round" size={14} />}
             onClick={() => {
               setSelection(server.secretAssetIds ?? []);
               setOpen(true);
             }}
-            variant="ghost"
+            variant="secondary"
           >
             {t("servers.manageBindings")}
-            <IqujiIcon decorative name="arrow-right" size={14} />
           </IqujiButton>
-        }
-        title={t("servers.credentialsSectionTitle")}
-      >
+        </div>
         {secrets.length ? (
-          <div className="ops-credential-list">
+          <div className="ops-server-keys__list">
             {secrets.map((secret) => (
-              <div className="ops-credential-card" key={secret.id}>
-                <div className="ops-credential-card__info">
-                  <div className="ops-credential-card__icon">
-                    <IqujiIcon decorative name="key-round" size={16} />
+              <article className="ops-server-key" key={secret.id}>
+                <div className="ops-server-key__info">
+                  <div className="ops-server-key__icon">
+                    <IqujiIcon decorative name="key-round" size={19} strokeWidth={1.6} />
                   </div>
-                  <div className="ops-credential-card__names">
-                    <span className="ops-credential-card__name">{secret.name}</span>
-                    <span className="ops-credential-card__fingerprint">
+                  <div className="ops-server-key__text">
+                    <strong>{secret.name}</strong>
+                    <code>
                       {secret.fingerprint ?? secret.maskedSummary ?? t("servers.noFingerprint")}
-                    </span>
+                    </code>
                   </div>
                 </div>
-                <div className="ops-service-row__action">
-                  <IqujiBadge tone={materialTone(secret.materialStatus)}>
+                <div className="ops-server-key__actions">
+                  <IqujiBadge
+                    className="ops-server-pill"
+                    tone={materialTone(secret.materialStatus)}
+                  >
                     {materialLabel(secret.materialStatus, t)}
                   </IqujiBadge>
-                  <IqujiButton compact onClick={goToSecrets} variant="ghost">
+                  <IqujiButton compact onClick={() => goToSecrets(secret.id)} variant="secondary">
                     {t("servers.viewCredential")}
                   </IqujiButton>
                 </div>
-              </div>
+              </article>
             ))}
           </div>
         ) : (
@@ -131,9 +135,9 @@ export function ServerCredentialsSection({
             </div>
           </div>
         )}
-      </SurfacePanel>
+      </section>
 
-      <IqujiDialog
+      <FormDialog
         open={open}
         onOpenChange={(nextOpen) => {
           if (!nextOpen && !mutation.isPending) setOpen(false);
@@ -224,7 +228,7 @@ export function ServerCredentialsSection({
             </IqujiAlert>
           ) : null}
         </div>
-      </IqujiDialog>
+      </FormDialog>
     </>
   );
 }

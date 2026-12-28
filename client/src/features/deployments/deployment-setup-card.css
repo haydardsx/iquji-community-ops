@@ -1,0 +1,278 @@
+.ops-deployment-setup {
+  container-type: inline-size;
+  min-width: 0;
+  padding: 0 clamp(16px, 2vw, 28px);
+  border: 1px solid var(--iquji-color-border);
+  border-radius: var(--iquji-radius-panel);
+  background: var(--iquji-color-surface);
+}
+
+.ops-deployment-setup__header,
+.ops-deployment-setup__heading,
+.ops-deployment-setup__actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: space-between;
+}
+
+.ops-deployment-setup__header {
+  min-height: 56px;
+  border-bottom: 1px solid var(--iquji-color-border);
+  padding-block: 11px;
+  box-sizing: border-box;
+}
+
+.ops-deployment-setup__header h2 {
+  margin: 0;
+  color: var(--iquji-color-text);
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+
+.ops-deployment-setup__form,
+.ops-deployment-setup__choices {
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+
+.ops-deployment-setup__step {
+  min-width: 0;
+  padding-block: 10px;
+}
+
+.ops-deployment-setup__step + .ops-deployment-setup__step {
+  border-top: 1px solid var(--iquji-color-border);
+}
+
+.ops-deployment-setup__step[data-active] {
+  padding-block: 21px 24px;
+}
+
+.ops-deployment-setup__heading {
+  justify-content: flex-start;
+  min-height: 26px;
+}
+
+.ops-deployment-setup__heading h3,
+.ops-deployment-setup__heading strong {
+  margin: 0;
+  color: var(--iquji-color-text);
+  font-size: 14px;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+
+.ops-deployment-setup__heading strong {
+  margin-left: auto;
+  text-align: right;
+}
+
+.ops-deployment-setup__step:not([data-active]) h3 {
+  font-size: 13px;
+  font-weight: 450;
+  color: var(--iquji-color-muted);
+}
+
+.ops-deployment-setup__number {
+  display: grid;
+  flex: 0 0 24px;
+  height: 24px;
+  place-items: center;
+  border-radius: var(--iquji-radius-pill);
+  background: var(--iquji-color-accent-soft);
+  color: var(--iquji-color-accent);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.ops-deployment-setup__step[data-active] .ops-deployment-setup__number {
+  background: var(--iquji-color-accent);
+  color: var(--iquji-color-accent-contrast, var(--iquji-color-text));
+}
+
+.ops-deployment-setup__choices {
+  display: grid;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.ops-deployment-setup__choices > p {
+  color: var(--iquji-color-muted);
+  text-align: center;
+  font-size: 13px;
+}
+
+.ops-deployment-setup__choices .ops-deployment-setup__choice {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  justify-content: flex-start;
+  width: 100%;
+  min-width: 0;
+  height: auto;
+  min-height: 66px;
+  padding: 14px 18px;
+  border: 1px solid var(--iquji-color-border);
+  border-radius: var(--iquji-radius-lg);
+  background: var(--iquji-color-surface);
+  color: var(--iquji-color-text);
+  text-align: left;
+  white-space: normal;
+  transition:
+    border-color 140ms ease,
+    background-color 140ms ease;
+}
+
+.ops-deployment-setup__choice > svg {
+  color: var(--iquji-color-muted);
+  flex-shrink: 0;
+}
+
+.ops-deployment-setup__copy {
+  display: grid;
+  flex: 1;
+  gap: 3px;
+  min-width: 0;
+}
+
+.ops-deployment-setup__copy strong {
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  line-height: 1.45;
+  font-weight: 600;
+}
+
+.ops-deployment-setup__copy small,
+.ops-deployment-setup__status {
+  overflow-wrap: anywhere;
+  color: var(--iquji-color-muted);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+.ops-deployment-setup__status {
+  max-width: 36%;
+  font-size: 12px;
+  text-align: end;
+}
+
+.ops-deployment-setup__indicator {
+  display: grid;
+  place-items: center;
+  flex: 0 0 17px;
+  height: 17px;
+  border: 1px solid var(--iquji-color-border-strong, var(--iquji-color-muted));
+  border-radius: var(--iquji-radius-pill);
+}
+
+.ops-deployment-setup__indicator[data-multiple] {
+  border-radius: var(--iquji-radius-xs);
+}
+
+.ops-deployment-setup__choices .ops-deployment-setup__choice:disabled {
+  opacity: 1;
+  color: var(--iquji-color-muted);
+  background: color-mix(in srgb, var(--iquji-color-muted) 5%, transparent);
+}
+
+.ops-deployment-setup__choice:enabled:hover,
+.ops-deployment-setup__choice[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--iquji-color-accent) 64%, var(--iquji-color-border));
+  background: color-mix(in srgb, var(--iquji-color-accent) 5%, var(--iquji-color-surface));
+}
+
+.ops-deployment-setup__choice:enabled:hover > svg,
+.ops-deployment-setup__choice[aria-pressed="true"] > svg {
+  color: var(--iquji-color-accent);
+}
+
+.ops-deployment-setup__choice[aria-pressed="true"] .ops-deployment-setup__indicator {
+  background: var(--iquji-color-accent);
+  border-color: var(--iquji-color-accent);
+  color: var(--iquji-color-accent-contrast, var(--iquji-color-text));
+}
+
+/* 已保存的方案与构建、运行信息共用一个外框。 */
+.ops-deployment-overview {
+  min-width: 0;
+  border: 1px solid var(--ops-color-line-strong);
+  border-radius: var(--iquji-radius-panel);
+  background: var(--iquji-color-surface);
+}
+
+.ops-deployment-plan,
+.ops-deployment-setup__summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  min-width: 0;
+}
+
+.ops-deployment-plan h2 {
+  margin: 0;
+  color: var(--iquji-color-text);
+  font-size: 14.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.ops-deployment-setup__summary {
+  gap: 8px;
+  margin: 0;
+}
+
+.ops-deployment-setup__summary dt {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.ops-deployment-setup__summary dd {
+  margin: 0;
+  padding: 4px 11px;
+  border-radius: var(--iquji-radius-control);
+  color: var(--iquji-color-text);
+  background: var(--iquji-color-canvas);
+  border: 1px solid var(--ops-color-line);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.ops-deployment-setup__actions {
+  justify-content: flex-end;
+  padding-block: 15px;
+  border-top: 1px solid var(--iquji-color-border);
+}
+
+.ops-deployment-setup__hint {
+  flex: 1;
+  min-width: 0;
+  color: var(--iquji-color-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+@container (max-width: 530px) {
+  .ops-deployment-setup__choices .ops-deployment-setup__choice {
+    gap: 10px;
+    padding: 12px;
+  }
+  .ops-deployment-setup__heading {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .ops-deployment-setup__header {
+    flex-wrap: wrap;
+  }
+}

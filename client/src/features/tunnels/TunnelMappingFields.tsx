@@ -4,9 +4,9 @@ import {
   IqujiInput,
   IqujiSelect,
 } from "@iquji-community/web-component";
-import { IqujiIcon } from "@iquji-community/web-icons";
 import type { ReactNode } from "react";
 import { useI18n } from "@/shared/i18n";
+import { OpsIcon as IqujiIcon } from "@/shared/ui/ops-icon";
 import { PROBE_DEFAULT_PORT } from "./mappings";
 import type { TunnelMappingInput } from "./types";
 

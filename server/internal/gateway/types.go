@@ -163,23 +163,6 @@ type IngressDriver interface {
 // SingleNodeGatewayAdapter 只负责连接单个 Tiny SLB，不保存第二份路由真相。
 type SingleNodeGatewayAdapter struct{ GatewayProvider }
 
-type CloudSLBAdapter struct{}
-
-func (CloudSLBAdapter) Capabilities() Capabilities { return Capabilities{Driver: "cloud-slb"} }
-func (CloudSLBAdapter) SyncRoute(context.Context, RouteSpec) (AppliedRevision, error) {
-	return AppliedRevision{}, ErrUnsupported
-}
-func (CloudSLBAdapter) SyncRoutes(context.Context, RouteBatch) (AppliedRevision, error) {
-	return AppliedRevision{}, ErrUnsupported
-}
-func (CloudSLBAdapter) BindCertificate(context.Context, CertificateBinding) (CertificateStatus, error) {
-	return CertificateStatus{}, ErrUnsupported
-}
-func (CloudSLBAdapter) RemoveRoute(context.Context, RouteKey, string) (AppliedRevision, error) {
-	return AppliedRevision{}, ErrUnsupported
-}
-func (CloudSLBAdapter) Status(context.Context) (Status, error) { return Status{}, ErrUnsupported }
-
 type UnsupportedDriver struct{ Name string }
 
 func (d UnsupportedDriver) Capabilities() Capabilities          { return Capabilities{Driver: d.Name} }

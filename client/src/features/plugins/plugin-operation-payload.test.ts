@@ -11,7 +11,7 @@ const instance: PluginInstance = {
   version: "1.0.0",
   status: "running",
   config: { role: "runtime" },
-  permissions: ["status-read"],
+  permissions: ["deployment-adopt"],
 };
 const pending: PendingPluginOperation = {
   serverId: instance.serverId,
@@ -27,7 +27,7 @@ const pkg: PluginPackage = {
     name: "Deployment",
     version: "1.0.0",
     protocolVersion: 1,
-    permissions: ["status-read"],
+    permissions: ["deployment-adopt"],
     capabilities: [],
     dependencies: [],
     actions: [],
@@ -36,18 +36,12 @@ const pkg: PluginPackage = {
   },
 };
 
-it("内置基础状态权限随确认启用，后续配置不因隐藏开关丢失", () => {
+it("随包插件健康检查不需要单独授权", () => {
   const install = { serverId: instance.serverId, input: { action: "install_plugin" as const } };
-  expect(pluginOperationPayload(install, true, "{}", "[]", [], pkg).permissions).toEqual([
-    "status-read",
-  ]);
-  expect(pluginOperationPayload(pending, true, "{}", "[]", [], pkg).permissions).toEqual([
-    "status-read",
-  ]);
+  expect(pluginOperationPayload(install, true, "{}", "[]", [], pkg).permissions).toEqual([]);
+  expect(pluginOperationPayload(pending, true, "{}", "[]", [], pkg).permissions).toEqual([]);
   const upgrade = { ...pending, input: { ...pending.input, action: "upgrade_plugin" as const } };
-  expect(pluginOperationPayload(upgrade, true, "{}", "[]", [], pkg).permissions).toEqual([
-    "status-read",
-  ]);
+  expect(pluginOperationPayload(upgrade, true, "{}", "[]", [], pkg).permissions).toEqual([]);
   expect(
     pluginOperationPayload(
       { ...upgrade, instance: { ...instance, permissions: [] } },
@@ -70,23 +64,21 @@ it("外部权限与证书敏感权限不自动授予，安装重试保持原授�
     manifest: {
       ...pkg.manifest,
       id: "iquops-cert",
-      permissions: ["status-read", "certificate-eab", "certificate-request", "certificate-release"],
+      permissions: ["certificate-eab", "certificate-request", "certificate-release"],
     },
   };
-  expect(pluginOperationPayload(install, true, "{}", "[]", [], cert).permissions).toEqual([
-    "status-read",
-  ]);
+  expect(pluginOperationPayload(install, true, "{}", "[]", [], cert).permissions).toEqual([]);
   const retry = { ...install, instance: { ...instance, permissions: [] } };
-  expect(pluginOperationPayload(retry, true, "{}", "[]", ["status-read"], pkg).permissions).toEqual(
-    [],
-  );
+  expect(
+    pluginOperationPayload(retry, true, "{}", "[]", ["deployment-adopt"], pkg).permissions,
+  ).toEqual([]);
 });
 
 it("启用构建只增加能力，保留原实例已有授权", () => {
   expect(
     pluginOperationPayload({ ...pending, intent: "enable-build" }, true, "{}", "[]", [], pkg)
       .permissions,
-  ).toEqual(["status-read"]);
+  ).toEqual(["deployment-adopt"]);
 });
 
 it("启用构建直接配置原实例，保留引用与明确选择的权限", () => {
@@ -97,7 +89,7 @@ it("启用构建直接配置原实例，保留引用与明确选择的权限", (
       true,
       '{"role":"runtime"}',
       JSON.stringify(bindings),
-      ["status-read"],
+      ["deployment-adopt"],
     ),
   ).toEqual({
     action: "configure_plugin",
@@ -105,7 +97,7 @@ it("启用构建直接配置原实例，保留引用与明确选择的权限", (
     packageId: "package_one",
     config: { role: "build" },
     hostBindings: bindings,
-    permissions: ["status-read"],
+    permissions: ["deployment-adopt"],
   });
 });
 

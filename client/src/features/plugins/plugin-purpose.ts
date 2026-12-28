@@ -1,9 +1,10 @@
-import type { IqujiIconName } from "@iquji-community/web-icons";
 import type { GatewayHealth } from "@/contracts/gateway";
 import type { PluginInstance } from "@/contracts/plugins";
 import type { ServerRuntimeMetrics } from "@/contracts/types";
 import type { RuntimeCheck } from "@/features/servers/api";
 import type { OpsMessageKey } from "@/shared/i18n";
+import type { IqujiIconName } from "@/shared/ui/ops-icon";
+import { bundledWorkspace } from "./workspace-registry";
 
 export type PluginPurposeId =
   | "runtime"
@@ -146,8 +147,8 @@ export function pluginPurposes(
     const check = findCheck("driver", driver);
     return check ? probeState(check) : checks ? "unknown" : fallback;
   };
-  switch (pluginId) {
-    case "iquops-deploy": {
+  switch (bundledWorkspace(pluginId)?.kind) {
+    case "deployments": {
       const hasBuild = instance?.config.role === "build";
       const runtimeProbe = driverState("container", observedState);
       const runtimeState =
@@ -165,7 +166,7 @@ export function pluginPurposes(
             : buildProbe;
       return [row("runtime", runtimeState), row("build", buildState, hasBuild ? "view" : "build")];
     }
-    case "iquops-tinyslb": {
+    case "access": {
       const ingressProbe = driverState("ingress", "ready");
       const forwardingState = !instance
         ? "missing"
@@ -194,7 +195,7 @@ export function pluginPurposes(
         ),
       ];
     }
-    case "iquops-frps": {
+    case "tunnels": {
       const tunnelProbe = driverState("tunnel", observedState);
       const tunnelState =
         tunnelProbe !== "ready"
@@ -208,9 +209,9 @@ export function pluginPurposes(
               : "ready";
       return [row("tunnel", tunnelState)];
     }
-    case "iquops-cert":
+    case "certificates":
       return [row("certificate", observedState)];
-    case "iquops-health": {
+    case "monitoring": {
       // 旧协调器的运行状态不能证明监控 Agent 可用；保留已有 Agent 的真实状态。
       const managedAgent = instance?.health?.runtimeKind === "monitoring-agent";
       const monitoringState = unreachable
@@ -246,11 +247,15 @@ export function resolvePluginTarget(
   serverId?: string,
   instanceId?: string,
 ) {
-  if (!instanceId)
+  if (!instanceId) {
+    const matches = instances.filter(
+      (item) => item.pluginId === pluginId && item.serverId === serverId,
+    );
     return {
-      instance: instances.find((item) => item.pluginId === pluginId && item.serverId === serverId),
-      mismatch: false,
+      instance: matches.length === 1 ? matches[0] : undefined,
+      mismatch: matches.length > 1,
     };
+  }
   const instance = instances.find((item) => item.id === instanceId);
   const mismatch =
     !instance ||

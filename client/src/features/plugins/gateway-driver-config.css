@@ -1,0 +1,90 @@
+.ops-plugin-gateway-driver-config {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.ops-plugin-gateway-driver-config > legend {
+  margin-bottom: 2px;
+}
+
+.ops-plugin-gateway-driver-config .ops-plugin-driver-options {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.ops-plugin-gateway-driver-config .ops-plugin-driver-option {
+  min-height: 52px;
+  padding: 10px 12px 10px 14px;
+  border: 1px solid var(--iquji-color-border);
+  border-radius: var(--iquji-radius-lg);
+  background: var(--iquji-color-surface);
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease;
+}
+.ops-plugin-gateway-driver-config .iquji-choice {
+  flex: 1;
+  gap: 10px;
+  min-width: 0;
+}
+.ops-plugin-gateway-driver-config .iquji-choice__label {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.ops-plugin-gateway-driver-config .iquji-choice__control {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.ops-plugin-gateway-driver-config .ops-plugin-driver-option:focus-within {
+  outline: 2px solid var(--iquji-color-accent);
+  outline-offset: 2px;
+}
+
+.ops-plugin-gateway-driver-config .ops-plugin-driver-option:hover:not([data-disabled="true"]) {
+  border-color: var(--iquji-color-accent);
+}
+
+.ops-plugin-gateway-driver-config .ops-plugin-driver-option[data-selected="true"] {
+  border-color: var(--iquji-color-accent);
+  background: color-mix(in srgb, var(--iquji-color-accent-soft) 66%, var(--iquji-color-surface));
+}
+
+.ops-plugin-gateway-driver-config .ops-plugin-driver-option[data-disabled="true"] {
+  background: var(--iquji-color-surface-muted);
+  color: var(--iquji-color-muted);
+}
+
+.ops-plugin-gateway-driver-config .ops-plugin-driver-option__status {
+  padding: 2px 8px;
+  border: 1px solid var(--iquji-color-border);
+  border-radius: var(--iquji-radius-pill);
+  color: var(--iquji-color-muted);
+  background: var(--iquji-color-surface);
+  font-size: 11.5px;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.ops-plugin-gateway-driver-config .ops-plugin-driver-option__status[data-available="true"]::before {
+  display: inline-block;
+  width: 5.5px;
+  height: 5.5px;
+  margin-inline-end: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  content: "";
+}
+
+.ops-plugin-gateway-driver-config .ops-plugin-driver-option__status[data-available="true"] {
+  border-color: color-mix(in srgb, var(--iquji-color-positive-text) 18%, transparent);
+  color: var(--iquji-color-positive-text);
+  background: var(--iquji-color-positive-fill);
+}
+
+@media (max-width: 560px) {
+  .ops-plugin-gateway-driver-config .ops-plugin-driver-options {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

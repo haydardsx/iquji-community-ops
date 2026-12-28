@@ -126,3 +126,18 @@ func TestGatewayRPCRejectsUnapprovedEndpoint(t *testing.T) {
 		t.Fatal("RPC transport 接受了未规范化 socket")
 	}
 }
+
+type recoveryGateway struct {
+	gateway.GatewayProvider
+	route gateway.RouteSpec
+	reads atomic.Int32
+}
+
+func (g *recoveryGateway) Status(context.Context) (gateway.Status, error) {
+	return gateway.Status{Routes: map[string]gateway.RouteSpec{"route": g.route}}, nil
+}
+
+func (g *recoveryGateway) SyncRoute(_ context.Context, route gateway.RouteSpec) (gateway.AppliedRevision, error) {
+	g.reads.Add(1)
+	return gateway.AppliedRevision{ApplicationID: route.ApplicationID, Revision: route.Revision}, nil
+}

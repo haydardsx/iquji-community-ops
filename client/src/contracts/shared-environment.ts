@@ -17,6 +17,11 @@ export type SharedEnvironmentResource = {
   status: "ready" | "missing" | "unavailable" | "unknown";
   version?: string;
   ownership: "observed" | "managed";
+  installationSource?: {
+    kind: "ops" | "plugin" | "swarm-init" | "swarm-join";
+    installedAt?: string;
+    pluginName?: string;
+  };
   clusterId?: string;
   role?: string;
   members: Array<{ serverId: string; name: string; role: string }>;
