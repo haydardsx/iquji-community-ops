@@ -68,6 +68,23 @@ def linux_arch(file):
     return int.from_bytes(header[18:20], "little")
 
 
+def windows_host(install_dir):
+    # NSIS 安装目录可能还包含 CEF 辅助程序。按 Cargo 声明的主程序名精确定位。
+    return exactly_one(install_dir.glob("iquops-desktop.exe"), "无法确定 Windows 桌面宿主")
+
+
+def sanitize_linux_package(package, work):
+    # CEF 的 GStreamer 辅助库会带有构建机绝对路径调试信息，打包前剥离调试段。
+    extracted = work / "linux-package"
+    subprocess.run(["dpkg-deb", "--raw-extract", package, extracted], check=True)
+    library = exactly_one(extracted.rglob("libgsttauriasset.so"),
+                          "Linux 安装包缺少唯一的 CEF GStreamer 辅助库")
+    subprocess.run(["strip", "--strip-debug", library], check=True)
+    sanitized = work / package.name
+    subprocess.run(["dpkg-deb", "--build", extracted, sanitized], check=True)
+    os.replace(sanitized, package)
+
+
 @contextmanager
 def installed(package, work, config):
     system = platform.system()
@@ -100,8 +117,7 @@ def installed(package, work, config):
             ], env=os.environ | {"VERIFY_INSTALLER": str(package)}, capture_output=True,
                 text=True, check=True).stdout.strip()
             require(signature == "NotSigned", "Windows 签名状态与发布说明不符")
-            host = exactly_one((p for p in install_dir.glob("*.exe")
-                                if "uninstall" not in p.name.lower()), "无法唯一确定 Windows 桌面宿主")
+            host = windows_host(install_dir)
             yield host, install_dir
         finally:
             uninstaller = install_dir / "uninstall.exe"
@@ -247,6 +263,8 @@ def main():
     package = package.resolve(strict=True)
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory).resolve()
+        if system == "Linux":
+            sanitize_linux_package(package, work)
         with installed(package, work, config) as (host, resources):
             verify_resources(host, resources, config)
             smoke(host, resources, work)
