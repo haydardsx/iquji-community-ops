@@ -2,6 +2,7 @@
 
 import copy
 import hashlib
+import json
 from pathlib import Path
 import shutil
 import subprocess
@@ -9,8 +10,9 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
-from verify_desktop import (CLIENT_PACKAGES, check_build_paths, sanitize_linux_package,
-                            verify_client_notices, verify_linux_host, windows_host)
+from verify_desktop import (CLIENT_PACKAGES, check_build_paths, installed, linux_bundle_name,
+                            sanitize_linux_package, verify_client_notices, verify_linux_host,
+                            verify_linux_launcher, windows_host)
 
 
 class ClientNoticeTests(unittest.TestCase):
@@ -80,13 +82,12 @@ class WindowsHostTests(unittest.TestCase):
 class LinuxHostTests(unittest.TestCase):
     def setUp(self):
         self.host = Mock()
-        self.host.name = "desktop"
-        self.binary = Path("/usr/share/Example App/desktop")
+        self.binary = Path("/usr/share/Example-App/iquops-desktop")
         self.host.resolve.return_value = self.binary
         self.host.is_symlink.return_value = True
-        self.config = {"productName": "Example App"}
+        self.bundle_name = "Example-App"
         self.helper = Mock(st_mode=0o104755, st_uid=0, st_gid=0)
-        self.loaded = "  libcef.so => /usr/share/Example App/libcef.so (0xabc)\n"
+        self.loaded = "  libcef.so => /usr/share/Example-App/libcef.so (0xabc)\n"
 
     def check_host(self):
         with (
@@ -96,10 +97,15 @@ class LinuxHostTests(unittest.TestCase):
             patch.object(Path, "lstat", return_value=self.helper),
             patch("verify_desktop.subprocess.run", return_value=Mock(returncode=0, stdout=self.loaded)),
         ):
-            verify_linux_host(self.host, self.config)
+            verify_linux_host(self.host, self.bundle_name)
 
-    def test_accepts_same_directory_with_spaces(self):
+    def test_accepts_sandbox_compatible_directory(self):
         self.check_host()
+
+    def test_rejects_legacy_path_containing_spaces(self):
+        self.host.resolve.return_value = Path("/usr/share/Example App/iquops-desktop")
+        with self.assertRaisesRegex(RuntimeError, "CEF 宿主"):
+            self.check_host()
 
     def test_rejects_unusable_sandbox_helper(self):
         for mode, uid in [(0o100755, 0), (0o104755, 1000), (0o124755, 0)]:
@@ -113,9 +119,46 @@ class LinuxHostTests(unittest.TestCase):
                 self.check_host()
 
 
+class LinuxBundleTests(unittest.TestCase):
+    def test_linux_config_requires_space_free_runtime_directory(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            config = root / "tauri.linux.conf.json"
+            for name in ["Example App", "./Example", "Example\tApp"]:
+                with self.subTest(name=name), self.assertRaisesRegex(RuntimeError, "CEF 目录名称"):
+                    config.write_text(json.dumps({"productName": name}), encoding="utf8")
+                    linux_bundle_name(root)
+            config.write_text(json.dumps({"productName": "Example-App"}), encoding="utf8")
+            self.assertEqual(linux_bundle_name(root), "Example-App")
+
+    def test_launcher_preserves_display_name_and_executable(self):
+        with tempfile.TemporaryDirectory() as directory:
+            launcher = Path(directory) / "Example-App.desktop"
+            data = ("[Desktop Entry]\nName=Example App\nExec=iquops-desktop\nIcon=iquops-desktop\n"
+                    "StartupWMClass=iquops-desktop\nType=Application\nTerminal=false\n")
+            launcher.write_text(data, encoding="utf8")
+            verify_linux_launcher(launcher, "Example App")
+            for old_entry, invalid_entry in [("Name=Example App", "Name=Example-App"),
+                                             ("Exec=iquops-desktop", "Exec=another-program"),
+                                             ("Icon=iquops-desktop", "Icon=another-icon")]:
+                with self.subTest(entry=old_entry), self.assertRaisesRegex(RuntimeError, "桌面启动器"):
+                    launcher.write_text(data.replace(old_entry, invalid_entry), encoding="utf8")
+                    verify_linux_launcher(launcher, "Example App")
+
+    def test_installed_package_rejects_debian_package_name_drift(self):
+        with (patch("verify_desktop.platform.system", return_value="Linux"),
+              patch("verify_desktop.linux_bundle_name", return_value="Example-App"),
+              patch("verify_desktop.output", return_value="example-app"),
+              patch("verify_desktop.subprocess.run") as run):
+            with self.assertRaisesRegex(RuntimeError, "Debian 包元数据"), installed(
+                    Path("example.deb"), Path("work"), {"version": "1.0.0"}):
+                self.fail("不得安装包名错误的 Debian 包")
+            run.assert_not_called()
+
+
 @unittest.skipUnless(shutil.which("dpkg-deb") and shutil.which("md5sum"), "需要 dpkg-deb 和 md5sum")
 class LinuxPackageTests(unittest.TestCase):
-    plugin = "usr/lib/Example App/gstreamer-1.0/libgsttauriasset.so"
+    plugin = "usr/lib/Example-App/gstreamer-1.0/libgsttauriasset.so"
     original = b"\x7fELF\x00" + b"/example/dev/.cargo/registry/src/example/src/lib.rs\x00" * 5
     digest = hashlib.sha256(original).hexdigest()
 

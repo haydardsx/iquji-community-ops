@@ -1,11 +1,12 @@
 """验证安装后的启动诊断仅输出固定分类和进程状态。"""
 
 from pathlib import Path
+import os
 import tempfile
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
-from smoke_desktop import startup_failure, wait_ready
+from smoke_desktop import linux_sandbox_state, startup_failure, wait_ready
 
 
 class StartupDiagnosticsTests(unittest.TestCase):
@@ -51,9 +52,37 @@ class StartupDiagnosticsTests(unittest.TestCase):
     def test_chromium_fatal_and_source_use_fixed_categories(self):
         with tempfile.TemporaryDirectory() as directory:
             log = Path(directory) / "cef.log"
-            log.write_bytes(b"[123:456:0101/000000.001:FATAL:zygote_host_impl_linux.cc:42] private data")
+            log.write_bytes(b"[123:456:0101/000000.001:FATAL:zygote_host_impl_linux.cc:42] "
+                            b"Failed to receive hello message from zygote: private data")
             process = Mock(poll=Mock(return_value=-5))
             result = startup_failure("未就绪", process, [log])
             self.assertIn("cef-check", str(result))
             self.assertIn("cef-sandbox-source", str(result))
+            self.assertIn("cef-sandbox-zygote-handshake", str(result))
+            self.assertIn("zygote_host_impl_linux.cc:42", str(result))
             self.assertNotIn("private data", str(result))
+
+    def test_sandbox_warning_is_not_attributed_to_unrelated_fatal(self):
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory) / "cef.log"
+            log.write_bytes(b"[123:WARNING:zygote_host_impl_linux.cc(42)] unexpected zygote\n"
+                            b"[123:FATAL:another_source.cc(10)] Failed to launch zygote process")
+            process = Mock(poll=Mock(return_value=-5))
+            result = startup_failure("未就绪", process, [log])
+            self.assertIn("cef-check", str(result))
+            self.assertNotIn("cef-sandbox-source", str(result))
+            self.assertNotIn("cef-sandbox-zygote-launch", str(result))
+            self.assertNotIn("CEF 位置", str(result))
+
+    @unittest.skipUnless(hasattr(os, "ST_NOSUID"), "需要 statvfs")
+    def test_linux_sandbox_snapshot_emits_only_fixed_states(self):
+        process = Mock(poll=Mock(return_value=-5))
+        with (patch("smoke_desktop.os.statvfs", return_value=Mock(f_flag=os.ST_NOSUID)),
+              patch("smoke_desktop.os.access", return_value=True),
+              patch("smoke_desktop.Path.read_text", side_effect=["Name:\ttest\nNoNewPrivs:\t1\n", "1\n"]),
+              patch.dict(os.environ, {"CHROME_DEVEL_SANDBOX": "/example/private/helper"})):
+            sandbox = linux_sandbox_state(Path("/example/private/host"))
+        with self.assertRaisesRegex(RuntimeError, r"Linux 沙箱 nosuid=yes,no-new-privs=yes,"
+                                   r"apparmor-userns=restricted,helper=executable,helper-override=set"):
+            wait_ready(process, Path("/example/private/state"), "未就绪", [], sandbox)
+        self.assertNotIn("/example/private", sandbox)

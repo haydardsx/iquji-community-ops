@@ -4,6 +4,7 @@ from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import socket
 import subprocess
@@ -16,12 +17,13 @@ LOOPBACK = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 PUBLIC_TEMPLATES = {"demo-backend", "demo-frontend", "pmail", "gitea"}
 STARTUP_MARKERS = {
     "cef-check": (b"check failed", b"check failure", b":fatal:", b"[fatal:", b": fatal:"),
-    "cef-sandbox-source": (b"zygote_host_impl_linux.cc", b"setuid_sandbox_host.cc"),
     "cef-display-source": (b"ozone_platform_x11.cc", b"gtk_compat.cc"),
     "cef-resource-source": (b"icu_util.cc", b"resource_bundle.cc"),
     "dynamic-loader": (b"error while loading shared libraries", b"dyld:", b"symbol lookup error"),
     "cef-sandbox": (b"no usable sandbox", b"suid sandbox helper",
                     b"failed to move to new namespace", b"check failed: namespace_sandbox"),
+    "cef-sandbox-helper-namespace": (b"failed to move to new namespace",),
+    "cef-sandbox-helper-no-root": (b"the setuid sandbox is not running as root",),
     "display": (b"cannot open display", b"failed to initialize gtk",
                 b"missing x server", b"failed to open x display", b"gtk-critical",
                 b"gtk-error", b"gdk-critical", b"gdk-error", b"glib-error"),
@@ -34,6 +36,19 @@ STARTUP_MARKERS = {
     "tauri-setup": (b"failed to setup app",),
     "tauri-build": (b'"event":"desktop.startup_failed"',),
     "rust-panic": (b"panicked at",),
+}
+CEF_SANDBOX_SOURCES = (b"zygote_host_impl_linux.cc", b"setuid_sandbox_host.cc")
+CEF_SANDBOX_LOCATION = re.compile(
+    rb"(zygote_host_impl_linux|setuid_sandbox_host)\.cc[:(]([1-9][0-9]{0,3})\)?\]"
+)
+CEF_SANDBOX_FAILURES = {
+    "cef-sandbox-unavailable": (b"no usable sandbox", b"namespace_sandbox"),
+    "cef-sandbox-helper-invalid": (b"suid sandbox helper binary",),
+    "cef-sandbox-zygote-launch": (b"failed to launch zygote process", b"check failed: process.isvalid()"),
+    "cef-sandbox-zygote-exit": (b"zygote process exited prematurely",),
+    "cef-sandbox-zygote-handshake": (b"failed to receive boot message", b"failed to receive hello message",
+                                     b"received invalid process id", b"unexpected zygote"),
+    "cef-sandbox-invalid-argument": (b"invalid argument",),
 }
 
 
@@ -72,8 +87,34 @@ def request(port, endpoint, token=None, data=None):
         return response.read()
 
 
-def startup_failure(message, process, logs):
+def linux_sandbox_state(host):
+    def read_value(path, table):
+        try:
+            return table.get(path.read_text(encoding="ascii").strip(), "unknown")
+        except (OSError, UnicodeError):
+            return "unknown"
+
+    try:
+        nosuid = "yes" if os.statvfs(host).f_flag & os.ST_NOSUID else "no"
+    except OSError:
+        nosuid = "unknown"
+    try:
+        fields = Path("/proc/self/status").read_text(encoding="ascii").splitlines()
+        values = [line.partition(":")[2].strip() for line in fields if line.startswith("NoNewPrivs:")]
+        no_new_privs = {"0": "no", "1": "yes"}.get(values[0], "unknown") if values else "unknown"
+    except (OSError, UnicodeError):
+        no_new_privs = "unknown"
+    apparmor = read_value(Path("/proc/sys/kernel/apparmor_restrict_unprivileged_userns"),
+                          {"0": "open", "1": "restricted"})
+    helper = "executable" if os.access(host.with_name("chrome-sandbox"), os.X_OK) else "unavailable"
+    override = "set" if "CHROME_DEVEL_SANDBOX" in os.environ else "unset"
+    return (f"nosuid={nosuid},no-new-privs={no_new_privs},apparmor-userns={apparmor},"
+            f"helper={helper},helper-override={override}")
+
+
+def startup_failure(message, process, logs, sandbox_state=None):
     categories = set()
+    locations = set()
     for path in logs:
         try:
             with path.open("rb") as stream:
@@ -84,6 +125,17 @@ def startup_failure(message, process, logs):
             continue
         categories.update(category for category, markers in STARTUP_MARKERS.items()
                           if any(marker in sample for marker in markers))
+        if any(source in sample for source in CEF_SANDBOX_SOURCES):
+            # 只把同一行的致命错误关联到沙箱，避免将普通警告误报为根因。
+            for line in sample.splitlines():
+                if (any(source in line for source in CEF_SANDBOX_SOURCES)
+                        and any(marker in line for marker in STARTUP_MARKERS["cef-check"])):
+                    categories.add("cef-sandbox-source")
+                    categories.update(category for category, markers in CEF_SANDBOX_FAILURES.items()
+                                      if any(marker in line for marker in markers))
+                    if match := CEF_SANDBOX_LOCATION.search(line):
+                        source, number = match.groups()
+                        locations.add(f"{source.decode('ascii')}.cc:{number.decode('ascii')}")
     status = process.poll()
     description = "仍在运行" if status is None else f"退出码 {status}"
     if status == -5:
@@ -99,16 +151,18 @@ def startup_failure(message, process, logs):
                  "provision.log": "provision"}.get(path.name, "runtime")
         states.append(label + "=" + state)
     summary = ", ".join(sorted(categories)) or "unknown"
+    source_lines = "，CEF 位置 " + ",".join(sorted(locations)[:4]) if locations else ""
+    sandbox = f"，Linux 沙箱 {sandbox_state}" if sandbox_state else ""
     return RuntimeError(
-        f"{message}（{description}，分类 {summary}，日志 {','.join(states)}）"
+        f"{message}（{description}，分类 {summary}，日志 {','.join(states)}{source_lines}{sandbox}）"
     )
 
 
-def wait_ready(process, state, message, logs):
+def wait_ready(process, state, message, logs, sandbox_state=None):
     deadline = time.monotonic() + 90
     while time.monotonic() < deadline:
         if process.poll() is not None:
-            raise startup_failure(message, process, logs)
+            raise startup_failure(message, process, logs, sandbox_state)
         try:
             port = int((state / "automation.port").read_text())
             if json.loads(request(port, "/health")).get("ok") is True:
@@ -116,7 +170,7 @@ def wait_ready(process, state, message, logs):
         except (OSError, ValueError):
             pass
         time.sleep(0.3)
-    raise startup_failure(message, process, logs)
+    raise startup_failure(message, process, logs, sandbox_state)
 
 
 def smoke(host, resources, work, identifier):
@@ -130,10 +184,13 @@ def smoke(host, resources, work, identifier):
     env["IQUOPS_STATE_DIR"] = str(state)
     host_log = work / "desktop.log"
     host_logs = [host_log]
+    sandbox_state = None
     if sys.platform == "linux":
         cache = work / "cache"
         env["XDG_CACHE_HOME"] = str(cache)
         host_logs.append(cache / identifier / "cef" / "cef.log")
+        # Popen 继承验收进程的 NoNewPrivs，读取时不依赖短寿命的宿主进程。
+        sandbox_state = linux_sandbox_state(host)
     owner_key = secrets.token_hex(32)
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
@@ -160,7 +217,7 @@ def smoke(host, resources, work, identifier):
         require(Path(client["env"]["IQUOPS_STATE_DIR"]) == state, "MCP 配置指向错误的状态目录")
     (state / "automation.port").unlink(missing_ok=True)
     with running(host, env, host_log) as desktop:
-        port = wait_ready(desktop, state, "安装后的桌面宿主未启动 API", host_logs)
+        port = wait_ready(desktop, state, "安装后的桌面宿主未启动 API", host_logs, sandbox_state)
         require(b"iQuji Ops" in request(port, "/"), "桌面入口没有提供产品页面")
         expected = {"worker.started", "desktop.window_ready"}
         deadline = time.monotonic() + 45
@@ -174,10 +231,10 @@ def smoke(host, resources, work, identifier):
             if expected <= observed:
                 break
             if desktop.poll() is not None:
-                raise startup_failure("桌面进程提前退出", desktop, host_logs)
+                raise startup_failure("桌面进程提前退出", desktop, host_logs, sandbox_state)
             time.sleep(0.25)
         if not expected <= observed:
-            raise startup_failure("窗口或 Worker 未就绪", desktop, host_logs)
+            raise startup_failure("窗口或 Worker 未就绪", desktop, host_logs, sandbox_state)
         client_env = env | client["env"]
         def call(command):
             return subprocess.run([mcp, "call", command], env=client_env,

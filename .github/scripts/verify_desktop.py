@@ -1,6 +1,7 @@
 """安装当前平台的候选包，验证资源、签名状态和实际运行结果，再暂存发行附件。"""
 
 import argparse
+from configparser import ConfigParser
 from contextlib import contextmanager
 import hashlib
 import json
@@ -26,6 +27,8 @@ TARGETS = {
     "windows-x64": ("Windows", "AMD64", "nsis"),
     "linux-amd64": ("Linux", "x86_64", "deb"),
 }
+LINUX_PACKAGE = "i-quji-ops"
+LINUX_HOST = "iquops-desktop"
 
 # 仅列出实际进入客户端的直接依赖；被裁剪的未使用依赖无需随包声明。
 CLIENT_PACKAGES = (
@@ -75,9 +78,30 @@ def windows_host(install_dir):
     return exactly_one(install_dir.glob("iquops-desktop.exe"), "无法确定 Windows 桌面宿主")
 
 
-def verify_linux_host(host, config):
+def linux_bundle_name(config_dir=Path("desktop")):
+    name = json.loads((config_dir / "tauri.linux.conf.json").read_bytes())["productName"]
+    # Chromium 调用 SUID 助手时会拆分命令中的空白，整个宿主目录必须使用单一安全路径段。
+    require(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", name), "Linux CEF 目录名称不适用于沙箱助手")
+    return name
+
+
+def verify_linux_launcher(path, product_name):
+    launcher = ConfigParser(delimiters=("=",), interpolation=None)
+    launcher.optionxform = str
+    require(path.is_file() and not path.is_symlink(), "Debian 包缺少桌面启动器")
+    with path.open(encoding="utf8") as stream:
+        launcher.read_file(stream)
+    require(launcher.has_section("Desktop Entry"), "Debian 桌面启动器缺少入口")
+    entry = launcher["Desktop Entry"]
+    expected = {"Name": product_name, "Exec": LINUX_HOST, "Icon": LINUX_HOST,
+                "StartupWMClass": LINUX_HOST, "Type": "Application", "Terminal": "false"}
+    require(all(entry.get(key) == value for key, value in expected.items()),
+            "Debian 桌面启动器的产品名称或执行入口不符")
+
+
+def verify_linux_host(host, bundle_name):
     binary = host.resolve(strict=True)
-    expected = Path("/usr/share") / config["productName"] / host.name
+    expected = Path("/usr/share") / bundle_name / LINUX_HOST
     require(host.is_symlink() and binary == expected, "Linux 桌面入口未指向已安装的 CEF 宿主")
     library = binary.with_name("libcef.so")
     require(library.is_file() and not library.is_symlink(), "Linux 桌面宿主缺少同目录 CEF 库")
@@ -169,18 +193,23 @@ def installed(package, work, config):
             if uninstaller.is_file():
                 subprocess.run([uninstaller, "/S", "_?=" + str(install_dir)], timeout=120, check=True)
     else:
+        bundle_name = linux_bundle_name()
         package_name = output("dpkg-deb", "--field", package, "Package")
-        require(output("dpkg-deb", "--field", package, "Architecture") == "amd64" and
+        require(package_name == LINUX_PACKAGE and
+                output("dpkg-deb", "--field", package, "Architecture") == "amd64" and
                 output("dpkg-deb", "--field", package, "Version").split("-")[0] == config["version"],
                 "Debian 包元数据不符")
         subprocess.run(["sudo", "apt-get", "install", "--yes", package], check=True)
-        entries = [Path(s) for s in output("dpkg-query", "-L", package_name).splitlines()]
-        host = exactly_one((p for p in entries if p.parent == Path("/usr/bin") and p.is_file()),
-                           "无法唯一确定 Linux 桌面宿主")
-        verify_linux_host(host, config)
-        contract = exactly_one((p for p in entries if p.parts[-3:] == ("config", "app", "app.json")),
-                               "无法确定 Linux 资源目录")
-        yield host, contract.parents[2]
+        entries = {Path(s) for s in output("dpkg-query", "-L", package_name).splitlines()}
+        host = Path("/usr/bin") / LINUX_HOST
+        require(host in entries, "Debian 包缺少约定的 Linux 桌面入口")
+        verify_linux_host(host, bundle_name)
+        launcher = Path("/usr/share/applications") / (bundle_name + ".desktop")
+        require(launcher in entries, "Debian 包缺少约定的桌面启动器路径")
+        verify_linux_launcher(launcher, config["productName"])
+        resources = Path("/usr/lib") / bundle_name
+        require(resources / "config/app/app.json" in entries, "Debian 包缺少约定的 Linux 资源目录")
+        yield host, resources
 
 
 def verify_plugins(resources, notices):
