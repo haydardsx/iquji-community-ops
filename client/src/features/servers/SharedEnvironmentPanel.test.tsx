@@ -7,7 +7,11 @@ import { opsCatalogs, type TranslateFn } from "@/shared/i18n";
 import { renderToStaticMarkup } from "@/test/render";
 import { SharedEnvironmentPanel } from "./SharedEnvironmentPanel";
 import { sharedEnvironmentKey } from "./shared-environment-api";
-import { environmentSummaryStatus, environmentUsers } from "./shared-environment-presentation";
+import {
+  environmentSource,
+  environmentSummaryStatus,
+  environmentUsers,
+} from "./shared-environment-presentation";
 
 vi.mock("@/shared/operations/use-confirmed-operation", () => ({
   useConfirmedOperation: () => ({ isPending: false, submit: vi.fn(), reset: vi.fn() }),
@@ -78,27 +82,80 @@ const sampleEnv: SharedEnvironment = {
   ],
 };
 
+function renderPanel(environment: SharedEnvironment) {
+  const client = new QueryClient();
+  client.setQueryData(sharedEnvironmentKey("srv_1"), environment);
+  client.setQueryData(["servers"], { items: [sampleServer] });
+
+  return renderToStaticMarkup(
+    <QueryClientProvider client={client}>
+      <IqujiOverlayProvider>
+        <IqujiNotificationProvider closeLabel="关闭">
+          <SharedEnvironmentPanel serverId="srv_1" />
+        </IqujiNotificationProvider>
+      </IqujiOverlayProvider>
+    </QueryClientProvider>,
+  );
+}
+
 describe("SharedEnvironmentPanel 共享运行环境界面", () => {
   it("环境概览只展示资源，使用者与技术信息留在资源详情", () => {
-    const client = new QueryClient();
-    client.setQueryData(sharedEnvironmentKey("srv_1"), sampleEnv);
-    client.setQueryData(["servers"], { items: [sampleServer] });
-
-    const html = renderToStaticMarkup(
-      <QueryClientProvider client={client}>
-        <IqujiOverlayProvider>
-          <IqujiNotificationProvider closeLabel="关闭">
-            <SharedEnvironmentPanel serverId="srv_1" />
-          </IqujiNotificationProvider>
-        </IqujiOverlayProvider>
-      </QueryClientProvider>,
-    );
+    const html = renderPanel(sampleEnv);
 
     expect(html).toContain("Docker 容器环境");
     expect(html).toContain("正常");
     expect(html).not.toContain("GitRepo");
     expect(html).not.toContain("安装 Docker");
     expect(html).not.toContain("维护范围");
+  });
+
+  it("Docker 与 Swarm 分别提供详情入口，展示版本或角色、去重用量与来源", () => {
+    const docker = sampleEnv.resources[0];
+    const html = renderPanel({
+      ...sampleEnv,
+      resources: [
+        docker,
+        {
+          ...docker,
+          id: "cluster",
+          capability: "container.orchestration",
+          scope: "cluster",
+          version: undefined,
+          role: "manager",
+          installationSource: { kind: "swarm-init" },
+          users: [],
+        },
+      ],
+    });
+    expect(html.match(/ops-server-fact__head/g)).toHaveLength(2);
+    expect(html).toContain(
+      'aria-label="Docker 容器环境 · 正常 · 26.1.4 · 2 项使用 · 暂无初装记录 · 查看详情"',
+    );
+    expect(html).toContain(
+      'aria-label="Swarm 集群 · 正常 · 管理节点 · 暂无登记使用者 · 通过 Ops 创建集群 · 查看详情"',
+    );
+    expect(html).toContain(">日志<");
+    expect(html).toContain(">重新检查<");
+  });
+
+  it("未配置的集群保留引用计数，隐藏过期的版本与角色", () => {
+    const html = renderPanel({
+      ...sampleEnv,
+      resources: [
+        {
+          ...sampleEnv.resources[0],
+          id: "cluster",
+          capability: "container.orchestration",
+          scope: "cluster",
+          role: "worker",
+          status: "missing",
+        },
+      ],
+    });
+    expect(html).toContain(">未配置<");
+    expect(html).toContain(">2 项使用<");
+    expect(html).toContain("尚未加入集群");
+    expect(html).not.toMatch(/26\.1\.4|工作节点/);
   });
 
   it("同一业务跨应用和网关引用只计为一个使用者", () => {
@@ -132,5 +189,40 @@ describe("SharedEnvironmentPanel 共享运行环境界面", () => {
         },
       ]),
     ).toBe("missing");
+  });
+});
+
+describe("共享环境安装来源显示", () => {
+  const t = ((key: string, params?: Record<string, string | number>) => {
+    const message = opsCatalogs["zh-CN"][key as keyof (typeof opsCatalogs)["zh-CN"]] ?? key;
+    return String(message).replace("{name}", String(params?.name ?? "{name}"));
+  }) as TranslateFn;
+
+  it("区分已知安装者、历史缺失与尚未安装", () => {
+    const docker = sampleEnv.resources[0];
+    expect(
+      environmentSource(
+        { ...docker, installationSource: { kind: "plugin", pluginName: "示例插件" } },
+        t,
+      ),
+    ).toBe("由「示例插件」插件安装");
+    expect(environmentSource({ ...docker, installationSource: undefined }, t)).toBe("暂无初装记录");
+    expect(
+      environmentSource({ ...docker, status: "missing", installationSource: undefined }, t),
+    ).toBe("尚未安装 Docker");
+  });
+
+  it("区分新建 Swarm 与加入已有集群", () => {
+    const swarm = {
+      ...sampleEnv.resources[0],
+      capability: "container.orchestration" as const,
+      scope: "cluster" as const,
+    };
+    expect(environmentSource({ ...swarm, installationSource: { kind: "swarm-init" } }, t)).toBe(
+      "通过 Ops 创建集群",
+    );
+    expect(environmentSource({ ...swarm, installationSource: { kind: "swarm-join" } }, t)).toBe(
+      "通过 Ops 加入已有集群",
+    );
   });
 });

@@ -19,13 +19,23 @@ it("重新打开的窗口先恢复数据库偏好，再导入当前窗口独有�
       setItem: (key: string, value: string) => local.set(key, value),
     },
   });
-  fetchJson.mockResolvedValueOnce({ "iquops.theme": "dark", "iquops.sidebarCollapsed": "true" });
+  fetchJson.mockResolvedValueOnce({
+    "iquops.theme": "dark",
+    "iquops.themePreset": "hand-drawn",
+    "iquops.sidebarCollapsed": "true",
+  });
   await initializeDesktopPreferences();
   expect(local.get("iquops.theme")).toBe("dark");
+  expect(local.get("iquops.themePreset")).toBe("hand-drawn");
   expect(local.get("iquops.sidebarCollapsed")).toBe("true");
   expect(fetchJson).toHaveBeenNthCalledWith(2, "desktop/preferences", {
     method: "PUT",
     body: { key: "iquops.language", value: "en-US" },
+  });
+  await saveDesktopPreference("iquops.themePreset", "glassmorphism");
+  expect(fetchJson).toHaveBeenLastCalledWith("desktop/preferences", {
+    method: "PUT",
+    body: { key: "iquops.themePreset", value: "glassmorphism" },
   });
   await saveDesktopPreference("iquops.theme", "light");
   expect(fetchJson).toHaveBeenLastCalledWith("desktop/preferences", {

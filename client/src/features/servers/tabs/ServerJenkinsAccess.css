@@ -3,7 +3,7 @@
   align-items: center;
   background: var(--iquji-color-surface-muted);
   border: 1px solid var(--iquji-color-border);
-  border-radius: var(--iquji-radius-panel, 8px);
+  border-radius: var(--iquji-radius-panel);
   display: flex;
   flex-wrap: wrap;
   gap: var(--iquji-space-3);
@@ -23,23 +23,6 @@
   color: var(--iquji-color-accent);
   display: inline-flex;
   flex-shrink: 0;
-}
-
-.ops-jenkins-access-hero__url {
-  color: var(--iquji-color-text);
-  font-family: var(--iquji-font-mono, monospace);
-  font-size: var(--iquji-font-size-body-sm);
-  font-weight: 500;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.ops-jenkins-access-hero__actions {
-  align-items: center;
-  display: flex;
-  flex-shrink: 0;
-  gap: var(--iquji-space-2);
 }
 
 .ops-jenkins-access-meta {

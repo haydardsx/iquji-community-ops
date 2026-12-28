@@ -1,0 +1,94 @@
+.ops-deploy-node-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  gap: 12px;
+  min-width: 0;
+}
+
+.ops-deploy-node {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--iquji-color-border);
+  border-radius: var(--iquji-radius-lg);
+  color: var(--iquji-color-text);
+  background: var(--iquji-color-surface);
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease;
+}
+
+.ops-deploy-node > .ops-deploy-node__option {
+  flex: 1;
+  justify-content: start;
+  min-width: 0;
+  min-height: 76px;
+  height: auto;
+  padding: 14px;
+  gap: 12px;
+  border: 0;
+  border-radius: inherit;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  text-align: start;
+  white-space: normal;
+}
+
+.ops-deploy-node > .ops-deploy-node__option:disabled {
+  opacity: 1;
+  color: var(--iquji-color-muted);
+}
+
+.ops-deploy-node__option > svg {
+  flex: none;
+  color: var(--iquji-color-muted);
+}
+
+.ops-deploy-node .ops-deployment-setup__copy small {
+  font-size: 12px;
+}
+
+.ops-deploy-node .ops-deployment-setup__copy small[data-error] {
+  color: var(--iquji-color-warning-text);
+}
+
+.ops-deploy-node:has(.ops-deploy-node__option:enabled:hover),
+.ops-deploy-node[data-selected] {
+  border-color: color-mix(in srgb, var(--iquji-color-accent) 65%, var(--iquji-color-border));
+  background: color-mix(in srgb, var(--iquji-color-accent) 5%, var(--iquji-color-surface));
+}
+
+.ops-deploy-node__option:enabled:hover > svg,
+.ops-deploy-node[data-selected] .ops-deploy-node__option > svg {
+  color: var(--iquji-color-accent);
+}
+
+.ops-deploy-node[data-selected] .ops-deployment-setup__indicator {
+  color: var(--iquji-color-accent-contrast, var(--iquji-color-text));
+  border-color: var(--iquji-color-accent);
+  background: var(--iquji-color-accent);
+}
+
+.ops-deploy-node__actions,
+.ops-deploy-node--missing {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-end;
+  align-items: center;
+  padding: 0 12px 10px;
+}
+
+.ops-deploy-node--missing {
+  justify-content: space-between;
+  padding: 12px;
+  color: var(--iquji-color-warning-text);
+}
+
+.ops-deploy-node__actions .iquji-button {
+  min-width: 0;
+  max-width: 100%;
+}

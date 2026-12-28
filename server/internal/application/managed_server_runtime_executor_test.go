@@ -356,7 +356,7 @@ func TestStableTraefikExecutionErrorDoesNotExposeRemoteCommandDetails(t *testing
 	if code := stableTraefikExecutionError(err, "REMOTE_TRAEFIK_INSTALL_FAILED"); code != "REMOTE_TRAEFIK_INSTALL_FAILED" {
 		t.Fatalf("stable Traefik fallback code = %q", code)
 	}
-	if code := stableTraefikExecutionError(errors.New("TRAEFIK_SWARM_NETWORK_INVALID: exit status 5"), "REMOTE_TRAEFIK_INSTALL_FAILED"); code != "TRAEFIK_SWARM_NETWORK_INVALID" {
+	if code := stableTraefikExecutionError(errors.New("TRAEFIK_NETWORK_INVALID: exit status 5"), "REMOTE_TRAEFIK_INSTALL_FAILED"); code != "TRAEFIK_NETWORK_INVALID" {
 		t.Fatalf("known Traefik code = %q", code)
 	}
 }

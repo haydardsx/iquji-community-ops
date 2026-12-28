@@ -196,7 +196,11 @@ func TestGuideRequiresOperationLocatorsBeforeWindowDispatch(t *testing.T) {
 	commands := []string{"server_deployment_adopt", "form_fill", "page_control", "application_logs", "application_release", "application_log_configure", "page_open"}
 	permissions := []Permission{}
 	for _, command := range commands {
-		permissions = append(permissions, Permission{command, []string{}, ModeGuide})
+		targets := []string{}
+		if command == "server_deployment_adopt" {
+			targets = []string{"server-one"}
+		}
+		permissions = append(permissions, Permission{command, targets, ModeGuide})
 	}
 	c, key, err := s.grants.Add("引导定位", permissions, nil)
 	if err != nil {

@@ -7,34 +7,36 @@ import {
   IqujiSelect,
   IqujiTabs,
 } from "@iquji-community/web-component";
-import { IqujiLogViewer } from "@iquji-community/web-component/log-viewer";
+import { IqujiLogViewer, parseIqujiLogLine } from "@iquji-community/web-component/log-viewer";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useState } from "react";
-import type { ApplicationRuntime, SwarmServiceConfig } from "@/contracts/types";
+import type { ApplicationRuntime, DeploymentService } from "@/contracts/types";
 import { errorMessage, operationErrorMessage } from "@/shared/api/client";
 import { useI18n } from "@/shared/i18n";
 import { RequestErrorNotice } from "@/shared/ui/request-error-notice";
 import { SectionPanel } from "@/shared/ui/section-panel";
 import { SectionSkeleton } from "@/shared/ui/section-skeleton";
 import { fetchApplicationCommandLogs, fetchServiceLogs } from "./api";
-
 import { bindLogGuide } from "./application-log-guide";
+import "./ApplicationLogsSection.css";
 
 export function ApplicationLogsSection({
   applicationId,
   services,
+  selectedServiceSlotKey,
   runtime,
   runtimeLoading = false,
   logCommand,
 }: {
   applicationId: string;
-  services: SwarmServiceConfig[];
+  services: DeploymentService[];
+  selectedServiceSlotKey?: string;
   runtime?: ApplicationRuntime;
   runtimeLoading?: boolean;
   logCommand?: string[];
 }) {
   const { locale, t } = useI18n();
-  const [slot, setSlot] = useState(services[0]?.slotKey ?? "");
+  const [slot, setSlot] = useState(selectedServiceSlotKey ?? services[0]?.slotKey ?? "");
   const [source, setSource] = useState<"service" | "application">("service");
   const [selectedTask, setSelectedTask] = useState("");
   const service = runtime?.services.find((item) => item.serviceSlotKey === slot);
@@ -47,11 +49,19 @@ export function ApplicationLogsSection({
   const [pageSize, setPageSize] = useState(50);
 
   useEffect(() => {
+    if (selectedServiceSlotKey) {
+      setSlot(selectedServiceSlotKey);
+      setSelectedTask("");
+      setPage(1);
+    }
+  }, [selectedServiceSlotKey]);
+
+  useEffect(() => {
     if (!services.some((item) => item.slotKey === slot)) {
       setSlot(services[0]?.slotKey ?? "");
       setSelectedTask("");
+      setPage(1);
     }
-    setPage(1);
   }, [services, slot]);
 
   useLayoutEffect(
@@ -98,25 +108,27 @@ export function ApplicationLogsSection({
     if (runtime?.availability === "not_deployed") return t("projects.serviceNotDeployedTitle");
     if (runtime?.availability !== "available") {
       return runtime?.unavailableReason
-        ? operationErrorMessage(runtime.unavailableReason)
+        ? operationErrorMessage(runtime.unavailableReason, undefined, t)
         : t("projects.checkRemoteStatusPrompt");
     }
     if (!runningTasks.length) return t("projects.noLogReplica");
     return t("projects.changedLogReplica");
   };
-  const structuredLogs = (logs.data?.items ?? []).map((item) => ({
-    id: item.id,
-    timestamp: item.timestamp,
-    level: "info",
-    source: item.source,
-    phase: item.serviceSlotKey,
-    message: item.message,
-  }));
-
-  const totalLogs = structuredLogs.length;
+  const items = logs.data?.items ?? [];
+  const totalLogs = items.length;
   const pageCount = Math.max(1, Math.ceil(totalLogs / pageSize));
   const safePage = Math.min(page, pageCount);
-  const pagedLogs = structuredLogs.slice((safePage - 1) * pageSize, safePage * pageSize);
+  // 服务端不单列日志级别，只对当前页解析级别，正文和来源沿用服务端原值。
+  const pagedLogs = items
+    .slice((safePage - 1) * pageSize, safePage * pageSize)
+    .map((item, index) => ({
+      id: item.id,
+      timestamp: item.timestamp,
+      level: parseIqujiLogLine(item.message, index).level,
+      source: item.source,
+      phase: services.find((service) => service.slotKey === item.serviceSlotKey)?.serviceName,
+      message: item.message,
+    }));
 
   const waitingRuntime =
     source === "application" && services.length > 0 && runtimeLoading && !runtime;
@@ -137,43 +149,54 @@ export function ApplicationLogsSection({
     <SectionPanel
       className="ops-application-logs-panel"
       icon="terminal"
-      title={t("apps.tabLogs")}
+      title={t("deploymentConfig.logs")}
       actions={
-        services.length ? (
+        <>
           <div className="ops-application-logs__actions">
-            <IqujiSelect
-              compact
-              data-ops-guide-action="log_slot"
-              aria-label={t("projects.logService")}
-              onValueChange={(value) => {
-                setSelectedTask("");
-                setSlot(value ?? "");
-              }}
-              options={services.map((item) => ({
-                label: item.serviceName || item.slotKey,
-                value: item.slotKey,
-              }))}
-              value={slot}
-            />
+            {services.length ? (
+              <IqujiSelect
+                compact
+                data-ops-guide-action="log_slot"
+                aria-label={t("projects.logService")}
+                onValueChange={(value) => {
+                  setSelectedTask("");
+                  setPage(1);
+                  setSlot(value ?? "");
+                }}
+                options={services.map((item) => ({
+                  label: item.serviceName || item.slotKey,
+                  value: item.slotKey,
+                }))}
+                value={slot}
+              />
+            ) : null}
           </div>
-        ) : null
+          <IqujiTabs
+            variant="segmented"
+            label={t("deploymentConfig.logs")}
+            value={source}
+            onChange={(next: "service" | "application") => {
+              setSource(next);
+              setPage(1);
+            }}
+            tabs={[
+              { value: "service", label: t("projects.swarmServiceLog") },
+              { value: "application", label: t("projects.applicationQueryLog") },
+            ]}
+          />
+        </>
       }
     >
       <div className="ops-application-logs">
-        <IqujiTabs
-          label={t("apps.tabLogs")}
-          value={source}
-          onChange={(next: "service" | "application") => {
-            setSource(next);
-            setPage(1);
-          }}
-          tabs={[
-            { value: "service", label: t("projects.swarmServiceLog") },
-            { value: "application", label: t("projects.applicationQueryLog") },
-          ]}
-        />
-        {source === "application" && services.length && !waitingRuntime ? (
-          <div className="ops-row">
+        {source === "application" && services.length > 0 && !waitingRuntime ? (
+          <div
+            className={[
+              "ops-application-logs__query",
+              !logCommand?.length || !taskId ? "ops-application-logs__query--notice" : "",
+            ]
+              .filter(Boolean)
+              .join(" ")}
+          >
             {Boolean(logCommand?.length) && tasks.length > 0 ? (
               <>
                 <IqujiSelect
@@ -223,7 +246,7 @@ export function ApplicationLogsSection({
         {logs.error ? (
           <RequestErrorNotice
             title={t("projects.readLogsFailed")}
-            message={errorMessage(logs.error)}
+            message={errorMessage(logs.error, t)}
           />
         ) : null}
 
@@ -237,7 +260,7 @@ export function ApplicationLogsSection({
             tone="info"
           >
             {logs.data.unavailableReason
-              ? operationErrorMessage(logs.data.unavailableReason)
+              ? operationErrorMessage(logs.data.unavailableReason, undefined, t)
               : t("projects.checkRemoteStatusPrompt")}
           </IqujiAlert>
         ) : null}
@@ -250,7 +273,7 @@ export function ApplicationLogsSection({
             <div className="ops-application-logs__viewer-wrapper">
               <IqujiLogViewer
                 emptyLabel={t("projects.emptyLogMsg")}
-                fill
+                maxHeight="clamp(280px, 42vh, 480px)"
                 label={label}
                 locale={locale}
                 loading={logs.isLoading}

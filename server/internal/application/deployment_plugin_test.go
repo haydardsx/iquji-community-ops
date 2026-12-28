@@ -8,7 +8,7 @@ import (
 
 func TestStoppedDeploymentPluginRejectsQueuedAndNewMutations(t *testing.T) {
 	runtime, store, ctx := newTaskTestRuntime(t)
-	config := domain.Object{"applicationId": "deployment", "deploymentManagerServerId": "manager"}
+	config := domain.Object{"runtimeKind": "swarm", "applicationId": "deployment", "deploymentManagerServerId": "manager"}
 	if err := store.MutateState(ctx, func(state *domain.State) error {
 		state.Applications = []domain.Object{{"id": "deployment", "name": "示例"}}
 		state.ApplicationDeploymentConfigs = []domain.Object{config}
@@ -37,7 +37,7 @@ func TestStoppedDeploymentPluginRejectsQueuedAndNewMutations(t *testing.T) {
 
 func TestDeploymentPluginUninstallKeepsRetainedRuntimeReferences(t *testing.T) {
 	instance := domain.Object{"pluginId": "iquops-deploy", "serverId": "manager"}
-	state := domain.State{Applications: []domain.Object{{"id": "deployment", "deploymentLocation": domain.Object{"deploymentManagerServerId": "manager"}}}}
+	state := domain.State{Applications: []domain.Object{{"id": "deployment", "deploymentLocation": domain.Object{"runtimeKind": "swarm", "deploymentManagerServerId": "manager"}}}}
 	if err := pluginLifecycleRemovalGuard(state, instance, "stop_plugin"); err != nil {
 		t.Fatal("停用能力不应卸载运行服务", err)
 	}

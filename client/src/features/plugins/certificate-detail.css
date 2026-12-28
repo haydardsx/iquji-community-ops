@@ -1,0 +1,243 @@
+.ops-certificate-detail .iquji-dialog__surface {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.ops-certificate-detail .iquji-dialog__header {
+  flex: none;
+  align-items: center;
+  gap: 16px;
+  padding: 20px 26px 16px;
+}
+.ops-certificate-detail .iquji-dialog__title {
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.25;
+}
+.ops-certificate-detail__title {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  min-width: 0;
+}
+.ops-certificate-detail__title .iquji-badge {
+  flex: none;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: var(--iquji-radius-pill);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.25;
+}
+.ops-certificate-detail__title .iquji-badge::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 0 2px color-mix(in srgb, currentColor 14%, transparent);
+}
+.ops-certificate-detail .iquji-dialog__header-actions {
+  margin: 0 -6px 0 0;
+}
+.ops-certificate-detail .iquji-dialog__header-actions > .iquji-icon-button {
+  --iquji-icon-button-glyph: 16px;
+  width: 30px;
+  height: 30px;
+  min-height: 30px;
+  padding: 0;
+  border-radius: var(--iquji-radius-control);
+}
+.ops-certificate-detail .iquji-dialog__body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  padding: 0;
+}
+.ops-certificate-detail__toolbar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  padding: 0 26px 14px;
+  border-bottom: 1px solid var(--iquji-color-border);
+}
+.ops-certificate-detail__toolbar > .iquji-button {
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 11px;
+  border: 1px solid var(--iquji-color-border);
+  border-radius: var(--iquji-radius-control);
+  background: var(--iquji-color-surface-muted);
+  color: var(--iquji-color-muted);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.ops-certificate-detail__toolbar .iquji-button__icon svg {
+  width: 13px;
+  height: 13px;
+}
+.ops-certificate-detail__content {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 22px;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  padding: 20px 26px 22px;
+}
+.ops-certificate-detail__content > * {
+  flex-shrink: 0;
+}
+.ops-certificate-detail__facts {
+  display: grid;
+  grid-template-columns: 132px minmax(0, 1fr);
+  gap: 14px 16px;
+  align-items: baseline;
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.ops-certificate-detail__facts dt {
+  color: var(--iquji-color-subtle);
+}
+.ops-certificate-detail__facts dd {
+  min-width: 0;
+  margin: 0;
+  color: var(--iquji-color-text);
+  overflow-wrap: anywhere;
+  font-weight: 450;
+}
+.ops-certificate-detail__date,
+.ops-certificate-detail__facts code {
+  font: 400 13px / 1.5 var(--iquji-font-mono);
+}
+.ops-certificate-detail__facts .ops-certificate-fingerprint {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.ops-certificate-detail__facts .ops-certificate-fingerprint code {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+.ops-certificate-detail__section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.ops-certificate-detail__separator {
+  flex: none;
+  width: 100%;
+  height: 1px;
+  margin: 0;
+  border: 0;
+  background: var(--iquji-color-border);
+}
+.ops-certificate-detail__section h3 {
+  margin: 0;
+  color: var(--iquji-color-text);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.45;
+  letter-spacing: -0.005em;
+}
+.ops-certificate-detail__binding {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  padding: 10px 14px;
+  border: 1px solid var(--iquji-color-border);
+  border-radius: var(--iquji-radius-panel);
+  background: var(--iquji-color-surface-muted);
+  min-width: 0;
+  font-size: 13.5px;
+}
+.ops-certificate-detail__domain {
+  flex: 1 1 180px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 500 13px / 1.5 var(--iquji-font-mono);
+}
+.ops-certificate-detail__binding .iquji-button {
+  flex: none;
+  padding: 0 10px;
+  min-height: 28px;
+  border-radius: var(--iquji-radius-control);
+  background: var(--iquji-color-surface);
+  font-size: 12px;
+  font-weight: 500;
+}
+.ops-certificate-detail .ops-certificate-detail__binding .iquji-badge {
+  border: 1px solid var(--iquji-color-border-strong);
+  border-radius: var(--iquji-radius-pill);
+  background: var(--iquji-color-surface);
+  padding: 3px 9px;
+  color: var(--iquji-color-muted);
+  font: 500 11.5px / 1.4 var(--iquji-font-mono);
+}
+.ops-certificate-detail__release {
+  gap: 8px;
+  padding-top: 4px;
+}
+.ops-certificate-detail__release > .iquji-button {
+  justify-content: center;
+  min-height: 36px;
+  border-radius: var(--iquji-radius-control);
+  border-color: var(--iquji-color-border-strong);
+  background: var(--iquji-color-surface-muted);
+  color: var(--iquji-color-muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+.ops-certificate-detail__release > .iquji-button:not(:disabled):hover {
+  background: var(--iquji-color-critical-fill);
+  border-color: var(--iquji-color-critical-border);
+  color: var(--iquji-color-critical-text);
+}
+.ops-certificate-detail__section > p {
+  margin: 0;
+  color: var(--iquji-color-subtle);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.ops-certificate-detail .iquji-dialog__actions {
+  flex: none;
+  gap: 8px;
+  padding: 14px 26px;
+  border-top: 1px solid var(--iquji-color-border);
+  background: var(--iquji-color-surface-muted);
+}
+.ops-certificate-detail .iquji-dialog__actions .iquji-button {
+  min-height: 34px;
+  padding: 0 15px;
+  font-size: 13px;
+  font-weight: 500;
+  border-radius: var(--iquji-radius-control);
+}
+.ops-certificate-detail .ops-certificate-detail__delete {
+  background: transparent;
+  color: var(--iquji-color-subtle);
+  border-color: transparent;
+}
+.ops-certificate-detail .ops-certificate-detail__delete:not(:disabled):hover {
+  background: var(--iquji-color-critical-fill);
+  color: var(--iquji-color-critical-text);
+}
+@media (max-width: 440px) {
+  .ops-certificate-detail__facts {
+    grid-template-columns: 100px minmax(0, 1fr);
+    column-gap: 12px;
+  }
+}

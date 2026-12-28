@@ -33,6 +33,8 @@ const fakeNode = (attrs: Record<string, string> = {}) => ({
   scrollIntoView: vi.fn(),
   querySelectorAll: (selector: string) => nodes[selector] || [],
 });
+const deploymentPanel = (id: string, action = "server_deployments") =>
+  fakeNode({ "data-ops-guide-server": id, "data-ops-guide-action": action });
 let nodes: Record<string, ReturnType<typeof fakeNode>[]>;
 beforeEach(() => {
   vi.spyOn(navigation, "awaitUI").mockImplementation(async (predicate) => {
@@ -71,6 +73,58 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 describe("操作引导", () => {
+  it.each([
+    "deployment_services_set",
+    "deployment_runtime_set",
+  ])("%s 仅定位获准部署的配置，不触发编辑", async (action) => {
+    vi.mocked(fetchJson).mockResolvedValue({
+      id: "one",
+      projectId: "project",
+      applicationId: "app",
+    });
+    vi.spyOn(navigation, "revealDeploymentPanel").mockResolvedValue(
+      fakeNode() as unknown as HTMLElement,
+    );
+    nodes["[data-deployment-panel]"] = [
+      fakeNode({
+        "data-deployment-panel": "deployment.services",
+        "data-ops-guide-deployment": "one",
+      }),
+    ];
+    await expect(invoke(action, "one")).resolves.toMatchObject({ located: true, executed: false });
+    expect(navigation.navigateAutomationPage).toHaveBeenCalledWith(
+      expect.objectContaining({ deployment: "one", section: "config" }),
+      workspacePages,
+      expect.any(Function),
+    );
+    if (action === "deployment_runtime_set")
+      expect(navigation.revealDeploymentPanel).toHaveBeenCalledWith("one", "runtime");
+    expect(open).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
+  });
+  it("域名关联编辑与 DNS 核验分别定位详情弹窗中的对应操作", async () => {
+    const edit = fakeNode({ "data-ops-guide-domain-edit": "domain-one" });
+    nodes["[data-ops-guide-domain-edit]"] = [edit];
+    expect(await invoke("domain_servers_set", "domain-one")).toMatchObject({
+      located: true,
+      executed: false,
+      hint: "page",
+    });
+    expect(navigation.navigateAutomationPage).toHaveBeenCalledWith(
+      { page: "domains", target: "domain-one" },
+      workspacePages,
+      expect.any(Function),
+    );
+    const check = fakeNode({ "data-ops-guide-domain-check": "domain-one" });
+    nodes["[data-ops-guide-domain-check]"] = [check];
+    expect(await invoke("domain_dns_check", "domain-one")).toMatchObject({
+      located: true,
+      executed: false,
+      hint: "page",
+    });
+    expect(edit.getAttribute("data-ops-guide-domain-edit")).toBe("domain-one");
+    expect(check.getAttribute("data-ops-guide-domain-check")).toBe("domain-one");
+  });
   it("旧 FRPS 服务导航只定位服务器与实例抽屉，不调用安装控件", async () => {
     nodes["[data-ops-guide-action]"] = [
       fakeNode({ "data-ops-guide-action": "plugin.install-list" }),
@@ -94,26 +148,25 @@ describe("操作引导", () => {
     expect(fetchJson).not.toHaveBeenCalled();
   });
   it.each([
-    "application.gateway",
     "application.published-ports",
-  ])("%s 仅在明确选中目标应用的 Tiny SLB 工作区定位，不猜测或改换页面", async (target) => {
+  ])("%s 仅在明确选中部署记录的部署配置工作区定位，不猜测或改换页面", async (target) => {
     liveControls.openers.set(target, open);
     nodes["[data-ops-guide-open]"] = [fakeNode({ "data-ops-guide-open": target })];
     await expect(invoke("form_open", target)).rejects.toThrow("AUTOMATION_OBJECT_REQUIRED");
-    liveControls.scopes.set("tinyslb-applications", () => ({
+    liveControls.scopes.set("application-detail", () => ({
       target: "application_one",
-      tab: "access",
+      tab: "config",
     }));
     liveControls.scopes.set("plugins", () => ({
-      target: "iquops-tinyslb",
-      tab: "access",
-      facts: { pluginId: "iquops-tinyslb", section: "applications" },
+      target: "iquops-deploy",
+      tab: "deployments",
+      facts: { pluginId: "iquops-deploy", section: "config" },
     }));
     await expect(invoke("form_open", target)).rejects.toThrow("AUTOMATION_OBJECT_REQUIRED");
     liveControls.scopes.set("plugins", () => ({
       target: "application_one",
-      tab: "access",
-      facts: { pluginId: "iquops-tinyslb", section: "applications" },
+      tab: "deployments",
+      facts: { pluginId: "iquops-deploy", section: "config" },
     }));
     expect(await invoke("form_open", target)).toMatchObject({
       located: true,
@@ -201,31 +254,30 @@ describe("操作引导", () => {
       "AUTOMATION_FIELD_UNAVAILABLE",
     );
   });
-  it("受管部署引导打开目标服务器的抽屉并定位刷新按钮", async () => {
-    const attrs = { "data-ops-guide-server": "server-two" };
+  it("项目侧栏引导只打开指定服务器的部署清单并定位扫描操作", async () => {
     const show = vi.fn(() => {
       nodes["[data-ops-guide-server]"] = [
-        fakeNode({ ...attrs, "data-ops-guide-action": "server_deployments" }),
-        fakeNode({ ...attrs, "data-ops-guide-action": "server_deployments_refresh" }),
+        deploymentPanel("server-two"),
+        deploymentPanel("server-two", "server_deployments_refresh"),
       ];
     });
-    liveControls.scopes.set("servers", () => ({ target: "server-two", tab: "" }));
     liveControls.openers.set("server.deployments/server-two", show);
-    expect(await invoke("server_deployments_refresh", "server-two")).toMatchObject({
-      located: true,
-      executed: false,
-    });
+    const result = await invoke("server_deployments_refresh", "server-two");
+    expect(result).toMatchObject({ located: true, executed: false });
+    expect(navigation.navigateAutomationPage).toHaveBeenCalledWith(
+      { page: "plugins", plugin: "iquops-deploy", tab: "deployments" },
+      workspacePages,
+      expect.any(Function),
+    );
+    expect(fetchJson).not.toHaveBeenCalled();
+    await expect(invoke("server_deployments_refresh", "other")).rejects.toThrow(
+      "AUTOMATION_TARGET_UNAVAILABLE",
+    );
     expect(show).toHaveBeenCalledOnce();
   });
   it("登记引导只定位所选服务器的候选应用，用户也可以自行选择", async () => {
-    const list = fakeNode({
-      "data-ops-guide-server": "server-two",
-      "data-ops-guide-action": "server_deployments",
-    });
-    const other = fakeNode({
-      "data-ops-guide-server": "server-one",
-      "data-ops-guide-action": "server_deployments",
-    });
+    const list = deploymentPanel("server-two");
+    const other = deploymentPanel("server-one");
     const first = fakeNode({ "data-ops-guide-application": "app-first" });
     const second = fakeNode({ "data-ops-guide-application": "app-second" });
     nodes["[data-ops-guide-server]"] = [other, list];
@@ -241,7 +293,7 @@ describe("操作引导", () => {
     );
     expect(save).not.toHaveBeenCalled();
   });
-  it("来源表单直接引导到来源选择框，定位时不打开编辑会话", async () => {
+  it("来源配置仅引导到所选部署的原位编辑按钮，定位不打开编辑会话", async () => {
     const target = "application.source";
     liveControls.scopes.set("application-detail", () => ({ target: "deploy_one", tab: "source" }));
     liveControls.scopes.set("plugins", () => ({
@@ -250,15 +302,14 @@ describe("操作引导", () => {
       facts: { pluginId: "iquops-deploy" },
     }));
     liveControls.openers.set(target, open);
-    nodes["[data-ops-guide-open]"] = [
-      fakeNode({ "data-ops-guide-open": target, "data-ops-guide-field": "source.provider" }),
-    ];
+    nodes["[data-ops-guide-open]"] = [fakeNode({ "data-ops-guide-open": target })];
     expect(await invoke("form_open", target)).toMatchObject({
       located: true,
       executed: false,
-      hint: "inlineForm",
+      hint: "open",
     });
     expect(open).not.toHaveBeenCalled();
+    expect(navigation.navigateAutomationPage).not.toHaveBeenCalled();
   });
   it("用户主动打开后才能继续指引该表单，多客户端和重新打开的草稿彼此隔离", async () => {
     const form = () => ({
@@ -268,7 +319,13 @@ describe("操作引导", () => {
       close: cancel,
       submit: save,
     });
-    await invoke("form_open", "project.create");
+    nodes["[data-ops-guide-open]"] = [];
+    nodes["[data-ops-guide-menu]"] = [fakeNode({ "data-ops-guide-menu": "project.create" })];
+    expect(await invoke("form_open", "project.create")).toMatchObject({
+      located: true,
+      executed: false,
+      hint: "createProjectMenu",
+    });
     expect(open).not.toHaveBeenCalled();
     await expect(invoke("form_open", "project.create", "", "other")).rejects.toThrow(
       "AUTOMATION_TUTORIAL_OWNED",
@@ -492,7 +549,7 @@ describe("操作引导", () => {
         page: "plugins",
         plugin: "iquops-frps",
         target: "server_one",
-        drawer: "install",
+        tab: "tunnels",
       }),
       workspacePages,
       expect.any(Function),
@@ -538,56 +595,6 @@ describe("操作引导", () => {
       ),
     ).rejects.toThrow("AUTOMATION_OBJECT_UNAVAILABLE");
     expect(navigation.navigateAutomationPage).not.toHaveBeenCalled();
-    expect(save).not.toHaveBeenCalled();
-  });
-  it("模板引导的表单只能由用户打开后交给同一客户端继续定位", async () => {
-    vi.mocked(fetchJson).mockResolvedValue({ id: "asset_one" });
-    let value = "";
-    liveControls.scopes.set("application-templates", () => ({
-      target: "",
-      tab: "",
-      facts: { ready: true },
-      controls: {
-        target: {
-          value,
-          run: (id) => {
-            value = id;
-          },
-        },
-      },
-    }));
-    nodes["[data-ops-guide-action]"] = [
-      fakeNode({
-        "data-ops-guide-action": "template.install",
-        "data-ops-guide-object": "template_one",
-      }),
-    ];
-    await guideAction(
-      { action: "template_install", target: "asset_one", template: "template_one" },
-      workspacePages,
-      "client",
-      "Example client",
-    );
-    const read = () => ({
-      target: "template.install/asset_one",
-      values: { name: "example" },
-      fields: { name: input },
-      close: cancel,
-      submit: save,
-    });
-    noteGuideFormOpen("template.install/asset_one");
-    liveControls.forms.set("template.install", read);
-    bindGuideForm("template.install", read, read().target);
-    nodes["[data-ops-guide-form]"] = [fakeNode({ "data-ops-guide-form": "template.install" })];
-    expect(await invoke("form_fill", read().target, "name")).toMatchObject({
-      located: true,
-      executed: false,
-    });
-    expect(input).not.toHaveBeenCalled();
-    closeActionGuide();
-    await expect(invoke("form_submit", read().target, "", "other")).rejects.toThrow(
-      "AUTOMATION_DRAFT_ACTIVE",
-    );
     expect(save).not.toHaveBeenCalled();
   });
 });

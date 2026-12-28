@@ -1,6 +1,7 @@
 import { IqujiButton, IqujiField, IqujiInput, IqujiTextarea } from "@iquji-community/web-component";
 import { useMutation } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import type { Project } from "@/contracts/types";
 import { useEntityEditorGuard } from "@/features/domains/use-entity-editor-guard";
 import { useAutomationForm } from "@/shared/desktop/automation-controls";
@@ -49,9 +50,9 @@ export function ProjectDialog({
       return project ? updateProject(project.id, input) : createProject(input);
     },
     onSuccess: async (saved) => {
+      flushSync(() => onOpenChange(false));
       notify(t("projects.dialogProjectSaved"));
       await onSaved(saved);
-      onOpenChange(false);
     },
   });
   useOperationError(mutation.error, t("common.opFailed"));

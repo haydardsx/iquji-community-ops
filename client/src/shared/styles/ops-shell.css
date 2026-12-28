@@ -15,8 +15,73 @@
   min-width: 0;
 }
 
+/* 仅隐藏桌面工作区面板自身的滚动条，内层宽表、日志和终端保留独立滚动。 */
+@media (pointer: fine) and (forced-colors: none) {
+  .iquji-workbench-shell__content,
+  .iquji-split-view__pane,
+  .ops-shell-main,
+  .ops-workbench__center,
+  .ops-workspace-sidebar,
+  .ops-master-sidebar__list,
+  .ops-plugin-workspace__body,
+  .ops-plugin-infra-split__main,
+  .ops-settings-body,
+  .iquji-settings-nav,
+  .ops-workbench-scroll {
+    scrollbar-gutter: auto;
+    scrollbar-width: none;
+  }
+
+  /* 兼容尚不支持 scrollbar-width 的 WebKit。 */
+  .iquji-workbench-shell__content::-webkit-scrollbar,
+  .iquji-split-view__pane::-webkit-scrollbar,
+  .ops-shell-main::-webkit-scrollbar,
+  .ops-workbench__center::-webkit-scrollbar,
+  .ops-workspace-sidebar::-webkit-scrollbar,
+  .ops-master-sidebar__list::-webkit-scrollbar,
+  .ops-plugin-workspace__body::-webkit-scrollbar,
+  .ops-plugin-infra-split__main::-webkit-scrollbar,
+  .ops-settings-body::-webkit-scrollbar,
+  .iquji-settings-nav::-webkit-scrollbar,
+  .ops-workbench-scroll::-webkit-scrollbar {
+    display: none;
+    height: 0;
+    width: 0;
+  }
+}
+
+.ops-scrollbar-visible {
+  scrollbar-width: thin;
+}
+
+.ops-scrollbar-visible::-webkit-scrollbar {
+  height: 6px;
+  width: 6px;
+}
+
+.ops-scrollbar-visible::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--iquji-color-text) 14%, transparent);
+  border-radius: var(--iquji-radius-pill);
+}
+
+/* 工作台的滚动方向由每个内容区自行管理。壳层不横向滚动，防止侧栏
+   因长名称、徽标或第三方内容意外出现左右滚动条。 */
+.iquji-workbench-shell,
+.iquji-workbench-shell__body,
+.iquji-workbench-shell__content,
+.iquji-split-view,
+.iquji-split-view__panes,
+.iquji-split-view__pane {
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+.iquji-split-view__pane[data-pane="navigation"] {
+  overflow-y: auto;
+}
+
 .ops-shell-main {
-  --ops-content-inset: var(--iquji-space-5);
+  --ops-content-inset: var(--ops-content-gutter);
   overflow-x: hidden;
   overflow-y: auto;
 }
@@ -27,8 +92,22 @@
   padding: var(--ops-content-inset);
 }
 
+/* 主画布居中限宽，宽屏下用留白而不是拉伸表格来获得呼吸感。 */
+.ops-page {
+  box-sizing: border-box;
+  margin-inline: auto;
+  width: min(100%, var(--ops-content-max));
+}
+
+/* 主从页面的详情直接位于中间面板，同样按限宽画布居中。 */
+.ops-workbench__center > .ops-stack {
+  margin-inline: auto;
+  width: min(100%, var(--ops-content-max));
+}
+
 .ops-shell-main:has(> .ops-workbench-fill) {
-  overflow: clip;
+  overflow-x: clip;
+  overflow-y: auto;
 }
 
 .ops-workbench-fill {
@@ -42,6 +121,36 @@
 
 .ops-workspace-sidebar {
   width: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+/* 导航轨和侧栏只允许纵向浏览，避免长名称或徽标把菜单撑出横向滚动条。 */
+.iquji-navigation-rail,
+.iquji-split-view__pane[data-pane="navigation"] {
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: hidden;
+}
+
+.iquji-split-view__pane[data-pane="navigation"] {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* 导航轨项目带有社区组件提供的右侧悬停提示。导航项数量有限，轨道本身
+   保持可见溢出即可避免提示文字被滚动容器裁剪，同时不会产生横向滚动。 */
+.iquji-navigation-rail {
+  overflow: visible;
+}
+
+.iquji-navigation-rail__nav {
+  max-width: none;
+  overflow: visible;
+}
+
+.iquji-navigation-rail__nav .iquji-tooltip__content {
+  z-index: calc(var(--iquji-z-popover) + 1);
 }
 
 @media (max-width: 760px) {
@@ -57,10 +166,12 @@
 .ops-workbench__center {
   box-sizing: border-box;
   height: 100%;
+  margin-inline: auto;
   min-height: 0;
   min-width: 0;
   overflow-x: hidden;
   overflow-y: auto;
+  width: 100%;
 }
 
 .ops-empty-surface {
@@ -77,9 +188,7 @@
   min-width: 0;
   padding: var(--ops-content-inset);
 }
-.ops-workbench-scroll > .iquji-settings-content {
-  max-width: none;
-}
+
 .ops-rail-footer {
   height: auto;
   width: 100%;
@@ -94,7 +203,7 @@
   flex: 1;
   min-width: 0;
   gap: var(--iquji-density-space-2);
-  padding-inline: var(--iquji-density-space-2);
+  padding-inline: var(--iquji-space-1);
   font-weight: var(--iquji-font-weight-medium);
 }
 

@@ -54,14 +54,9 @@ func gatewayRouteConsumer(state domain.State, gatewayID string, route gateway.Ro
 			}
 		}
 	}
-	for _, local := range state.Routes {
-		if local["id"] != route.ID || local["applicationId"] != route.ApplicationID {
-			continue
-		}
-		for _, snapshot := range append(possibleRouteSnapshots(local), local) {
-			if snapshot["gatewayServerId"] == gatewayID {
-				return consumer("iquops-tinyslb", "application-route", route.ID, stringValue(local["name"]), gatewayID)
-			}
+	for _, local := range state.GatewayRoutes {
+		if local.ServerID == gatewayID && local.ID == route.ID && route.ApplicationID == "gateway:"+local.ApplicationID {
+			return consumer("iquops-tinyslb", "application-route", local.ID, local.Name, gatewayID)
 		}
 	}
 	for _, asset := range state.Domains {

@@ -1,29 +1,5 @@
 /* 应用模板网格卡片、详情预览与编辑弹窗样式 */
 
-.ops-templates-toolbar {
-  align-items: center;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--iquji-space-3);
-  justify-content: space-between;
-  margin-bottom: var(--iquji-space-4);
-  min-width: 0;
-}
-
-.ops-templates-toolbar__search {
-  flex: 1 1 280px;
-  max-width: 420px;
-  min-width: 220px;
-}
-
-.ops-templates-toolbar__stats {
-  align-items: center;
-  color: var(--iquji-color-muted);
-  display: flex;
-  font-size: var(--iquji-font-size-caption);
-  gap: var(--iquji-space-2);
-}
-
 .ops-templates-grid {
   display: grid;
   gap: var(--iquji-space-4);
@@ -70,7 +46,7 @@
   align-items: center;
   background: var(--iquji-color-surface-muted);
   border: 1px solid var(--iquji-color-border);
-  border-radius: var(--iquji-radius-control);
+  border-radius: var(--iquji-radius-lg);
   color: var(--iquji-color-accent);
   display: flex;
   flex-shrink: 0;
@@ -101,9 +77,18 @@
   color: var(--iquji-color-muted);
   font-family: var(--iquji-font-mono);
   font-size: var(--iquji-font-size-micro, 12px);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+}
+
+.ops-template-reference {
+  align-items: center;
+  display: inline-flex;
+  gap: var(--iquji-space-1);
+  max-width: 100%;
+  min-width: 0;
+}
+
+.ops-template-reference > :is(svg, .ops-muted) {
+  flex: none;
 }
 
 .ops-template-card__desc {
@@ -257,7 +242,7 @@
   gap: 16px;
   padding: 16px;
   border: 1px solid var(--iquji-color-border);
-  border-radius: 12px;
+  border-radius: var(--iquji-radius-panel);
 }
 
 .ops-template-binding-header {

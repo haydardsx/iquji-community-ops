@@ -13,6 +13,10 @@ import (
 
 // 一个生产应用的运行快照按节点批量采样，所有消费者复用同一批端点事实。
 func (r *Runtime) observeApplicationEndpoints(ctx context.Context, input ApplicationServiceInput, snapshot ApplicationRuntimeSnapshot) {
+	if snapshot.RuntimeKind == runtimeKindDocker {
+		r.observeDockerApplicationEndpoints(ctx, input, snapshot)
+		return
+	}
 	requested := map[string]bool{}
 	for _, o := range input.Outputs {
 		if o["valueSource"] == "service_host" || o["valueSource"] == "service_port" {
@@ -22,7 +26,7 @@ func (r *Runtime) observeApplicationEndpoints(ctx context.Context, input Applica
 	nodes := map[string][]*ApplicationServiceState{}
 	for i := range snapshot.Services {
 		service := &snapshot.Services[i]
-		if requested[service.ServiceSlotKey] && service.RunningReplicas > 0 && len(service.Ports) > 0 {
+		if (requested[service.ServiceSlotKey] || hasPublishedHTTP(service.Ports)) && service.RunningReplicas > 0 && len(service.Ports) > 0 {
 			nodes[service.ServerID] = append(nodes[service.ServerID], service)
 		}
 	}
@@ -142,4 +146,14 @@ done
 	}
 	script.WriteString("wait")
 	return script.String(), ports
+}
+
+// 已发布的 HTTP 端口可供用户复制到入口草稿，无需配置输出变量。
+func hasPublishedHTTP(ports []domain.Object) bool {
+	for _, port := range ports {
+		if port["protocol"] == "http" && numberValue(port["publishedPort"]) > 0 {
+			return true
+		}
+	}
+	return false
 }

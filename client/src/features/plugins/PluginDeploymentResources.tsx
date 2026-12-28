@@ -1,14 +1,14 @@
-import { IqujiButton } from "@iquji-community/web-component";
-import { IqujiIcon } from "@iquji-community/web-icons";
+import { IqujiButton, IqujiDropdownMenu, IqujiIconButton } from "@iquji-community/web-component";
 import type { Deployment } from "@/contracts/deployments";
 import type { ProjectWorkspace } from "@/contracts/types";
+import { useI18n } from "@/shared/i18n";
 import { OperationActivityDot } from "@/shared/operations/activity";
+import { OpsIcon as IqujiIcon } from "@/shared/ui/ops-icon";
 
 export type PluginProjectSelection = {
   projectId: string;
   applicationId?: string;
   deploymentId?: string;
-  routeId?: string;
   serviceSlotKey?: string;
   section?: string;
 };
@@ -16,110 +16,104 @@ export type PluginProjectSelection = {
 export type PluginResourceEntry = { id: string; label: string; detail: string };
 
 export function pluginDeploymentEntries(
-  pluginId: string,
   deployment: Deployment,
   workspace: ProjectWorkspace | undefined,
-  noDomainLabel: string,
 ): PluginResourceEntry[] {
-  if (pluginId === "iquops-tinyslb")
-    return (workspace?.routes ?? [])
-      .filter((route) => route.applicationId === deployment.id)
-      .map((route) => {
-        const paths = route.rules.map((rule) => rule.path.trim()).filter(Boolean);
-        return {
-          id: route.id,
-          label: route.domains.map((domain) => domain.name).join(", ") || noDomainLabel,
-          detail: paths.every((path) => path === "/") ? "" : paths.join(", "),
-        };
-      });
   const config = workspace?.applicationDeploymentConfigs?.find(
     (item) => item.applicationId === deployment.id,
   );
-  return (config?.swarmRuntime?.services ?? []).map((service) => ({
+  return (config?.services ?? []).map((service) => ({
     id: service.slotKey,
-    label: service.slotKey,
-    detail: service.serviceName,
+    label: service.serviceName,
+    detail: workspace?.servers?.find((server) => server.id === service.serverId)?.name ?? "",
   }));
 }
 
-// 入口和槽位始终携带实际部署身份，多部署不会把同名资源指向错误目标。
+// 左栏在部署层结束，避免把应用的每个运行服务都重复列为导航项。
 export function PluginDeploymentResources({
   pluginId,
   deployment,
-  showDeployment,
   selectedDeploymentId,
-  routeId,
-  serviceSlotKey,
-  entries,
   onSelect,
+  onRename,
+  onDelete,
+  actionsDisabled = false,
 }: {
   pluginId: string;
   deployment: Deployment;
-  showDeployment: boolean;
   selectedDeploymentId?: string;
-  routeId?: string;
-  serviceSlotKey?: string;
-  entries: PluginResourceEntry[];
   onSelect: (target: PluginProjectSelection) => void;
+  onRename?: (deployment: Deployment) => void;
+  onDelete?: (deployment: Deployment) => void;
+  actionsDisabled?: boolean;
 }) {
-  const gateway = pluginId === "iquops-tinyslb";
+  const { t } = useI18n();
   const selected = selectedDeploymentId === deployment.id;
   const target = {
     projectId: deployment.projectId,
     applicationId: deployment.applicationId,
     deploymentId: deployment.id,
-    section: gateway ? "applications" : "runtime",
+    section: "source",
   };
   return (
     <div className="ops-plugin-resource-group">
-      {showDeployment || !entries.length ? (
-        <div className="ops-plugin-project-row">
-          <IqujiButton
-            variant="ghost"
-            className="ops-plugin-deployment-row"
-            data-active={(selected && !routeId && !serviceSlotKey) || undefined}
-            data-ops-guide-object={deployment.id}
-            onClick={() => onSelect(target)}
-          >
-            <IqujiIcon decorative name={gateway ? "network" : "rocket"} size={15} />
-            <span title={deployment.name}>{deployment.name}</span>
-          </IqujiButton>
-          <OperationActivityDot scope={{ applicationId: deployment.id, pluginId }} interactive />
-        </div>
-      ) : null}
-      {entries.map((entry) => {
-        const active = selected && (gateway ? routeId === entry.id : serviceSlotKey === entry.id);
-        return (
-          <div key={entry.id} className="ops-plugin-project-row">
-            <IqujiButton
-              variant="ghost"
-              className="ops-plugin-resource-row"
-              data-active={active || undefined}
-              aria-current={active ? "page" : undefined}
-              data-ops-guide-object={gateway ? entry.id : undefined}
-              data-ops-guide-service-slot={!gateway ? entry.id : undefined}
-              onClick={() =>
-                onSelect({
-                  ...target,
-                  ...(gateway ? { routeId: entry.id } : { serviceSlotKey: entry.id }),
-                })
-              }
-            >
-              <IqujiIcon decorative name={gateway ? "globe" : "container"} size={16} />
-              <span className="ops-plugin-resource-copy">
-                <span title={entry.label}>{entry.label}</span>
-                {entry.detail ? <small title={entry.detail}>{entry.detail}</small> : null}
-              </span>
-            </IqujiButton>
-            {gateway ? (
-              <OperationActivityDot
-                scope={{ targetKind: "route", targetId: entry.id, pluginId }}
-                interactive
+      <div className="ops-plugin-project-row">
+        <IqujiButton
+          type="button"
+          variant="ghost"
+          className="ops-plugin-deployment-row"
+          data-active={selected || undefined}
+          aria-current={selected ? "page" : undefined}
+          data-ops-guide-object={deployment.id}
+          onClick={(event) => {
+            event.stopPropagation();
+            onSelect(target);
+          }}
+        >
+          <IqujiIcon decorative name="rocket" size={15} />
+          <span title={deployment.name}>{deployment.name}</span>
+        </IqujiButton>
+        {onRename || onDelete ? (
+          <IqujiDropdownMenu
+            ariaLabel={t("apps.manage")}
+            trigger={
+              <IqujiIconButton
+                compact
+                variant="ghost"
+                label={t("apps.manage")}
+                icon={<IqujiIcon decorative name="more" size={14} />}
               />
-            ) : null}
-          </div>
-        );
-      })}
+            }
+            items={[
+              ...(onRename
+                ? [
+                    {
+                      key: "rename",
+                      label: t("deploymentSetup.renameContainer"),
+                      icon: <IqujiIcon decorative name="pencil" size={16} />,
+                      disabled: actionsDisabled,
+                      onSelect: () => onRename(deployment),
+                    },
+                  ]
+                : []),
+              ...(onDelete
+                ? [
+                    { kind: "separator" as const, key: "danger-separator" },
+                    {
+                      key: "delete-config",
+                      label: t("apps.deleteConfig"),
+                      icon: <IqujiIcon decorative name="trash" size={16} />,
+                      tone: "danger" as const,
+                      disabled: actionsDisabled,
+                      onSelect: () => onDelete(deployment),
+                    },
+                  ]
+                : []),
+            ]}
+          />
+        ) : null}
+        <OperationActivityDot scope={{ applicationId: deployment.id, pluginId }} interactive />
+      </div>
     </div>
   );
 }

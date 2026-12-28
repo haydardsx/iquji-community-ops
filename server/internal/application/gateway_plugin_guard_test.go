@@ -9,21 +9,14 @@ import (
 
 func TestTinySLBRemovalProtectsBusinessReferences(t *testing.T) {
 	instance := domain.Object{"id": "plugin-gateway", "serverId": "gateway", "pluginId": "iquops-tinyslb"}
-	binding := domain.Object{"gatewayServerId": "gateway"}
+	binding := domain.Object{"runtimeKind": "swarm", "gatewayServerId": "gateway"}
 	domainMapping := []domain.FrpTunnelMapping{{PublicDomain: "app.example.test"}}
 	cases := []struct {
 		name  string
 		state domain.State
 	}{
-		{"部署配置", domain.State{ApplicationDeploymentConfigs: []domain.Object{binding}}},
 		{"入口资产", domain.State{Ingresses: []domain.Object{{"serverIds": []string{"gateway"}}}}},
-		{"已生效路由", domain.State{Routes: []domain.Object{{"lastApplied": binding}}}},
-		{"待同步路由", domain.State{Routes: []domain.Object{{"pendingRemote": binding}}}},
-		{"原运行位置", domain.State{Applications: []domain.Object{{"deploymentLocation": domain.Object{"config": binding}}}}},
-		{"运行快照", domain.State{Applications: []domain.Object{{"runtimeSnapshot": domain.Object{"config": binding}}}}},
-		{"当前代路由", domain.State{Applications: []domain.Object{{"deploymentGenerations": domain.Object{"current": domain.Object{"routeRevisions": domain.Object{"route": binding}}}}}}},
-		{"保留代发布计划", domain.State{Applications: []domain.Object{{"deploymentGenerations": domain.Object{"previous": domain.Object{"id": "release"}}}}, ReleasePlans: []domain.Object{{"id": "release", "gatewayServerId": "gateway"}}}},
-		{"待发布代", domain.State{Applications: []domain.Object{{"deploymentGenerations": domain.Object{"pending": binding}}}}},
+		{"网关入口", domain.State{GatewayRoutes: []domain.GatewayRoute{{ServerID: "gateway"}}}},
 		{"Jenkins 已生效入口", domain.State{Servers: []domain.Object{{"jenkinsAccess": domain.Object{"applied": binding}}}}},
 		{"Jenkins 待同步入口", domain.State{Servers: []domain.Object{{"jenkinsAccess": domain.Object{"pending": binding}}}}},
 		{"Jenkins 待回收入口", domain.State{Servers: []domain.Object{{"jenkinsAccess": domain.Object{"retiring": binding}}}}},
@@ -47,12 +40,12 @@ func TestTinySLBRemovalProtectsBusinessReferences(t *testing.T) {
 		})
 	}
 	state := domain.State{
-		FrpTunnels:    []domain.FrpTunnel{{ServerID: "gateway", Mappings: []domain.FrpTunnelMapping{{FrpsProxyPort: 9000}}}},
-		FrpTunnelRuns: []domain.FrpTunnelRun{{ServerID: "gateway", Status: domain.FrpTunnelStatusStopped, Mappings: domainMapping}},
-		ReleasePlans:  []domain.Object{{"id": "cleaned-history", "gatewayServerId": "gateway"}},
+		FrpTunnels:                   []domain.FrpTunnel{{ServerID: "gateway", Mappings: []domain.FrpTunnelMapping{{FrpsProxyPort: 9000}}}},
+		FrpTunnelRuns:                []domain.FrpTunnelRun{{ServerID: "gateway", Status: domain.FrpTunnelStatusStopped, Mappings: domainMapping}},
+		ApplicationDeploymentConfigs: []domain.Object{{"deploymentManagerServerId": "gateway"}},
 	}
 	if err := pluginRemovalGuard(state, instance); err != nil {
-		t.Fatalf("直连隧道及已清理历史不应继续引用网关: %v", err)
+		t.Fatalf("直连隧道及部署管理节点不应继续引用网关: %v", err)
 	}
 }
 
@@ -70,7 +63,7 @@ func TestTinySLBUninstallClearsOnlyOwnSocket(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			runtime, store, ctx := newFrpRuntime(t)
 			seedFrpServer(t, ctx, store, true)
-			instance := domain.Object{"id": "plugin-gateway", "serverId": "srv_gateway", "pluginId": "iquops-tinyslb", "packageId": "iquops-tinyslb@1.0.0", "version": "1.0.0", "config": domain.Object{}, "permissions": []string{"status-read"}, "status": "running"}
+			instance := domain.Object{"id": "plugin-gateway", "serverId": "srv_gateway", "pluginId": "iquops-tinyslb", "packageId": "iquops-tinyslb@1.0.0", "version": "1.0.0", "config": domain.Object{}, "permissions": []string{}, "status": "running"}
 			paths := map[string]string{"": "", "own": pluginRemoteRoot(instance) + "/rpc/plugin.sock", "new": "/opt/iquops/plugins/plugin-new/rpc/plugin.sock"}
 			if err := store.MutateState(ctx, func(s *domain.State) error {
 				s.PluginInstances = []domain.Object{instance}

@@ -259,8 +259,5 @@ func (r *Runtime) CheckServerConnection(ctx context.Context, id string, expected
 			return nil, err
 		}
 	}
-	if expected != nil && len(objectStringSlice(server["secretAssetIds"])) > 0 {
-		r.discoverAfterConnection(ctx, id)
-	}
 	return domain.Object{"fingerprint": observed, "trusted": old == observed || expected != nil, "previousFingerprint": old}, nil
 }

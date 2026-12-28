@@ -1,33 +1,35 @@
 import {
   IqujiEmptyState,
-  IqujiIconButton,
-  IqujiInput,
   IqujiLoadingState,
   useIqujiNotification,
 } from "@iquji-community/web-component";
 import { IqujiConfirmDialog } from "@iquji-community/web-component/patterns";
-import { IqujiIcon } from "@iquji-community/web-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { workspacePages } from "@/contracts/pages";
-import type { FrpTunnel, Server } from "@/contracts/types";
-import { PluginActionSlot, PluginResourceSlot } from "@/features/plugins/PluginWorkspaceSlots";
+import type { FrpTunnel, Server, ServerRuntimeMetrics } from "@/contracts/types";
+import { fetchPluginInstances, pluginQueryKey } from "@/features/plugins/api";
+import { ServerInstanceCard } from "@/features/plugins/ServerInstanceCard";
+
 import { deleteTunnel, fetchTunnelServers, fetchTunnels } from "@/features/tunnels/api";
 import { TunnelDetail } from "@/features/tunnels/TunnelDetail";
 import { TunnelDialog } from "@/features/tunnels/TunnelDialog";
-import { getTunnelStatusMeta, isTunnelActive } from "@/features/tunnels/utils";
+import { TunnelGrid } from "@/features/tunnels/TunnelGrid";
+import {
+  resolveTunnelWorkspaceSelection,
+  tunnelsForServer,
+} from "@/features/tunnels/tunnel-workspace-selection";
+import { isTunnelActive } from "@/features/tunnels/utils";
 import { errorMessage } from "@/shared/api/client";
 import { useAutomationOpener, useAutomationScope } from "@/shared/desktop/automation-controls";
 import { useI18n } from "@/shared/i18n";
-import { OperationActivityDot } from "@/shared/operations/activity";
 import { toOperationRun } from "@/shared/operations/task-response";
 import { useConfirmedOperation } from "@/shared/operations/use-confirmed-operation";
 import { RequestErrorNotice } from "@/shared/ui/request-error-notice";
-import { ScopeMasterPanel } from "@/shared/ui/ScopeMasterPanel";
-import { SelectionCard } from "@/shared/ui/selection-card";
+import "@/features/tunnels/tunnel-workspace.css";
 
-export function TunnelsPage({ sidebarOnly = false }: { sidebarOnly?: boolean }) {
+export function TunnelsPage() {
   const queryClient = useQueryClient();
   const notify = useIqujiNotification();
   const { t } = useI18n();
@@ -35,31 +37,79 @@ export function TunnelsPage({ sidebarOnly = false }: { sidebarOnly?: boolean }) 
   const [editingTunnel, setEditingTunnel] = useState<FrpTunnel | null>(null);
   const routeSearch = useSearch({ from: workspacePages.plugins.path });
   const navigate = useNavigate({ from: workspacePages.plugins.path });
-  const [selectedId, setSelectedId] = useState<string | null>(routeSearch.tunnelId ?? null);
-  useEffect(() => {
-    setSelectedId(routeSearch.tunnelId ?? null);
-  }, [routeSearch.tunnelId]);
-  const [search, setSearch] = useState("");
   const [pendingDelete, setPendingDelete] = useState<FrpTunnel | null>(null);
   const operation = useConfirmedOperation();
+  const openCreate = () => {
+    setEditingTunnel(null);
+    setDialogOpen(true);
+  };
 
   const tunnels = useQuery({ queryKey: ["tunnels"], queryFn: fetchTunnels });
   const servers = useQuery({ queryKey: ["servers"], queryFn: fetchTunnelServers });
-  const selected = tunnels.data?.items.find((tunnel) => tunnel.id === selectedId) ?? null;
-
-  useAutomationScope("tunnels", selected?.id ?? "", "", undefined, undefined, {
-    ready: servers.isSuccess && tunnels.isSuccess,
+  const instances = useQuery({
+    queryKey: [...pluginQueryKey, "instances"],
+    queryFn: () => fetchPluginInstances(),
+    refetchInterval: 5000,
   });
-  useAutomationOpener("tunnel.create", () => {
-    setEditingTunnel(null);
-    setDialogOpen(true);
-  });
-  useAutomationOpener("tunnel.edit", () => setEditingTunnel(selected), Boolean(selected));
+  const workspaceSelection = resolveTunnelWorkspaceSelection(
+    routeSearch.serverId,
+    routeSearch.tunnelId,
+    servers.data?.items ?? [],
+    tunnels.data?.items ?? [],
+  );
+  const selectedServerId = workspaceSelection.serverId;
+  const selectedServer = servers.data?.items.find((server) => server.id === selectedServerId);
+  const selectedTunnel = workspaceSelection.tunnel;
+  const selectedInstance = (instances.data?.items ?? []).find(
+    (instance) => instance.pluginId === "iquops-frps" && instance.serverId === selectedServerId,
+  );
+  const metrics = selectedServer?.health?.metrics as ServerRuntimeMetrics | undefined;
+  useAutomationScope(
+    "tunnels",
+    selectedTunnel?.id ?? selectedServerId ?? "",
+    "",
+    undefined,
+    undefined,
+    {
+      ready: servers.isSuccess && tunnels.isSuccess && instances.isSuccess,
+    },
+  );
+  useAutomationOpener(
+    "tunnel.edit",
+    () => setEditingTunnel(selectedTunnel),
+    Boolean(selectedInstance && selectedTunnel),
+  );
   const serverMap = useMemo(() => {
     const map = new Map<string, Server>();
     for (const server of servers.data?.items ?? []) map.set(server.id, server);
     return map;
   }, [servers.data]);
+
+  useEffect(() => {
+    if (
+      !routeSearch.serverId &&
+      selectedServerId &&
+      servers.isSuccess &&
+      (!routeSearch.tunnelId || tunnels.isSuccess)
+    ) {
+      void navigate({
+        search: (current) => ({
+          ...current,
+          pluginId: "iquops-frps",
+          tab: "tunnels",
+          serverId: selectedServerId,
+        }),
+        replace: true,
+      });
+    }
+  }, [
+    navigate,
+    routeSearch.serverId,
+    routeSearch.tunnelId,
+    selectedServerId,
+    servers.isSuccess,
+    tunnels.isSuccess,
+  ]);
 
   // 同一服务器只允许一个活动穿透，新建时必须排除已有活动隧道的服务器。
   const activeServerIds = useMemo(
@@ -71,6 +121,17 @@ export function TunnelsPage({ sidebarOnly = false }: { sidebarOnly?: boolean }) 
       ),
     [tunnels.data],
   );
+
+  const occupied = Boolean(selectedServerId && activeServerIds.has(selectedServerId));
+  const mayCreate = Boolean(
+    tunnels.isSuccess &&
+      instances.isSuccess &&
+      selectedServer &&
+      selectedInstance?.status === "running" &&
+      !selectedInstance.requiresReauthorization &&
+      !occupied,
+  );
+  useAutomationOpener("tunnel.create", openCreate, mayCreate);
 
   // 删除是危险动作：创建后必须确认，Worker 才会真正清理隧道、运行历史与探针记录。
   const remove = useMutation({
@@ -87,115 +148,81 @@ export function TunnelsPage({ sidebarOnly = false }: { sidebarOnly?: boolean }) 
     },
     onSuccess: async () => {
       setPendingDelete(null);
-      setSelectedId(null);
+      void navigate({ search: (current) => ({ ...current, tunnelId: undefined }) });
       await queryClient.invalidateQueries({ queryKey: ["tunnels"] });
       notify.open({ title: t("tunnels.deleteSuccess"), tone: "success" });
     },
   });
 
-  const filtered = (tunnels.data?.items ?? []).filter((tunnel) => {
-    const keyword = search.trim().toLowerCase();
-    if (!keyword) return true;
-    const serverName = serverMap.get(tunnel.serverId)?.name ?? tunnel.serverId;
-    return `${tunnel.name} ${serverName}`.toLowerCase().includes(keyword);
-  });
-
+  const serverTunnels = tunnelsForServer(tunnels.data?.items ?? [], selectedServerId);
   const invalidate = async () => {
     await queryClient.invalidateQueries({ queryKey: ["tunnels"] });
-    if (selectedId) {
-      await queryClient.invalidateQueries({ queryKey: ["tunnel-detail", selectedId] });
-      await queryClient.invalidateQueries({ queryKey: ["tunnel-runs", selectedId] });
+    if (selectedTunnel) {
+      await queryClient.invalidateQueries({ queryKey: ["tunnel-detail", selectedTunnel.id] });
+      await queryClient.invalidateQueries({ queryKey: ["tunnel-runs", selectedTunnel.id] });
     }
   };
 
   return (
-    <div className={sidebarOnly ? "ops-plugin-sidebar-content" : "ops-workbench-fill"}>
-      {tunnels.isError ? (
+    <div className="ops-tunnel-workspace">
+      {tunnels.isError || servers.isError || instances.isError ? (
         <RequestErrorNotice
-          title={t("tunnels.deleteFailed")}
-          message={errorMessage(tunnels.error)}
+          title={t("pluginWorkspace.loadFailed")}
+          message={errorMessage(tunnels.error ?? servers.error ?? instances.error)}
         />
       ) : null}
 
-      <PluginActionSlot>
-        <IqujiIconButton
-          compact
-          icon={<IqujiIcon decorative name="plus" />}
-          data-ops-guide-open="tunnel.create"
-          data-ops-tutorial="workspace.tunnels"
-          label={t("tunnels.newTunnel")}
-          onClick={() => {
-            setEditingTunnel(null);
-            setDialogOpen(true);
-          }}
-          variant="ghost"
-        />
-      </PluginActionSlot>
-      <PluginResourceSlot>
-        <ScopeMasterPanel
-          count={filtered.length}
-          search={
-            <IqujiInput
-              aria-label={t("tunnels.searchPlaceholder")}
-              onChange={(event) => setSearch(event.currentTarget.value)}
-              placeholder={t("tunnels.searchPlaceholder")}
-              value={search}
-            />
-          }
-          title={t("tunnels.title")}
-        >
-          {tunnels.isLoading ? <IqujiLoadingState label={t("common.loading")} /> : null}
-          {tunnels.data && filtered.length === 0 ? (
-            <IqujiEmptyState
-              body={search ? t("common.noData") : t("tunnels.emptyBody")}
-              title={search ? t("common.noData") : t("tunnels.emptyTitle")}
-            />
-          ) : null}
-          {filtered.map((tunnel) => {
-            const meta = getTunnelStatusMeta(tunnel.status, t);
-            return (
-              <SelectionCard
-                active={tunnel.id === selectedId}
-                description={serverMap.get(tunnel.serverId)?.name ?? t("common.unnamed")}
-                icon="network"
-                key={tunnel.id}
-                meta={t("tunnels.mappingsCount", { count: tunnel.mappings.length })}
-                onClick={() => {
-                  setSelectedId(tunnel.id);
+      {selectedServer ? (
+        <div className="ops-tunnel-canvas">
+          <ServerInstanceCard
+            kind="frps"
+            server={selectedServer}
+            instance={selectedInstance}
+            docker={metrics?.docker}
+            loading={!instances.isSuccess}
+          />
+          {selectedInstance ? (
+            <>
+              <TunnelGrid
+                key={selectedServerId}
+                tunnels={serverTunnels}
+                loading={tunnels.isLoading}
+                loaded={tunnels.isSuccess}
+                canCreate={mayCreate}
+                occupied={occupied}
+                onCreate={openCreate}
+                selectedId={selectedTunnel?.id}
+                onSelect={(tunnel) =>
                   void navigate({
-                    search: (current) => ({ ...current, tab: "tunnels", tunnelId: tunnel.id }),
-                  });
-                }}
-                status={meta.label}
-                statusTone={meta.tone}
-                title={tunnel.name}
-                trailing={<OperationActivityDot scope={{ tunnelId: tunnel.id }} interactive />}
+                    search: (current) => ({
+                      ...current,
+                      pluginId: "iquops-frps",
+                      tab: "tunnels",
+                      serverId: tunnel.serverId,
+                      tunnelId: tunnel.id,
+                    }),
+                  })
+                }
               />
-            );
-          })}
-        </ScopeMasterPanel>
-      </PluginResourceSlot>
-      {!sidebarOnly ? (
-        <div className="ops-workbench__center">
-          {selected ? (
-            <TunnelDetail
-              onChanged={() => void invalidate()}
-              onDelete={() => setPendingDelete(selected)}
-              onEdit={() => setEditingTunnel(selected)}
-              server={serverMap.get(selected.serverId)}
-              gateway={serverMap.get(selected.gatewayServerId || selected.serverId)}
-              tunnel={selected}
-            />
-          ) : (
-            <div className="ops-empty-surface">
-              <IqujiEmptyState
-                body={t("tunnels.emptySelectionBody")}
-                title={t("tunnels.emptySelectionTitle")}
-              />
-            </div>
-          )}
+              {selectedTunnel ? (
+                <TunnelDetail
+                  key={selectedTunnel.id}
+                  onChanged={() => void invalidate()}
+                  onDelete={() => setPendingDelete(selectedTunnel)}
+                  onEdit={() => setEditingTunnel(selectedTunnel)}
+                  server={serverMap.get(selectedTunnel.serverId)}
+                  gateway={serverMap.get(selectedTunnel.gatewayServerId || selectedTunnel.serverId)}
+                  tunnel={selectedTunnel}
+                />
+              ) : null}
+            </>
+          ) : null}
         </div>
-      ) : null}
+      ) : servers.isLoading ? (
+        <IqujiLoadingState label={t("common.loading")} />
+      ) : (
+        <IqujiEmptyState title={t("tunnels.noServerTitle")} body={t("tunnels.noServerBody")} />
+      )}
 
       <IqujiConfirmDialog
         cancelLabel={t("common.cancel")}
@@ -215,16 +242,24 @@ export function TunnelsPage({ sidebarOnly = false }: { sidebarOnly?: boolean }) 
 
       <TunnelDialog
         activeServerIds={activeServerIds}
+        initialServerId={selectedServer?.id}
         onOpenChange={(open) => {
           if (!open) {
             setDialogOpen(false);
             setEditingTunnel(null);
           }
         }}
-        onSaved={(tunnelId) => {
+        onSaved={(tunnelId, savedServerId) => {
           if (tunnelId) {
-            setSelectedId(tunnelId);
-            void navigate({ search: (current) => ({ ...current, tab: "tunnels", tunnelId }) });
+            void navigate({
+              search: (current) => ({
+                ...current,
+                pluginId: "iquops-frps",
+                tab: "tunnels",
+                serverId: savedServerId ?? selectedServer?.id,
+                tunnelId,
+              }),
+            });
           }
           void invalidate();
           void queryClient.invalidateQueries({ queryKey: ["tunnels"] });

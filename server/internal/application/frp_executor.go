@@ -56,7 +56,7 @@ func (e *SystemFrpTunnelExecutor) StartFrpTunnel(ctx context.Context, input FrpT
 	}
 	defer func() { _ = client.Close() }()
 	if frpUsesTraefik(input.Run.Mappings) {
-		_, closeGateway, err := openFrpGatewayClient(ctx, client, input, true)
+		_, closeGateway, err := openFrpGatewayClient(ctx, client, input)
 		if err != nil {
 			return frpStartNotActivatedError{err}
 		}
@@ -71,7 +71,7 @@ func (e *SystemFrpTunnelExecutor) StartFrpTunnel(ctx context.Context, input FrpT
 	if err := e.startFrpc(input, configPath); err != nil {
 		return err
 	}
-	if err := syncFRPGateway(ctx, client, input, input.Run.ContainerName, false); err != nil {
+	if err := syncFRPGateway(ctx, client, input, false); err != nil {
 		return err
 	}
 	if err := e.verifyPublicEndpoints(ctx, input); err != nil {
@@ -110,25 +110,6 @@ func (e *SystemFrpTunnelExecutor) checkLocalPorts(ctx context.Context, input Frp
 		_ = conn.Close()
 	}
 	return nil
-}
-
-func frpSwarmManagerNodeID(ctx context.Context, client sshSessionClient) (string, error) {
-	output, err := remoteOutput(ctx, client, "docker info --format '{{.Swarm.LocalNodeState}}|{{.Swarm.ControlAvailable}}|{{.Swarm.NodeID}}'")
-	parts := strings.SplitN(strings.TrimSpace(output), "|", 3)
-	if err != nil || len(parts) != 3 || parts[0] != "active" || parts[1] != "true" || strings.TrimSpace(parts[2]) == "" {
-		return "", errors.New("FRP_SWARM_MANAGER_REQUIRED")
-	}
-	return strings.TrimSpace(parts[2]), nil
-}
-
-func frpsSwarmServiceRemoveCommand(service string) string {
-	quoted := shellQuote(service)
-	return "if docker service inspect " + quoted + " >/dev/null 2>&1; then docker service rm " + quoted + " >/dev/null; fi; for attempt in $(seq 1 30); do if ! docker service inspect " + quoted + " >/dev/null 2>&1; then break; fi; sleep 1; done; if docker service inspect " + quoted + " >/dev/null 2>&1; then exit 1; fi"
-}
-
-func frpsSwarmServiceReadyCommand(service string) string {
-	quoted := shellQuote(service)
-	return "for attempt in $(seq 1 30); do replicas=$(docker service ls --filter name=" + quoted + " --format '{{.Name}}|{{.Replicas}}' | awk -F'|' -v expected=" + quoted + " '$1 == expected { print $2 }'); test \"$replicas\" = '1/1' && exit 0; sleep 1; done; exit 1"
 }
 
 func (e *SystemFrpTunnelExecutor) writeLocalFrpcConfig(input FrpTunnelExecutionInput) (string, error) {
@@ -256,7 +237,7 @@ func (e *SystemFrpTunnelExecutor) verifyPublicEndpoints(ctx context.Context, inp
 		if mapping.PublicDomain != "" {
 			server = frpExecutionGateway(input)
 		}
-		publicURL := frpTunnelPublicURL(server, mapping, input.TraefikHTTPPort, input.TraefikHTTPSPort, false)
+		publicURL := frpTunnelPublicURL(server, mapping, input.TraefikHTTPPort, input.TraefikHTTPSPort)
 		input.LogStep("frpc", "public-endpoint-check", "info", "正在检查公共入口 "+publicURL)
 		var err error
 		switch {

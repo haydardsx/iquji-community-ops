@@ -13,9 +13,9 @@ func TestOutputReferencesTrackExactCredentialRevisionAndVisibility(t *testing.T)
 	owner := domain.Object{"id": "app_producer", "projectId": "p1"}
 	consumer := domain.Object{"id": "app_consumer", "projectId": "p2"}
 	output := domain.Object{"id": "export_access", "key": "ACCESS", "visibility": "cross_project", "valueSource": "secret_ref", "secretRef": asset["secretRef"]}
-	producerConfig := domain.Object{"applicationId": owner["id"], "outputVariables": []domain.Object{output}}
+	producerConfig := domain.Object{"runtimeKind": "swarm", "applicationId": owner["id"], "outputVariables": []domain.Object{output}}
 	v := domain.Object{"key": "TOKEN", "scope": "global", "stage": "build", "valueSource": "output_ref", "outputId": "export_access", "outputApplicationId": owner["id"]}
-	cfg := domain.Object{"applicationId": consumer["id"], "environmentVariables": []domain.Object{v}}
+	cfg := domain.Object{"runtimeKind": "swarm", "applicationId": consumer["id"], "environmentVariables": []domain.Object{v}}
 	state := readState(t, ctx, r)
 	state.Applications = []domain.Object{owner, consumer}
 	state.ApplicationDeploymentConfigs = []domain.Object{producerConfig, cfg}
@@ -84,7 +84,7 @@ func TestInputsRejectCredentialConfusionAndOutputCycles(t *testing.T) {
 		t.Fatal("部署私钥不可作为应用输入")
 	}
 	cfg := func(owner, id, source, ref string) domain.Object {
-		return domain.Object{"applicationId": owner, "environmentVariables": []domain.Object{{"key": "IN", "valueSource": "output_ref", "outputId": ref}}, "outputVariables": []domain.Object{{"id": id, "key": "OUT", "visibility": "project", "valueSource": source, "variableKey": "IN"}}}
+		return domain.Object{"runtimeKind": "swarm", "applicationId": owner, "environmentVariables": []domain.Object{{"key": "IN", "valueSource": "output_ref", "outputId": ref}}, "outputVariables": []domain.Object{{"id": id, "key": "OUT", "visibility": "project", "valueSource": source, "variableKey": "IN"}}}
 	}
 	a, b := cfg("a", "out_a", "variable", "out_b"), cfg("b", "out_b", "variable", "out_a")
 	s.ApplicationDeploymentConfigs = []domain.Object{a, b}
@@ -96,8 +96,8 @@ func TestInputsRejectCredentialConfusionAndOutputCycles(t *testing.T) {
 func TestTemplateReleasedInputsUseOnlyObservedAddresses(t *testing.T) {
 	app := domain.Object{"id": "pub", "projectId": "p", "runtimeSnapshot": domain.Object{"availability": "available", "services": []domain.Object{{"serviceSlotKey": "main", "serviceName": "db-service", "serverId": "node", "runningReplicas": 1, "ports": []domain.Object{{"name": "db", "containerPort": 5432, "publishedPort": 15432, "internalVerified": true, "publishedVerified": true, "publishedHost": "192.0.2.2"}}}}}}
 	out := domain.Object{"id": "out", "key": "PORT", "visibility": "project", "valueSource": "service_port", "serviceSlotKey": "main", "portName": "db"}
-	source := domain.Object{"applicationId": "pub", "deploymentManagerServerId": "gateway", "outputVariables": []domain.Object{out}}
-	cfg := domain.Object{"applicationId": "consumer", "deploymentManagerServerId": "gateway", "environmentVariables": []domain.Object{{"key": "PORT", "valueSource": "output_ref", "outputId": "out"}}}
+	source := domain.Object{"runtimeKind": "swarm", "applicationId": "pub", "deploymentManagerServerId": "gateway", "outputVariables": []domain.Object{out}}
+	cfg := domain.Object{"runtimeKind": "swarm", "applicationId": "consumer", "deploymentManagerServerId": "gateway", "environmentVariables": []domain.Object{{"key": "PORT", "valueSource": "output_ref", "outputId": "out"}}}
 	s := domain.State{Applications: []domain.Object{app, {"id": "consumer", "projectId": "p"}}, Servers: []domain.Object{{"id": "gateway", "health": domain.Object{"metrics": domain.Object{"swarmClusterId": "demo"}}}, {"id": "node", "publicHost": "192.0.2.2"}}, ApplicationDeploymentConfigs: []domain.Object{source, cfg}}
 	for _, tt := range []struct{ source, mode, want string }{{"service_port", "internal", "5432"}, {"service_port", "published", "15432"}, {"service_host", "internal", "db-service"}, {"service_host", "published", "192.0.2.2"}} {
 		out["valueSource"], out["endpointMode"] = tt.source, tt.mode
@@ -110,16 +110,14 @@ func TestTemplateReleasedInputsUseOnlyObservedAddresses(t *testing.T) {
 
 func TestOutputSourceProtectionListsConsumersAndRejectsMissingPorts(t *testing.T) {
 	s := domain.State{Applications: []domain.Object{{"id": "api", "name": "后端", "projectId": "p"}, {"id": "web", "name": "前端", "projectId": "p"}, {"id": "other", "name": "其他消费者", "projectId": "q"}}}
-	swarm := domain.Object{"services": []domain.Object{{"slotKey": "main"}}, "ports": []domain.Object{{"name": "http", "targetPort": 3000, "protocol": "http"}}}
-	cfg := domain.Object{"applicationId": "api", "swarmRuntime": swarm, "outputVariables": []domain.Object{
+	cfg := domain.Object{"runtimeKind": "swarm", "applicationId": "api", "services": []domain.Object{{"slotKey": "main"}}, "containerConfig": domain.Object{"ports": []domain.Object{{"name": "http", "targetPort": 3000, "protocol": "http"}}}, "outputVariables": []domain.Object{
 		{"id": "out", "key": "PORT", "visibility": "project", "valueSource": "service_port", "serviceSlotKey": "main", "portName": "db"},
-		{"id": "url", "key": "URL", "visibility": "project", "valueSource": "route_url", "routeId": "route"},
+		{"id": "url", "key": "URL", "visibility": "project", "valueSource": "plain_text", "plainValue": "https://api.example.test"},
 	}}
-	consumer := domain.Object{"applicationId": "web", "environmentVariables": []domain.Object{{"key": "PORT", "stage": "runtime", "outputApplicationId": "api", "valueSource": "output_ref", "outputId": "out"}, {"key": "URL", "valueSource": "output_ref", "outputApplicationId": "api", "outputId": "url"}},
+	consumer := domain.Object{"runtimeKind": "swarm", "applicationId": "web", "environmentVariables": []domain.Object{{"key": "PORT", "stage": "runtime", "outputApplicationId": "api", "valueSource": "output_ref", "outputId": "out"}, {"key": "URL", "valueSource": "output_ref", "outputApplicationId": "api", "outputId": "url"}},
 		"outputVariables": []domain.Object{{"id": "forward", "key": "FORWARD", "visibility": "cross_project", "valueSource": "variable", "variableKey": "PORT"}}}
-	other := domain.Object{"applicationId": "other", "environmentVariables": []domain.Object{{"key": "FORWARD", "stage": "runtime", "valueSource": "output_ref", "outputId": "forward", "outputApplicationId": "web"}}}
+	other := domain.Object{"runtimeKind": "swarm", "applicationId": "other", "environmentVariables": []domain.Object{{"key": "FORWARD", "stage": "runtime", "valueSource": "output_ref", "outputId": "forward", "outputApplicationId": "web"}}}
 	s.ApplicationDeploymentConfigs = []domain.Object{cfg, consumer, other}
-	s.Routes = []domain.Object{{"id": "route", "applicationId": "api"}}
 	check := func(err error, code string, n int) {
 		t.Helper()
 		var blocked *ApplicationOutputUsageError
@@ -133,7 +131,6 @@ func TestOutputSourceProtectionListsConsumersAndRejectsMissingPorts(t *testing.T
 		}
 	}
 	check(validateApplicationOutputs(s, s.Applications[0], cfg), "APPLICATION_OUTPUT_PORT_REQUIRED", 3)
-	check(validateRouteOutputDeletion(s, "api", "route"), "APPLICATION_ROUTE_OUTPUT_IN_USE", 2)
 	check(validateConfigurationDeletion(s, "applications", "api"), "APPLICATION_OUTPUT_IN_USE", 2)
 	objectSlice(cfg["outputVariables"])[0]["portName"] = "http"
 	if err := validateApplicationOutputs(s, s.Applications[0], cfg); err != nil {
@@ -158,7 +155,7 @@ func TestVariableWriteRequiresStageOwnerAndSupportsPackageServiceScope(t *testin
 	if err != nil || rows[0]["serviceSlotKey"] != "worker" {
 		t.Fatal("丢失构建输入的槽位", err)
 	}
-	config := domain.Object{"applicationId": "app", "sourceConfig": domain.Object{"provider": "npm"}, "environmentVariables": rows}
+	config := domain.Object{"runtimeKind": "swarm", "applicationId": "app", "sourceConfig": domain.Object{"provider": "npm"}, "environmentVariables": rows}
 	if err = validateApplicationOutputs(state, state.Applications[0], config); err != nil {
 		t.Fatal(err)
 	}

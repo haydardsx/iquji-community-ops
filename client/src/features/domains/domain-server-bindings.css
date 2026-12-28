@@ -1,0 +1,82 @@
+.ops-domain-server-bindings {
+  min-width: 0;
+  border: 1px solid var(--iquji-color-border);
+  border-radius: var(--iquji-radius-panel);
+  background: var(--iquji-color-surface);
+  container-type: inline-size;
+}
+.ops-domain-server-bindings__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 14px 18px;
+}
+.ops-domain-server-bindings__header :is(h2, h3) {
+  font-size: 15px;
+  font-weight: 600;
+  margin: 0;
+}
+.ops-domain-server-bindings__empty-state {
+  display: grid;
+  min-height: 72px;
+  place-items: center start;
+  padding: 8px 18px 18px;
+  color: var(--iquji-color-muted);
+  font-size: 13px;
+}
+.ops-domain-server-bindings__empty-state > :where(*) {
+  margin: 0;
+  padding: 0;
+  min-height: 0;
+}
+.ops-domain-server-bindings__row {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 8px 16px;
+  padding: 12px 18px;
+  border-top: 1px solid var(--iquji-color-border);
+  font-size: 13px;
+}
+.ops-domain-server-bindings__row strong {
+  overflow-wrap: anywhere;
+  font-weight: 550;
+}
+.ops-domain-server-bindings__warning {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  border-radius: var(--iquji-radius-md);
+  background: var(--iquji-color-warning-fill);
+  border-inline-start: 3px solid var(--iquji-color-warning-border);
+  color: var(--iquji-color-warning-text);
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  padding: 8px 12px;
+}
+.ops-domain-server-bindings__identity {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  min-width: 0;
+}
+.ops-domain-server-bindings__identity .ops-muted {
+  font-size: 12px;
+}
+.ops-domain-server-bindings__tools {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+@container (max-width: 480px) {
+  .ops-domain-server-bindings__row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .ops-domain-server-bindings__tools {
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+  }
+}

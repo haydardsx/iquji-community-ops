@@ -155,6 +155,12 @@ func TestFrpTunnelHTTPRoutesCreateTasksWithoutLeakingSecrets(t *testing.T) {
 	}
 	server := decodeTestJSON[map[string]any](t, serverResponse)
 	serverID := server["id"].(string)
+	if err := api.runtime.Store.MutateState(t.Context(), func(state *domain.State) error {
+		state.PluginInstances = append(state.PluginInstances, domain.Object{"id": "frps-example", "serverId": serverID, "pluginId": "iquops-frps", "packageId": "iquops-frps@1.0.0", "status": "running", "permissions": []string{}})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
 
 	probeResponse := api.request(t, http.MethodPost, "/servers/"+serverID+"/runtime/probe", nil)
 	if probeResponse.StatusCode != http.StatusOK {

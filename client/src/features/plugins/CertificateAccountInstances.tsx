@@ -1,12 +1,13 @@
-import { IqujiBadge, IqujiButton } from "@iquji-community/web-component";
-import { IqujiIcon } from "@iquji-community/web-icons";
+import { IqujiButton } from "@iquji-community/web-component";
 import { useNavigate } from "@tanstack/react-router";
 import type { PluginInstance } from "@/contracts/plugins";
 import type { Server } from "@/contracts/types";
 import { useI18n } from "@/shared/i18n";
-import "./certificate-account-details.css";
+import { OpsIcon } from "@/shared/ui/ops-icon";
+import { CertificateServerLabel } from "./CertificateServerLabel";
+import { pluginInstancePresentation } from "./plugin-instance-presentation";
 
-/** 服务器是账户使用位置，行内只显示实例状态与通往关联证书的入口。 */
+/** 按实例显示所属服务器，并定位到该实例的证书。 */
 export function CertificateAccountInstances({
   instances,
   servers,
@@ -18,38 +19,51 @@ export function CertificateAccountInstances({
   const navigate = useNavigate();
   return (
     <ul className="ops-certificate-account-instances">
-      {instances.map((instance) => (
-        <li key={instance.id}>
-          <IqujiIcon decorative name="server" size={18} />
-          <strong>
-            {servers.find((server) => server.id === instance.serverId)?.name ?? instance.serverId}
-          </strong>
-          <IqujiBadge
-            tone={
-              instance.status === "running"
-                ? "success"
-                : instance.status === "failed"
-                  ? "danger"
-                  : "neutral"
-            }
-          >
-            {t(`plugins.status.${instance.status}`)}
-          </IqujiBadge>
-          <IqujiButton
-            compact
-            variant="ghost"
-            iconEnd={<IqujiIcon decorative name="arrow-right" size={14} />}
-            onClick={() =>
-              void navigate({
-                to: "/plugins",
-                search: { pluginId: "iquops-cert", instanceId: instance.id, tab: "certificates" },
-              })
-            }
-          >
-            {t("certificateWorkspace.viewCertificates")}
-          </IqujiButton>
-        </li>
-      ))}
+      {instances.map((instance) => {
+        const server = servers.find((item) => item.id === instance.serverId);
+        const status = pluginInstancePresentation(instance);
+        const details = [server?.publicHost, instance.version && `v${instance.version}`].filter(
+          Boolean,
+        );
+        return (
+          <li key={instance.id}>
+            <div className="ops-certificate-account-server">
+              <span>
+                <OpsIcon decorative name="server" size={16} />
+              </span>
+              <div>
+                <strong>
+                  <CertificateServerLabel servers={servers} id={instance.serverId} />
+                </strong>
+                {details.length > 0 && <small>{details.join(" · ")}</small>}
+              </div>
+            </div>
+            <div className="ops-certificate-account-links">
+              <span className="ops-certificate-account-state" data-tone={status.tone}>
+                {t(status.label)}
+              </span>
+              <IqujiButton
+                compact
+                variant="text"
+                iconEnd={<OpsIcon decorative name="arrow-right" size={14} />}
+                onClick={() =>
+                  void navigate({
+                    to: "/plugins",
+                    search: {
+                      pluginId: "iquops-cert",
+                      instanceId: instance.id,
+                      serverId: instance.serverId,
+                      tab: "certificates",
+                    },
+                  })
+                }
+              >
+                {t("certificateWorkspace.viewCertificates")}
+              </IqujiButton>
+            </div>
+          </li>
+        );
+      })}
     </ul>
   );
 }

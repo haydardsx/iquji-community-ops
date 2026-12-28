@@ -1,79 +1,106 @@
 import {
   IqujiButton,
-  IqujiDrawer,
   IqujiEmptyState,
   IqujiIconButton,
-  IqujiLoadingState,
-  IqujiSelect,
+  IqujiPanel,
+  IqujiSkeleton,
 } from "@iquji-community/web-component";
-import { IqujiIcon } from "@iquji-community/web-icons";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { HomeCard as HomeCardView } from "@/features/home/HomeCard";
-import { fetchHomeCards } from "@/features/home/home-card-registry";
-import type { HomeCard, HomeCardSize, HomeLayout } from "@/features/home/home-card-types";
+import { HomeLayoutEditor } from "@/features/home/HomeLayoutEditor";
+import { fetchAssetHomeCards, fetchExtensionHomeCards } from "@/features/home/home-card-registry";
+import type { HomeCardSize, HomeLayout } from "@/features/home/home-card-types";
 import {
+  allowedHomeCardSizes,
   defaultHomeLayout,
+  type HomeCardShape,
+  keepInactivePreferences,
   normalizeHomeLayout,
+  pendingHomeLayout,
   persistHomeLayout,
   readHomeLayout,
 } from "@/features/home/home-layout";
 import { useAutomationScope } from "@/shared/desktop/automation-controls";
 import { useI18n } from "@/shared/i18n";
 import { AdminPageFrame } from "@/shared/ui/admin-page-frame";
+import { OpsIcon as IqujiIcon } from "@/shared/ui/ops-icon";
 import { RequestErrorNotice } from "@/shared/ui/request-error-notice";
 import "@/shared/styles/ops-home.css";
 
-const sizes: HomeCardSize[] = ["small", "medium", "large"];
-const sizeLabels = {
-  small: "home.sizeSmall",
-  medium: "home.sizeMedium",
-  large: "home.sizeLarge",
-} as const;
+const pluginShapeKey = ["home-card-shapes", "plugins"];
 
-function orderedCards(cards: HomeCard[], layout: HomeLayout) {
-  const byId = new Map(cards.map((card) => [card.id, card]));
-  return layout.cards.flatMap((entry) => {
-    const card = byId.get(entry.id);
-    return card && entry.visible ? [{ card, size: entry.size, entry }] : [];
-  });
+function HomeCardSkeleton() {
+  return (
+    <IqujiPanel className="ops-home-card" aria-hidden="true">
+      <div className="ops-home-card__header">
+        <IqujiSkeleton width={18} height={18} />
+        <IqujiSkeleton width="38%" height={14} />
+      </div>
+      <IqujiSkeleton width="26%" height={28} />
+      <IqujiSkeleton width="86%" height={12} />
+      <IqujiSkeleton width="70%" height={12} />
+      <IqujiSkeleton width="78%" height={12} />
+    </IqujiPanel>
+  );
 }
 
 export function HomePage() {
   const { t, locale } = useI18n();
   const [customizing, setCustomizing] = useState(false);
-  const [layout, setLayout] = useState<HomeLayout>(() => ({ version: 1, cards: [] }));
-  const cardsQuery = useQuery({
-    queryKey: ["home-cards", locale],
-    queryFn: () => fetchHomeCards(t),
+  const [preferences, setPreferences] = useState<unknown>(readHomeLayout);
+  const assets = useQuery({
+    queryKey: ["home-cards", locale, "assets"],
+    queryFn: () => fetchAssetHomeCards(t),
     refetchInterval: 30_000,
   });
-  const cards = cardsQuery.data ?? [];
-
+  const extensions = useQuery({
+    queryKey: ["home-cards", locale, "plugins"],
+    queryFn: () => fetchExtensionHomeCards(t),
+    // 离开首页后实例授权可能变化，返回时重新读取，不复用旧业务摘要。
+    gcTime: 0,
+    refetchOnMount: "always",
+    refetchInterval: 30_000,
+  });
+  const cards = useMemo(
+    () => [...(assets.data ?? []), ...(extensions.data ?? [])],
+    [assets.data, extensions.data],
+  );
+  // 两组数据分批到达时始终从完整偏好还原，避免慢插件丢失原来的位置和显示状态。
+  const layout = useMemo(() => normalizeHomeLayout(preferences, cards), [preferences, cards]);
+  const client = useQueryClient();
+  // 返回首页只复用卡片的尺寸与顺序，插件内容始终重新鉴权读取。
   useEffect(() => {
-    if (!cards.length) return;
-    setLayout((previous) => {
-      const normalized = normalizeHomeLayout(
-        previous.cards.length ? previous : readHomeLayout(),
-        cards,
+    if (extensions.data) {
+      client.setQueryData(
+        pluginShapeKey,
+        extensions.data.map(({ id, defaultSize, allowedSizes }) => ({
+          id,
+          defaultSize,
+          allowedSizes,
+        })),
       );
-      return JSON.stringify(normalized) === JSON.stringify(previous) ? previous : normalized;
-    });
-  }, [cards]);
-
-  const visible = useMemo(() => orderedCards(cards, layout), [cards, layout]);
+    }
+  }, [client, extensions.data]);
+  const pending = assets.isPending || extensions.isPending;
+  const display = pending
+    ? pendingHomeLayout(
+        preferences,
+        assets.isPending ? undefined : (assets.data ?? []),
+        extensions.isPending
+          ? client.getQueryData<HomeCardShape[]>(pluginShapeKey)
+          : (extensions.data ?? []),
+      )
+    : layout;
+  const byId = new Map(cards.map((card) => [card.id, card]));
+  const visible = display.cards.filter((entry) => entry.visible);
   const updateLayout = (next: HomeLayout) => {
-    setLayout(next);
-    persistHomeLayout(next);
+    const complete = keepInactivePreferences(next, preferences);
+    setPreferences(complete);
+    persistHomeLayout(complete);
   };
-  const resetLayout = () => updateLayout(defaultHomeLayout(cards));
-  const move = (id: string, offset: -1 | 1) => {
-    const index = layout.cards.findIndex((entry) => entry.id === id);
-    const nextIndex = index + offset;
-    if (index < 0 || nextIndex < 0 || nextIndex >= layout.cards.length) return;
-    const cardsNext = [...layout.cards];
-    [cardsNext[index], cardsNext[nextIndex]] = [cardsNext[nextIndex], cardsNext[index]];
-    updateLayout({ ...layout, cards: cardsNext });
+  const resetLayout = () => {
+    if (cards.length) updateLayout(defaultHomeLayout(cards));
   };
   const setVisible = (id: string, visibleValue: boolean) =>
     updateLayout({
@@ -82,12 +109,18 @@ export function HomePage() {
         entry.id === id ? { ...entry, visible: visibleValue } : entry,
       ),
     });
-  const setSize = (id: string, size: HomeCardSize) =>
+  const setSize = (id: string, size: HomeCardSize) => {
+    const card = cards.find((item) => item.id === id);
+    if (!card || !allowedHomeCardSizes(card).includes(size)) return;
     updateLayout({
       ...layout,
       cards: layout.cards.map((entry) => (entry.id === id ? { ...entry, size } : entry)),
     });
-  const refresh = () => void cardsQuery.refetch();
+  };
+  const refresh = () => {
+    void assets.refetch();
+    void extensions.refetch();
+  };
   useAutomationScope("home", "", "home", undefined, {
     refresh: { run: refresh },
     resetLayout: { run: resetLayout },
@@ -105,8 +138,7 @@ export function HomePage() {
           `card.${entry.id}.size`,
           {
             value: entry.size,
-            run: (value: string) =>
-              sizes.includes(value as HomeCardSize) && setSize(entry.id, value as HomeCardSize),
+            run: (value: string) => setSize(entry.id, value as HomeCardSize),
           },
         ],
       ]),
@@ -115,37 +147,65 @@ export function HomePage() {
 
   return (
     <AdminPageFrame
-      title={t("home.title")}
-      description={t("home.desc")}
+      title={t(customizing ? "home.customizeTitle" : "home.title")}
       actions={
         <div className="ops-home-actions">
-          <IqujiButton
-            compact
-            variant="secondary"
-            onClick={refresh}
-            loading={cardsQuery.isFetching}
-            data-ops-guide-control="home.refresh"
-          >
-            <IqujiIcon decorative name="refresh" size={14} />
-            {t("home.refresh")}
-          </IqujiButton>
-          <IqujiButton
-            compact
-            variant="secondary"
-            onClick={() => setCustomizing(true)}
-            data-ops-guide-control="home.customize"
-          >
-            <IqujiIcon decorative name="settings" size={14} />
-            {t("home.customize")}
-          </IqujiButton>
+          {customizing ? (
+            <>
+              <IqujiIconButton
+                compact
+                disabled={!cards.length || assets.isPending || assets.isError}
+                label={t("home.resetLayout")}
+                onClick={resetLayout}
+                data-ops-guide-control="home.resetLayout"
+                icon={<IqujiIcon decorative name="rotate-ccw" size={16} />}
+              />
+              <IqujiButton
+                compact
+                variant="secondary"
+                data-ops-guide-control="home.customize"
+                iconStart={<IqujiIcon decorative name="check" size={15} />}
+                onClick={() => setCustomizing(false)}
+              >
+                {t("home.finishCustomize")}
+              </IqujiButton>
+            </>
+          ) : (
+            <>
+              <IqujiIconButton
+                compact
+                label={t("home.refresh")}
+                onClick={refresh}
+                disabled={assets.isFetching || extensions.isFetching}
+                data-ops-guide-control="home.refresh"
+                icon={<IqujiIcon decorative name="refresh" size={16} />}
+              />
+              <IqujiIconButton
+                compact
+                disabled={!cards.length || assets.isPending || assets.isError}
+                label={t("home.customize")}
+                onClick={() => setCustomizing(true)}
+                data-ops-guide-control="home.customize"
+                icon={<IqujiIcon decorative name="sliders-horizontal" size={16} />}
+              />
+            </>
+          )}
         </div>
       }
     >
-      {cardsQuery.isError ? (
-        <RequestErrorNotice title={t("home.title")} message={String(cardsQuery.error)} />
+      {assets.isError ? (
+        <RequestErrorNotice title={t("home.title")} message={String(assets.error)} />
       ) : null}
-      {cardsQuery.isPending ? <IqujiLoadingState label={t("common.loading")} /> : null}
-      {!cardsQuery.isPending && !visible.length ? (
+      {customizing ? (
+        <HomeLayoutEditor
+          cards={cards}
+          layout={layout}
+          onChange={updateLayout}
+          onSize={setSize}
+          onVisible={setVisible}
+          onFinish={() => setCustomizing(false)}
+        />
+      ) : !pending && !assets.isError && !visible.length ? (
         <IqujiEmptyState
           title={t("home.emptyTitle")}
           body={t("home.emptyBody")}
@@ -154,71 +214,21 @@ export function HomePage() {
           }
         />
       ) : (
-        <div className="ops-home-grid">
-          {visible.map(({ card, size }, index) => (
-            <HomeCardView
-              key={card.id}
-              card={card}
-              size={size}
-              onMoveUp={index > 0 ? () => move(card.id, -1) : undefined}
-              onMoveDown={index < visible.length - 1 ? () => move(card.id, 1) : undefined}
-            />
-          ))}
-        </div>
-      )}
-      <IqujiDrawer
-        open={customizing}
-        onOpenChange={setCustomizing}
-        title={t("home.customizeTitle")}
-        description={t("home.customizeDesc")}
-        closeLabel={t("home.closeCustomize")}
-        width="min(460px, 94vw)"
-      >
-        <div className="ops-home-customize-list">
-          {layout.cards.map((entry, index) => {
-            const card = cards.find((item) => item.id === entry.id);
-            if (!card) return null;
+        <ul
+          className="ops-home-grid"
+          aria-busy={pending}
+          aria-label={pending ? t("common.loading") : undefined}
+        >
+          {visible.map(({ id, size }) => {
+            const card = byId.get(id);
             return (
-              <fieldset
-                key={entry.id}
-                className="ops-home-customize-row"
-                aria-label={card.title}
-                draggable
-                onDragStart={(event) => event.dataTransfer.setData("text/plain", entry.id)}
-                onDragOver={(event) => event.preventDefault()}
-                onDrop={(event) => {
-                  const source = event.dataTransfer.getData("text/plain");
-                  const sourceIndex = layout.cards.findIndex((item) => item.id === source);
-                  if (sourceIndex < 0 || sourceIndex === index) return;
-                  const next = [...layout.cards];
-                  const [moved] = next.splice(sourceIndex, 1);
-                  next.splice(index, 0, moved);
-                  updateLayout({ ...layout, cards: next });
-                }}
-              >
-                <IqujiIcon decorative name={card.icon} size={16} />
-                <span className="ops-home-customize-row__title">{card.title}</span>
-                <IqujiIconButton
-                  compact
-                  variant="ghost"
-                  label={entry.visible ? t("home.hideCard") : t("home.showCard")}
-                  onClick={() => setVisible(entry.id, !entry.visible)}
-                  icon={<IqujiIcon decorative name={entry.visible ? "eye" : "eye-off"} size={15} />}
-                />
-                <IqujiSelect<HomeCardSize>
-                  aria-label={card.title}
-                  value={entry.size}
-                  options={sizes.map((size) => ({ value: size, label: t(sizeLabels[size]) }))}
-                  onValueChange={(value) => value && setSize(entry.id, value)}
-                />
-              </fieldset>
+              <li key={id} className={`ops-home-grid__item ops-home-grid__item--${size}`}>
+                {card ? <HomeCardView card={card} size={size} /> : <HomeCardSkeleton />}
+              </li>
             );
           })}
-          <IqujiButton variant="secondary" onClick={resetLayout}>
-            {t("home.resetLayout")}
-          </IqujiButton>
-        </div>
-      </IqujiDrawer>
+        </ul>
+      )}
     </AdminPageFrame>
   );
 }

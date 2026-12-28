@@ -3,10 +3,11 @@ package application
 import (
 	"context"
 	"errors"
-	"github.com/haydardsx/iquji-community-ops/server/internal/domain"
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/haydardsx/iquji-community-ops/server/internal/domain"
 )
 
 var discoveryID = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,159}$`)
@@ -21,15 +22,14 @@ func (r *Runtime) DeploymentDiscovery(ctx context.Context, id string) (domain.Ob
 		return nil, errors.New("SERVER_NOT_FOUND")
 	}
 	report := findObject(state.DeploymentDiscoveries, id)
-	if report == nil || report["fingerprint"] != srv["sshHostFingerprint"] {
+	instance, err := inventoryInstance(state, id, false)
+	if err != nil {
+		return nil, err
+	}
+	if report == nil || report["connection"] != inventoryConnection(srv) || report["status"] == "complete" && report["instance"] != instance {
 		return domain.Object{"serverId": id, "status": "unscanned", "applications": []domain.Object{}}, nil
 	}
 	return report, nil
-}
-
-func (r *Runtime) discoverAfterConnection(ctx context.Context, id string) {
-	// 发现失败单独记录，SSH 指纹确认和运行环境探测仍保留各自结果。
-	_, _ = r.RefreshDeploymentDiscovery(ctx, id)
 }
 
 func (r *Runtime) RefreshDeploymentDiscovery(ctx context.Context, id string) (domain.Object, error) {
@@ -47,13 +47,33 @@ func (r *Runtime) RefreshDeploymentDiscovery(ctx context.Context, id string) (do
 	if fingerprint == "" {
 		return nil, errors.New("SSH_HOST_KEY_TRUST_REQUIRED")
 	}
+	instance, err := inventoryInstance(state, id, false)
+	if err != nil {
+		return nil, err
+	}
 	started := domain.Now()
-	remote, readErr := r.ReadServerDeployments(ctx, id)
+	key, ok := r.serverSSHSecretMaterial(ctx, state, srv)
+	if !ok {
+		return nil, errors.New("SERVER_SSH_SECRET_MATERIAL_REQUIRED")
+	}
+	client, readErr := r.openTerminalSSH(ctx, srv, key)
+	var remote domain.Object
+	if readErr == nil {
+		defer client.Close()
+		remote, readErr = readDeploymentInventory(ctx, client)
+	}
 	var result domain.Object
 	err = r.Store.MutateState(ctx, func(s *domain.State) error {
 		current := findObject(s.Servers, id)
-		if current == nil || current["sshHostFingerprint"] != fingerprint || current["publicHost"] != srv["publicHost"] || current["port"] != srv["port"] {
+		if current == nil || inventoryConnection(current) != inventoryConnection(srv) {
 			return errors.New("SERVER_CONNECTION_CHANGED")
+		}
+		active, e := inventoryInstance(*s, id, false)
+		if e != nil {
+			return e
+		}
+		if instance != active {
+			return errors.New("PLUGIN_INSTANCE_CHANGED")
 		}
 		prior := findObject(s.DeploymentDiscoveries, id)
 		if prior != nil && observedAfter(stringValue(prior["startedAt"]), started) {
@@ -61,10 +81,7 @@ func (r *Runtime) RefreshDeploymentDiscovery(ctx context.Context, id string) (do
 			return nil
 		}
 		if readErr != nil {
-			result = cloneObject(prior)
-			if result == nil || result["fingerprint"] != fingerprint {
-				result = domain.Object{"applications": []domain.Object{}}
-			}
+			result = domain.Object{"applications": []domain.Object{}, "connection": inventoryConnection(current)}
 			result["status"] = "unavailable"
 			result["errorCode"] = stableErrorCode(readErr, "DEPLOYMENT_DISCOVERY_FAILED")
 		} else {
@@ -72,10 +89,7 @@ func (r *Runtime) RefreshDeploymentDiscovery(ctx context.Context, id string) (do
 			if result == nil {
 				return errors.New("DEPLOYMENT_DISCOVERY_FAILED")
 			}
-			result["certResolver"] = managedTraefikResolver(r.Config.TraefikCertResolver)
-			if result["status"] == "complete" || result["status"] == "manager_required" {
-				mergeDiscovery(s, current, result)
-			}
+			previewDeploymentInventory(*s, current, result)
 		}
 		result["id"], result["serverId"], result["fingerprint"], result["checkedAt"], result["startedAt"] = id, id, fingerprint, domain.Now(), started
 		if prior == nil {
@@ -97,6 +111,8 @@ func (r *Runtime) RefreshDeploymentDiscovery(ctx context.Context, id string) (do
 }
 
 type AdoptDeploymentInput struct {
+	ExpectedAssetID string `json:"-"`
+	PreviewID       string `json:"previewId"`
 	ApplicationID   string `json:"applicationId"`
 	ProjectID       string `json:"projectId"`
 	ProjectName     string `json:"projectName"`
@@ -104,19 +120,57 @@ type AdoptDeploymentInput struct {
 	Revision        string `json:"revision"`
 }
 
-func (r *Runtime) CreateDeploymentAdoption(ctx context.Context, id string, input AdoptDeploymentInput) (domain.Task, error) {
+// 直接操作在弹出确认窗口前核对实际应用资产。重试只能沿用原任务中的归属。
+func (r *Runtime) DeploymentAdoptionAsset(ctx context.Context, id string, input AdoptDeploymentInput) (string, error) {
+	state, err := r.Store.LoadState(ctx)
+	if err != nil {
+		return "", err
+	}
+	task, err := prepareDeploymentAdoption(ctx, state, id, input)
+	if err != nil {
+		return "", err
+	}
+	owner := stringValue(task.Payload["parentApplicationId"])
+	if owner == "" {
+		return "", errors.New("DEPLOYMENT_ADOPTION_UNAVAILABLE")
+	}
+	return owner, nil
+}
+
+func prepareDeploymentAdoption(ctx context.Context, state domain.State, id string, input AdoptDeploymentInput) (domain.Task, error) {
 	if !discoveryID.MatchString(input.ApplicationID) || !discoveryID.MatchString(input.ProjectID) || !validDiscoveryName(input.ProjectName) || !validDiscoveryName(input.ApplicationName) || !discoveryID.MatchString(input.Revision) {
 		return domain.Task{}, errors.New("DEPLOYMENT_ADOPTION_INVALID")
 	}
-	state, err := r.Store.LoadState(ctx)
+	p := pluginObject(input)
+	task := newTask("adopt_server_deployment", "server", id, "", p)
+	if reused, err := reuseTaskRequest(ctx, state, &task); reused || err != nil {
+		return task, err
+	}
+	item, err := validateAdoption(state, id, p)
 	if err != nil {
 		return domain.Task{}, err
 	}
-	server := findObject(state.Servers, id)
-	if server == nil {
-		return domain.Task{}, errors.New("SERVER_NOT_FOUND")
+	p["parentApplicationId"] = firstNonEmptyString(stringValue(item["parentApplicationId"]), input.ApplicationID)
+	if input.ExpectedAssetID != "" && input.ExpectedAssetID != p["parentApplicationId"] {
+		return domain.Task{}, errors.New("DEPLOYMENT_PROJECT_CONFLICT")
 	}
-	return r.CreateTask(ctx, "adopt_server_deployment", "server", id, stringValue(server["name"]), domain.Object{"applicationId": input.ApplicationID, "projectId": input.ProjectID, "projectName": input.ProjectName, "applicationName": input.ApplicationName, "revision": input.Revision, "fingerprint": server["sshHostFingerprint"]})
+	// 旧部署在预览时没有项目，故在选择项目时单独固定其身份与版本。
+	p["projectDigest"] = deploymentDigest(findObject(state.Projects, input.ProjectID))
+	task.TargetName = stringValue(findObject(state.Servers, id)["name"])
+	return task, nil
+}
+
+func (r *Runtime) CreateDeploymentAdoption(ctx context.Context, id string, input AdoptDeploymentInput) (domain.Task, error) {
+	var task domain.Task
+	err := r.Store.MutateState(ctx, func(s *domain.State) error {
+		var err error
+		task, err = prepareDeploymentAdoption(ctx, *s, id, input)
+		if err != nil {
+			return err
+		}
+		return enqueueTaskRequest(ctx, s, &task)
+	})
+	return task, err
 }
 
 func validDiscoveryName(name string) bool {
@@ -130,11 +184,8 @@ func (r *Runtime) executeDeploymentAdoption(ctx context.Context, task domain.Tas
 		return "", err
 	}
 	srv := findObject(state.Servers, task.TargetID)
-	if srv == nil || stringValue(srv["sshHostFingerprint"]) == "" || srv["sshHostFingerprint"] != p["fingerprint"] {
-		return "", errors.New("SERVER_CONNECTION_CHANGED")
-	}
-	if proj := findObject(state.Projects, stringValue(p["projectId"])); proj != nil && proj["name"] != p["projectName"] {
-		return "", errors.New("DEPLOYMENT_PROJECT_CONFLICT")
+	if _, err := validateAdoption(state, task.TargetID, p); err != nil {
+		return "", err
 	}
 	// 在同一个指纹已核验的 SSH 连接中盘点并按版本登记，避免重复读取整个集群。
 	key, ok := r.serverSSHSecretMaterial(ctx, state, srv)
@@ -153,41 +204,35 @@ func (r *Runtime) executeDeploymentAdoption(ctx context.Context, task domain.Tas
 	if err != nil {
 		return "", err
 	}
-	candidate := findObjectBy(objectSlice(report["applications"]), "applicationId", stringValue(p["applicationId"]))
-	if report["status"] != "complete" || candidate == nil || candidate["conflict"] == true || stringValue(candidate["conflict"]) != "" {
-		return "", errors.New("DEPLOYMENT_ADOPTION_UNAVAILABLE")
+	state, err = r.Store.LoadState(ctx)
+	if err != nil {
+		return "", err
 	}
-	if app := findObject(state.Applications, stringValue(p["applicationId"])); app != nil && (app["projectId"] != p["projectId"] || stringValue(deployedLocation(app)["deploymentClusterId"]) != "" && deployedLocation(app)["deploymentClusterId"] != report["clusterId"]) {
-		return "", errors.New("DEPLOYMENT_PROJECT_CONFLICT")
+	candidate, err := verifySelectedInventory(state, task.TargetID, p, report)
+	if err != nil {
+		return "", err
 	}
-	if stringValue(candidate["projectId"]) != "" {
-		if candidate["projectId"] != p["projectId"] || candidate["applicationName"] != p["applicationName"] || candidate["projectName"] != p["projectName"] {
-			return "", errors.New("DEPLOYMENT_REVISION_CONFLICT")
-		}
-	} else {
-		if candidate["revision"] != p["revision"] {
-			return "", errors.New("DEPLOYMENT_REVISION_CONFLICT")
-		}
-		if err = claimRemoteDeployment(ctx, client, state, report, candidate, stringValue(p["projectId"]), stringValue(p["projectName"]), stringValue(p["applicationName"])); err != nil {
+	if err = ctx.Err(); err != nil {
+		return "", err
+	}
+	if stringValue(candidate["projectId"]) == "" {
+		var expected string
+		if err = claimRemoteDeployment(ctx, client, state, report, candidate, stringValue(p["projectId"]), stringValue(p["projectName"]), stringValue(p["applicationName"]), &expected); err != nil {
 			return "", err
 		}
-		r.appendRuntimeMessage(task, "worker", "claim", "info", "服务器已接受部署归属，正在回读项目与应用")
-	}
-	refresh := func() (domain.Object, error) { return r.RefreshDeploymentDiscovery(ctx, task.TargetID) }
-	result, err := refresh()
-	if err != nil && ctx.Err() == nil {
-		r.appendRuntimeMessage(task, "worker", "verify", "warn", "本次回读未完成，正在重新连接并核验归属")
-		result, err = refresh()
-	}
-	if err != nil {
-		if ctx.Err() != nil {
-			return "", ctx.Err()
+		report, err = readDeploymentInventory(ctx, client)
+		if err != nil || !verifiedClaim(candidate, findObjectBy(objectSlice(report["applications"]), "applicationId", stringValue(p["applicationId"])), expected) {
+			return "", errors.New("DEPLOYMENT_ADOPTION_UNVERIFIED")
 		}
-		return "", errors.New("DEPLOYMENT_ADOPTION_UNVERIFIED")
 	}
-	found := findObjectBy(objectSlice(result["applications"]), "applicationId", stringValue(p["applicationId"]))
-	if found == nil || found["projectId"] != p["projectId"] || found["importState"] != "managed" {
-		return "", errors.New("DEPLOYMENT_ADOPTION_UNVERIFIED")
+	err = r.Store.MutateState(ctx, func(s *domain.State) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		return commitAdoption(s, task.TargetID, p, report)
+	})
+	if err != nil {
+		return "", err
 	}
-	return "已核验部署归属并恢复项目与应用", nil
+	return "已核验并接管所选部署", nil
 }

@@ -42,6 +42,15 @@ export const zhCNCommon = {
   "shell.discardAndReload": "放弃修改并刷新",
   "shell.reloadFailed": "刷新失败，请重试",
 
+  // 命令面板
+  "command.open": "搜索或跳转",
+  "command.title": "命令面板",
+  "command.placeholder": "搜索页面、项目或服务器…",
+  "command.empty": "没有匹配的内容",
+  "command.groupPages": "页面",
+  "command.groupProjects": "项目",
+  "command.groupServers": "服务器",
+
   // 常用动作
   "common.fieldHelp": "{label}的说明",
   "common.create": "新建",
@@ -137,6 +146,7 @@ export const zhCNCommon = {
   "common.expandDialog": "展开弹窗",
   "common.collapseDialog": "收起弹窗",
   "common.notConfigured": "未配置",
+  "common.copyFailed": "复制失败",
   "common.copyTarget": "复制{target}",
   "common.copyContent": "复制内容",
   "common.noLogs": "暂无日志",

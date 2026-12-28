@@ -1,119 +1,186 @@
-import { zodResolver } from "@hookform/resolvers/zod";
 import {
   IqujiBadge,
   IqujiButton,
-  IqujiDropdownMenu,
   IqujiIconButton,
   IqujiTabs,
 } from "@iquji-community/web-component";
 import { IqujiConfirmDialog } from "@iquji-community/web-component/patterns";
-import { IqujiIcon } from "@iquji-community/web-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useBlocker } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
-import { useForm } from "react-hook-form";
+import { useBlocker, useNavigate } from "@tanstack/react-router";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Application, ProjectWorkspace } from "@/contracts/types";
 import { deleteDeployment } from "@/features/deployments/api";
+import {
+  DeploymentConfiguration,
+  releaseIssue,
+} from "@/features/deployments/DeploymentConfiguration";
 import { DeploymentDialog } from "@/features/deployments/DeploymentDialog";
+import { DeploymentSetupCard } from "@/features/deployments/DeploymentSetupCard";
+import { clearDeploymentDraft, useDeploymentDraft } from "@/features/deployments/deployment-draft";
+import { verifiedGatewayTargets } from "@/features/deployments/gateway-prefill";
 import { fetchSecretAssets, SECRET_ASSETS_QUERY_KEY } from "@/features/secrets/api";
 import { useAutomationOpener, useAutomationScope } from "@/shared/desktop/automation-controls";
 import { useWorkspaceUnloadGuard } from "@/shared/desktop/workspace-interactions";
 import { useI18n } from "@/shared/i18n";
-import { OperationActivityDot } from "@/shared/operations/activity";
 import { noteGuideFormOpen } from "@/shared/tutorial/action-guide-state";
-import { TerminalDrawer } from "@/shared/ui/terminal-drawer";
+import { OpsIcon as IqujiIcon } from "@/shared/ui/ops-icon";
 import { useOperationError, useOperationNotice } from "@/shared/ui/use-operation-feedback";
 import { ApplicationBuildSection } from "./ApplicationBuildSection";
-import { ApplicationContainerOverview } from "./ApplicationContainerOverview";
-import { ApplicationGenerations } from "./ApplicationGenerations";
+import { ApplicationGenerations, useGenerations } from "./ApplicationGenerations";
 import { ApplicationInputStatus } from "./ApplicationInputStatus";
 import { ApplicationLogsSection } from "./ApplicationLogsSection";
-import { ApplicationOutputsSection } from "./ApplicationOutputsSection";
-import { ApplicationRuntimeOverview } from "./ApplicationRuntimeOverview";
+import { ApplicationRuntimeActions } from "./ApplicationRuntimeActions";
 import { ApplicationRuntimeSection } from "./ApplicationRuntimeSection";
-import { ApplicationServicesEditDrawer } from "./ApplicationServicesEditDrawer";
-import { ApplicationSourceEditDrawer } from "./ApplicationSourceEditDrawer";
-import { ApplicationSourceOverview } from "./ApplicationSourceOverview";
-import { ApplicationVariablesSection } from "./ApplicationVariablesSection";
+import { ApplicationSourcePanel } from "./ApplicationSourcePanel";
+import { ApplicationVersionInfo } from "./ApplicationVersionInfo";
 import { fetchApplicationRuntime, saveDeploymentConfig } from "./api";
-import {
-  type ApplicationForm,
-  configPayload,
-  createApplicationFormSchema,
-  formValues,
-  stateLabel,
-  stateTone,
-} from "./model";
+import { applicationDetailConfig } from "./application-detail-config";
+import { useDeploymentReadiness } from "./deployment-eligibility";
+import { type ApplicationForm, deploymentSectionPayload, stateLabel, stateTone } from "./model";
 
-export type ApplicationTab = "source" | "runtime" | "container" | "variables" | "logs";
+import "./ApplicationDetail.css";
+
+export type ApplicationTab = "source" | "config" | "logs";
 
 export function ApplicationDetail({
   application,
   applicationContextId,
   selectedServiceSlotKey,
-  subtitle,
   workspace,
   onChanged,
   onClose,
   onDeleted,
+  deploymentPanel,
+  applicationName,
+  requestedAction,
+  onRequestedActionHandled,
+  onEditAvailabilityChange,
   tab,
   onTabChange,
 }: {
   application: Application;
   applicationContextId?: string;
   selectedServiceSlotKey?: string;
-  subtitle?: string;
   workspace: ProjectWorkspace;
-  onChanged: () => void;
+  onChanged: () => void | Promise<void>;
   onClose: () => void;
   onDeleted: () => void;
+  deploymentPanel?: string;
+  applicationName?: string;
+  requestedAction?: "rename" | "delete";
+  onRequestedActionHandled?: () => void;
+  onEditAvailabilityChange?: (disabled: boolean) => void;
   tab: ApplicationTab;
   onTabChange: (tab: ApplicationTab) => void;
 }) {
   const { t } = useI18n();
-  const schema = useMemo(() => createApplicationFormSchema(t), [t]);
+  const navigate = useNavigate({ from: "/plugins" });
   const config = useMemo(
-    () =>
-      workspace.applicationDeploymentConfigs?.find(
-        (item) => item.applicationId === application.id,
-      ) ?? {},
+    () => applicationDetailConfig(application.id, workspace.applicationDeploymentConfigs),
     [application.id, workspace.applicationDeploymentConfigs],
   );
-  const form = useForm<ApplicationForm>({
-    resolver: zodResolver(schema),
-    defaultValues: formValues(config),
-  });
-  const dirty = form.formState.isDirty;
+  const openedPanel = useRef("");
+
+  const [portsDirty, setPortsDirty] = useState(false);
+  const [editor, setEditor] = useDeploymentDraft(application.id, "editor", "");
+  const [revising, setRevising] = useState(false);
+  const configured = !!config.sourceKind && !!config.runtimeKind;
+  const setupOnly = !configured || revising;
+  const dirty = !!editor || portsDirty || revising;
+  const readiness = useDeploymentReadiness(application.id, config);
+  const generations = useGenerations(application.id, configured);
+  const edit = (value: string) => {
+    if (!value) clearDeploymentDraft(application.id);
+    setEditor(value);
+  };
+  useEffect(() => {
+    if (tab !== "config" || !deploymentPanel || setupOnly) {
+      openedPanel.current = "";
+      return;
+    }
+    const next = `${application.id}/${deploymentPanel}`;
+    if (
+      openedPanel.current !== next &&
+      ["services", "variables", "swarm", "container", "health", "strategy"].includes(
+        deploymentPanel,
+      ) &&
+      !portsDirty &&
+      !editor &&
+      (deploymentPanel !== "swarm" ||
+        (config.runtimeKind === "swarm" && config.services?.some((service) => service.serverId)))
+    ) {
+      setEditor(deploymentPanel);
+    }
+    openedPanel.current = next;
+    const handle = requestAnimationFrame(() =>
+      document
+        .querySelector(`[data-deployment-panel="deployment.${deploymentPanel}"]`)
+        ?.scrollIntoView?.({ block: "nearest" }),
+    );
+    return () => cancelAnimationFrame(handle);
+  }, [
+    tab,
+    application.id,
+    deploymentPanel,
+    setupOnly,
+    portsDirty,
+    editor,
+    config.runtimeKind,
+    config.services,
+    setEditor,
+  ]);
+  useEffect(() => {
+    if (tab !== "logs" || !selectedServiceSlotKey) return;
+    const handle = requestAnimationFrame(() =>
+      document.querySelector("[data-ops-selected-service]")?.scrollIntoView?.({ block: "nearest" }),
+    );
+    return () => cancelAnimationFrame(handle);
+  }, [tab, selectedServiceSlotKey]);
   const unloadGuard = useWorkspaceUnloadGuard(dirty);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
-  const [sourceOpen, setSourceOpen] = useState(false);
-  const [servicesOpen, setServicesOpen] = useState(false);
   useAutomationOpener("deployment.edit", () => setRenameOpen(true));
   useAutomationScope("application-detail", application.id, tab);
-  const [terminalOpen, setTerminalOpen] = useState(false);
   const notice = useOperationNotice();
   const queryClient = useQueryClient();
 
-  useEffect(() => {
-    if (!form.formState.isDirty) form.reset(formValues(config));
-  }, [config, form]);
-
   const save = useMutation({
-    mutationFn: async (value: ApplicationForm) => {
-      if (config.sourceConfig && value.source.provider === "git" && !value.source.repositoryUrl) {
-        form.setError("source.repositoryUrl", { message: t("apps.repoUrlRequired") });
-        throw new Error(t("apps.repoPrompt"));
-      }
-      return saveDeploymentConfig(application.id, configPayload(value, config));
-    },
+    mutationFn: (patch: Partial<ApplicationForm>) =>
+      saveDeploymentConfig(application.id, deploymentSectionPayload(patch, config)),
     onSuccess: (saved) => {
-      form.reset(formValues(saved));
+      queryClient.setQueryData<ProjectWorkspace>(
+        ["deployment-workspace", application.id],
+        (current) =>
+          current && {
+            ...current,
+            applicationDeploymentConfigs: current.applicationDeploymentConfigs?.map((item) =>
+              item.applicationId === application.id ? saved : item,
+            ),
+          },
+      );
       notice(t("apps.saved"));
       onChanged();
     },
   });
   useOperationError(save.error, t("apps.saveFailed"));
+  const disabled = save.isPending;
+  useEffect(() => {
+    onEditAvailabilityChange?.(dirty || disabled);
+  }, [dirty, disabled, onEditAvailabilityChange]);
+  useEffect(() => {
+    if (!requestedAction) return;
+    if (dirty || disabled) {
+      onRequestedActionHandled?.();
+      return;
+    }
+    if (requestedAction === "rename") {
+      noteGuideFormOpen("application.edit");
+      setRenameOpen(true);
+    } else {
+      setDeleteOpen(true);
+    }
+    onRequestedActionHandled?.();
+  }, [requestedAction, dirty, disabled, onRequestedActionHandled]);
 
   const remove = useMutation({
     mutationFn: () => deleteDeployment(application.id),
@@ -132,6 +199,7 @@ export function ApplicationDetail({
   const runtime = useQuery({
     queryKey: ["application-runtime", application.id],
     queryFn: () => fetchApplicationRuntime(application.id),
+    enabled: configured,
     refetchInterval: 5000,
   });
 
@@ -162,9 +230,17 @@ export function ApplicationDetail({
     shouldBlockFn: ({ current, next }) => {
       const a = current.search as Record<string, unknown>;
       const b = next.search as Record<string, unknown>;
+      if (
+        !save.isPending &&
+        next.pathname === "/servers" &&
+        b.tab === "runtime" &&
+        (editor === "source" || editor === "services" || editor === "swarm")
+      )
+        return false;
       return (
         (dirty || save.isPending) &&
         (current.pathname !== next.pathname ||
+          a.pluginId !== b.pluginId ||
           a.projectId !== b.projectId ||
           a.applicationId !== b.applicationId ||
           a.deploymentId !== b.deploymentId)
@@ -176,284 +252,277 @@ export function ApplicationDetail({
     if (blocker.status === "blocked" && !dirty && !save.isPending) blocker.proceed();
   }, [blocker, dirty, save.isPending]);
 
-  const disabled = save.isPending;
   const saveSection = async (patch: Partial<ApplicationForm>) => {
-    await save.mutateAsync({ ...formValues(config), ...patch });
+    await save.mutateAsync(patch);
   };
-  const shared = { form, disabled };
+
   const servers = workspace.servers ?? [];
   const assets = secrets.data?.items ?? [];
+  const upstreams = verifiedGatewayTargets(runtime.data);
+  const gatewayPrefill = (serviceSlotKey?: string) => {
+    if (dirty || save.isPending || !applicationContextId) return;
+    const selectedUpstreams = verifiedGatewayTargets(runtime.data, serviceSlotKey);
+    if (!selectedUpstreams.length || !applicationContextId) return;
+    void navigate({
+      to: "/plugins",
+      search: {
+        pluginId: "iquops-tinyslb",
+        tab: "access",
+        section: "applications",
 
+        gatewayPrefill: JSON.stringify({
+          applicationId: applicationContextId,
+          applicationName: application.name,
+          name: application.deploymentName ?? application.name,
+          upstreams: selectedUpstreams,
+        }),
+      },
+    });
+  };
+  const tabLabels = {
+    source: t("apps.tabSource"),
+    config: t("deploymentConfig.title"),
+    logs: t("apps.tabLogs"),
+  };
+  const services = (config.services ?? []).map((service) => ({
+    ...service,
+    replicas: config.swarmRuntime?.replicas?.[service.slotKey] ?? 1,
+  }));
+  const logServices = [
+    ...services,
+    ...(runtime.data?.services ?? [])
+      .filter((live) => !services.some((s) => s.slotKey === live.serviceSlotKey))
+      .map((live) => ({
+        slotKey: live.serviceSlotKey,
+        serviceName: live.serviceName,
+        serverId: live.serverId,
+      })),
+  ];
+  const policyIssue = releaseIssue(config);
+  const versionIssue =
+    generations.data?.pending || generations.data?.current?.recoveryRequired
+      ? t("deploymentConfig.incompleteRelease")
+      : generations.data?.previous
+        ? t("deploymentConfig.retainedRelease")
+        : "";
+  const missing =
+    application.inputStatus === "unavailable"
+      ? t("deploymentConfig.checkVariables")
+      : !readiness.sourceReady
+        ? t("deploymentConfig.checkSource")
+        : !readiness.servicesReady
+          ? t("deploymentConfig.checkServices")
+          : policyIssue
+            ? t(policyIssue)
+            : t("deploymentConfig.checkCluster");
+  const showGenerations = Boolean(versionIssue || generations.error);
   return (
     <>
       <div className="ops-application-page">
-        <header
-          className="ops-application-page__header"
-          data-ops-guide-application={applicationContextId}
+        {!setupOnly && (
+          <header
+            className="ops-application-page__header"
+            data-ops-guide-application={applicationContextId}
+          >
+            <div className="ops-application-page__heading">
+              <div className="ops-application-page__breadcrumb">
+                <IqujiButton
+                  variant="ghost"
+                  className="ops-application-page__back-link"
+                  onClick={onClose}
+                >
+                  {workspace.project?.name}
+                </IqujiButton>
+                <span className="ops-application-page__separator">/</span>
+                <span>{applicationName ?? application.name}</span>
+                <span className="ops-application-page__separator">/</span>
+                <span
+                  className="ops-application-page__current"
+                  data-ops-guide-object={application.id}
+                >
+                  {application.deploymentName ?? application.name}
+                </span>
+                <IqujiBadge
+                  className="ops-deployment-status"
+                  tone={stateTone(runtime.data?.status)}
+                >
+                  {runtime.data
+                    ? stateLabel(runtime.data.status, t)
+                    : runtime.isError
+                      ? t("apps.statusError")
+                      : t("apps.statusChecking")}
+                </IqujiBadge>
+              </div>
+            </div>
+          </header>
+        )}
+        <DeploymentSetupCard
+          deploymentId={application.id}
+          deploymentName={application.deploymentName ?? application.name}
+          config={config}
+          disabled={dirty || disabled}
+          onEditingChange={setRevising}
+          onSaved={async (saved) => {
+            await onChanged();
+            if (
+              saved.runtimeKind !== config.runtimeKind &&
+              saved.services?.some((service) => !service.serverId)
+            ) {
+              onTabChange("config");
+            }
+            void queryClient.invalidateQueries({
+              queryKey: ["application-runtime", application.id],
+            });
+          }}
         >
-          <div className="ops-application-page__heading">
-            <div className="ops-application-page__breadcrumb">
-              <IqujiButton
-                variant="ghost"
-                className="ops-application-page__back-link"
-                onClick={onClose}
-              >
-                {workspace.project?.name}
-              </IqujiButton>
-              <span className="ops-application-page__separator">/</span>
-              <span className="ops-application-page__current">
-                {application.deploymentName ?? application.name}
-              </span>
-            </div>
-            <div className="ops-application-page__title-row">
-              <h1 data-ops-guide-object={application.id}>
-                {application.deploymentName ?? application.name}
-              </h1>
-              <ApplicationInputStatus
-                status={application.inputStatus}
-                changes={application.inputChanges}
-                detail
-              />
-              <IqujiBadge tone={stateTone(runtime.data?.status)}>
-                {runtime.data
-                  ? stateLabel(runtime.data.status, t)
-                  : runtime.isError
-                    ? t("apps.statusError")
-                    : t("apps.statusChecking")}
-              </IqujiBadge>
-            </div>
-            {subtitle ? <p className="ops-application-page__subtitle">{subtitle}</p> : null}
-          </div>
-          <div className="ops-application-page__toolbar">
-            <IqujiDropdownMenu
-              ariaLabel={t("apps.manage")}
-              trigger={
-                <IqujiIconButton
-                  data-ops-guide-menu="application.edit"
-                  label={t("apps.manage")}
-                  icon={<IqujiIcon decorative name="more" />}
-                />
-              }
-              items={[
-                {
-                  key: "terminal",
-                  label: t("terminal.container"),
-                  icon: <IqujiIcon decorative name="terminal" size={16} />,
-                  onSelect: () => setTerminalOpen(true),
-                },
-                {
-                  key: "rename",
-                  label: t("deployments.rename"),
-                  icon: <IqujiIcon decorative name="pencil" size={16} />,
-                  disabled: dirty || disabled,
-                  onSelect: () => {
-                    noteGuideFormOpen("application.edit");
-                    setRenameOpen(true);
-                  },
-                },
-                { kind: "separator", key: "separator" },
-                {
-                  key: "delete",
-                  label: t("apps.deleteConfig"),
-                  icon: <IqujiIcon decorative name="trash" size={16} />,
-                  tone: "danger",
-                  disabled: dirty || disabled,
-                  onSelect: () => setDeleteOpen(true),
-                },
-              ]}
-            />
-          </div>
-        </header>
-
-        <div className="ops-application-page__tabs">
-          <IqujiTabs
-            label={t("apps.title")}
-            value={tab}
-            onChange={onTabChange}
-            tabs={[
-              {
-                label: (
-                  <span className="ops-row">
-                    {t("apps.tabSource")}
-                    <OperationActivityDot
-                      scopes={[
-                        { applicationId: application.id, action: "deploy_application" },
-                        { applicationId: application.id, action: "request_jenkins_release" },
-                      ]}
-                    />
-                  </span>
-                ),
-                value: "source",
-              },
-              { label: t("apps.tabRuntime"), value: "runtime" },
-              { label: t("projects.containerSettings"), value: "container" },
-              {
-                label: (
-                  <span className="ops-row">
-                    {t("apps.tabVariables")}
-                    <ApplicationInputStatus status={application.inputStatus} />
-                  </span>
-                ),
-                value: "variables",
-              },
-              { label: t("apps.tabLogs"), value: "logs" },
-            ]}
-          />
-        </div>
-
-        <div className="ops-application-page__content" data-tab={tab}>
-          <div hidden={tab !== "source"}>
-            <div className="ops-source-layout">
-              <ApplicationSourceOverview
-                config={config}
-                servers={servers}
-                secrets={assets}
-                disabled={dirty || disabled}
-                onEdit={() => setSourceOpen(true)}
-              />
+          {(plan, editPlan) => (
+            <>
               <ApplicationBuildSection
-                action={
-                  config.sourceConfig?.provider && config.sourceConfig.provider !== "git"
-                    ? "deploy_application"
-                    : "request_jenkins_release"
+                plan={plan}
+                editPlan={editPlan}
+                applicationId={application.id}
+                provider={config.sourceKind}
+                dirty={dirty || disabled}
+                configured={
+                  readiness.ready &&
+                  !policyIssue &&
+                  !versionIssue &&
+                  application.inputStatus !== "unavailable"
                 }
-                applicationId={application.id}
-                dirty={dirty}
-                configured={Boolean(
-                  config.sourceConfig &&
-                    (config.sourceConfig.provider !== "git" || config.buildServerId) &&
-                    config.deploymentManagerServerId &&
-                    config.swarmRuntime?.services?.length,
-                )}
-                visible={tab === "source"}
+                visible
                 onChanged={onChanged}
-              />
-            </div>
-          </div>
-          <div hidden={tab !== "runtime"}>
-            <div className="ops-workspace-stack">
-              <ApplicationRuntimeOverview
-                config={config}
-                servers={servers}
-                disabled={dirty || disabled}
-                onEdit={() => setServicesOpen(true)}
-              />
+                checking={readiness.checking && !versionIssue}
+                missing={versionIssue || missing}
+                gatewayAction={
+                  <IqujiIconButton
+                    compact
+                    variant="ghost"
+                    label={t("deploymentSetup.configureGateway")}
+                    icon={<IqujiIcon decorative name="globe" size={14} />}
+                    disabled={dirty || disabled || !applicationContextId || !upstreams.length}
+                    onClick={() => gatewayPrefill()}
+                  />
+                }
+              >
+                <ApplicationVersionInfo
+                  current={generations.data?.current?.id}
+                  runtime={runtime.data}
+                  loading={runtime.isLoading}
+                  failed={runtime.isError}
+                  guide={!showGenerations}
+                  onDetails={() => onTabChange("logs")}
+                />
+                <ApplicationRuntimeActions
+                  applicationId={application.id}
+                  runtime={runtime.data}
+                  dirty={dirty || disabled}
+                  onChanged={() => {
+                    void runtime.refetch();
+                    onChanged();
+                  }}
+                />
+              </ApplicationBuildSection>
               <ApplicationRuntimeSection
-                applicationId={application.id}
                 selectedServiceSlotKey={selectedServiceSlotKey}
                 runtime={runtime.data}
                 servers={servers}
-                configuredServices={config.swarmRuntime?.services ?? []}
-                loading={runtime.isFetching}
+                configuredServices={services}
+                loading={runtime.isLoading}
                 error={runtime.error}
+                dirty={dirty}
+                applicationId={application.id}
                 onChanged={() => {
                   void runtime.refetch();
                   onChanged();
                 }}
-                dirty={dirty}
-                hasActiveRoutes={(workspace.routes ?? []).some(
-                  (route) =>
-                    route.applicationId === application.id &&
-                    (route.status === "active" ||
-                      Boolean(route.lastApplied) ||
-                      Boolean(route.pendingRemote)),
-                )}
-              />
-              <ApplicationGenerations applicationId={application.id} />
-            </div>
-          </div>
-          <div hidden={tab !== "container"}>
-            <ApplicationContainerOverview
-              config={config}
-              disabled={dirty || disabled}
-              saving={save.isPending}
-              onSave={saveSection}
-            />
-          </div>
-          <div hidden={tab !== "variables"}>
-            <div className="ops-workspace-stack">
-              <ApplicationVariablesSection
-                {...shared}
-                secrets={assets}
-                outputs={(workspace.availableOutputs ?? []).filter(
-                  (o) => o.applicationId !== application.id,
-                )}
-              />
-              <ApplicationOutputsSection
-                {...shared}
-                secrets={assets}
-                routes={(workspace.routes ?? []).filter((r) => r.applicationId === application.id)}
-                gitSource={form.watch("source.provider") === "git"}
-              />
-            </div>
-          </div>
-          {tab === "logs" ? (
-            <ApplicationLogsSection
-              applicationId={application.id}
-              services={config.swarmRuntime?.services ?? []}
-              runtime={runtime.data}
-              runtimeLoading={runtime.isLoading}
-              logCommand={config.swarmRuntime?.logCommand}
-            />
-          ) : null}
-        </div>
-
-        {dirty || save.isPending ? (
-          <footer className="ops-application-page__footer">
-            <span className="ops-muted" aria-live="polite">
-              {save.isPending ? t("apps.saving") : dirty ? t("common.unsavedChanges") : null}
-            </span>
-            <div className="ops-row">
-              <IqujiButton disabled={disabled} onClick={() => form.reset()} variant="secondary">
-                {t("common.discardChanges")}
-              </IqujiButton>
-              <IqujiButton
-                disabled={!dirty || disabled}
-                loading={save.isPending}
-                onClick={() =>
-                  void form.handleSubmit(
-                    (value) => save.mutate(value),
-                    (errors) => {
-                      if (errors.outputs || errors.variables) onTabChange("variables");
-                    },
-                  )()
-                }
               >
-                {t("apps.saveConfig")}
-              </IqujiButton>
+                {showGenerations && (
+                  <ApplicationGenerations applicationId={application.id} snapshot={generations} />
+                )}
+              </ApplicationRuntimeSection>
+            </>
+          )}
+        </DeploymentSetupCard>
+        {!setupOnly && (
+          <>
+            <div className="ops-application-page__tabs">
+              <IqujiTabs
+                variant="segmented"
+                label={t("apps.title")}
+                value={tab}
+                onChange={onTabChange}
+                tabs={[
+                  { label: tabLabels.source, value: "source" },
+                  {
+                    label: (
+                      <span className="ops-row">
+                        {tabLabels.config}
+                        <ApplicationInputStatus status={application.inputStatus} />
+                      </span>
+                    ),
+                    value: "config",
+                  },
+                  { label: tabLabels.logs, value: "logs" },
+                ]}
+              />
             </div>
-          </footer>
-        ) : null}
+            <section
+              className="ops-application-page__content"
+              aria-label={tabLabels[tab]}
+              data-tab={tab}
+            >
+              {(tab === "source" || editor === "source") && (
+                <div hidden={tab !== "source"}>
+                  <ApplicationSourcePanel
+                    visible={tab === "source"}
+                    deploymentId={application.id}
+                    config={config}
+                    servers={servers}
+                    secrets={assets}
+                    saving={disabled}
+                    disabled={portsDirty || (!!editor && editor !== "source")}
+                    editing={editor === "source"}
+                    onEditingChange={(value) => edit(value ? "source" : "")}
+                    onSave={saveSection}
+                  />
+                </div>
+              )}
+              {(tab === "config" || (!!editor && editor !== "source") || portsDirty) && (
+                <div hidden={tab !== "config"}>
+                  <DeploymentConfiguration
+                    deploymentId={application.id}
+                    config={config}
+                    panel={deploymentPanel}
+                    editor={editor}
+                    onEditor={edit}
+                    servers={servers}
+                    secrets={assets}
+                    outputs={(workspace.availableOutputs ?? []).filter(
+                      (o) => o.applicationId !== application.id,
+                    )}
+                    saving={disabled}
+                    disabled={disabled || portsDirty}
+                    onSave={saveSection}
+                    onChanged={onChanged}
+                    onPortsChange={setPortsDirty}
+                    readiness={readiness}
+                  />
+                </div>
+              )}
+              {tab === "logs" && (
+                <ApplicationLogsSection
+                  applicationId={application.id}
+                  selectedServiceSlotKey={selectedServiceSlotKey}
+                  services={logServices}
+                  runtime={runtime.data}
+                  runtimeLoading={runtime.isLoading}
+                  logCommand={config.containerConfig?.logCommand}
+                />
+              )}
+            </section>
+          </>
+        )}
       </div>
-      <ApplicationSourceEditDrawer
-        open={sourceOpen}
-        visible={tab === "source"}
-        applicationId={application.id}
-        config={config}
-        servers={servers}
-        secrets={assets}
-        saving={save.isPending}
-        onOpenChange={setSourceOpen}
-        onSave={saveSection}
-      />
-      <ApplicationServicesEditDrawer
-        open={servicesOpen}
-        applicationId={application.id}
-        config={config}
-        servers={servers}
-        saving={save.isPending}
-        onOpenChange={setServicesOpen}
-        onSave={saveSection}
-      />
-      <TerminalDrawer
-        open={terminalOpen}
-        onOpenChange={setTerminalOpen}
-        kind="application"
-        id={application.id}
-        name={application.deploymentName ?? application.name}
-        runtime={runtime.data}
-        servers={servers}
-      />
       <DeploymentDialog
         deployment={application}
         applicationId={application.id}
@@ -485,7 +554,7 @@ export function ApplicationDetail({
         }}
         onConfirm={() => {
           if (blocker.status === "blocked") {
-            form.reset();
+            clearDeploymentDraft(application.id);
             blocker.proceed();
           }
         }}

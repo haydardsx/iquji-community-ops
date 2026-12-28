@@ -28,7 +28,59 @@ func validateCertificatePluginAction(state domain.State, instance domain.Object,
 	if input.PluginAction == "release" {
 		return certificateReleaseReferences(state, stringValue(certificate["id"]))
 	}
-	return validateCertificatePluginOwner(state, certificate, certificate)
+	if err := validateCertificatePluginOwner(state, certificate, certificate); err != nil {
+		return err
+	}
+	return validateCertificateHTTP01GatewayPreflight(state, certificate)
+}
+
+// HTTP-01 的挑战入口由证书资产关联的服务器提供。此处先检查平台登记的实例，
+// 远端状态会在签发任务执行时再次核验。
+func validateCertificateHTTP01GatewayPreflight(state domain.State, certificate domain.Object) error {
+	serverIDs := certificateHTTP01GatewayServerIDs(state, certificate)
+	if len(serverIDs) == 0 {
+		return errors.New("CERTIFICATE_GATEWAY_UNAVAILABLE")
+	}
+	for _, serverID := range serverIDs {
+		if !certificateGatewayRegistered(state, serverID) {
+			return errors.New("CERTIFICATE_GATEWAY_UNAVAILABLE")
+		}
+	}
+	// 验证入口、签发实例和 Ops 域名关联必须指向同一台服务器。
+	owner := findObject(state.PluginInstances, stringValue(certificate["signingPluginInstanceId"]))
+	if len(serverIDs) != 1 || owner["serverId"] != serverIDs[0] {
+		return errors.New("CERTIFICATE_LOCAL_ENTRY_REQUIRED")
+	}
+	hosts := objectStringSlice(certificate["domains"])
+	if len(hosts) == 0 {
+		return errors.New("CERTIFICATE_DOMAIN_REQUIRED")
+	}
+	for _, host := range hosts {
+		item := findObjectBy(state.Domains, "name", host)
+		if !slices.Contains(objectStringSlice(item["serverIds"]), serverIDs[0]) {
+			return errors.New("CERTIFICATE_DOMAIN_SERVER_REQUIRED")
+		}
+	}
+	return nil
+}
+
+func certificateGatewayRegistered(state domain.State, serverID string) bool {
+	server := findObject(state.Servers, serverID)
+	if server == nil || !legacyCapabilityEnabled(state, "gateway") {
+		return false
+	}
+	for _, instance := range state.PluginInstances {
+		if instance["pluginId"] != "iquops-tinyslb" || instance["serverId"] != serverID || instance["status"] != "running" {
+			continue
+		}
+		driver := stringValue(objectMapFromAny(instance["config"])["driver"])
+		if pluginRequiresApproval(instance) || driver != "traefik" || tinySLBSocket(server) != pluginRemoteRoot(instance)+"/rpc/plugin.sock" {
+			return false
+		}
+		health := stringValue(objectMapFromAny(instance["health"])["status"])
+		return health == "healthy"
+	}
+	return false
 }
 
 func certificateAssetOperationActive(state domain.State, id string) error {

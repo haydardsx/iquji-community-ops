@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>登记发布记录</title>
+<style>
+  :root { color-scheme: light dark; font: 14px/1.55 system-ui, sans-serif }
+  body { margin: 1rem; max-width: 34rem }
+  form, label { display: grid; gap: .45rem }
+  form { gap: 1rem }
+  input, button { font: inherit; padding: .55rem .75rem; border-radius: .55rem; border: 1px solid #8a929d }
+  button { justify-self: start; cursor: pointer }
+  output { overflow-wrap: anywhere }
+</style>
+<form>
+  <p>仅在当前实例记录发布，须选择已授权的应用。重试请保留原部署 ID 和名称。</p>
+  <label>应用 ID<input name="applicationId" maxlength="160" required></label>
+  <label>部署 ID<input name="deploymentId" maxlength="120" required></label>
+  <label>发布名称<input name="name" maxlength="120" required></label>
+  <button disabled>核对并登记</button>
+  <output aria-live="polite">等待宿主授权</output>
+</form>
+<script>
+  const form = document.querySelector("form");
+  const button = form.querySelector("button");
+  const output = form.querySelector("output");
+  let session, instanceId, requestId;
+  window.addEventListener("message", (event) => {
+    if (event.source !== parent) return;
+    const data = event.data;
+    if (data?.type === "iquops.plugin.ready" && data.protocolVersion === 1) {
+      ({ session, instanceId } = data);
+      button.disabled = !data.actions.some(action => action.id === "publish");
+      output.textContent = button.disabled ? "尚未授权登记发布" : "";
+    } else if (data?.type === "iquops.plugin.result" && requestId && data.requestId === requestId &&
+        data.session === session && data.instanceId === instanceId) {
+      requestId = undefined;
+      button.disabled = false;
+      output.textContent = data.error ? "登记已取消" : "已提交，请在操作记录查看结果。操作 ID " + data.operationId;
+    }
+  });
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (button.disabled || !session || requestId) return;
+    requestId = crypto.randomUUID();
+    button.disabled = true;
+    output.textContent = "等待确认";
+    parent.postMessage({type: "iquops.plugin.invoke", protocolVersion: 1, session, instanceId,
+      requestId, action: "publish", arguments: Object.fromEntries(new FormData(form))}, "*");
+  });
+</script>
+</html>

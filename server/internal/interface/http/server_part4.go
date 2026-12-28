@@ -135,6 +135,11 @@ func writeResult(w http.ResponseWriter, r *http.Request, value any, err error) {
 		if err.Error() == "UNAUTHORIZED" {
 			status = http.StatusUnauthorized
 		}
+		var assetErr *application.AssetReferenceError
+		if errors.As(err, &assetErr) {
+			writeErrorWithDetails(w, r, http.StatusConflict, err.Error(), map[string]any{"references": assetErr.References})
+			return
+		}
 		var usageError *application.ApplicationOutputUsageError
 		var redirectError *application.DomainRedirectUsageError
 		if errors.As(err, &redirectError) {

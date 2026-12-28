@@ -11,8 +11,25 @@ import {
 import { fetchJson } from "@/shared/api/client";
 
 export const pluginQueryKey = ["plugins"];
-export async function fetchPluginPackages() {
+export async function fetchPluginCatalog() {
   return pluginPackagesSchema.parse(await fetchJson("platform/plugins"));
+}
+export async function fetchPluginPackages() {
+  const catalog = await fetchPluginCatalog();
+  const items = catalog.items.filter((pkg) => !pkg.choice);
+  return { items, total: items.length };
+}
+export async function changePluginPackage(
+  id: string,
+  choice: "enable" | "disable",
+  requestKey: string,
+) {
+  return pluginOperationRunSchema.parse(
+    await fetchJson(`platform/plugins/${encodeURIComponent(id)}/${choice}`, {
+      method: "POST",
+      requestKey,
+    }),
+  );
 }
 export async function fetchPluginHomeCards() {
   return pluginHomeCardsSchema.parse(await fetchJson("platform/home/cards"));

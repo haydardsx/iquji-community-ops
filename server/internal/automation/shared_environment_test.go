@@ -3,6 +3,7 @@ package automation
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -12,7 +13,12 @@ import (
 func TestSharedEnvironmentGuideAndReadRespectTargetAuthorization(t *testing.T) {
 	s := testService(t)
 	if err := s.runtime.Store.MutateState(t.Context(), func(state *domain.State) error {
-		state.Servers = []domain.Object{{"id": "server_a"}, {"id": "server_b"}}
+		state.Servers = []domain.Object{
+			{"id": "server_a"},
+			{"id": "server_b",
+				"health":            domain.Object{"checkedAt": "2026-01-10T00:00:00Z", "metrics": domain.Object{"ssh": true, "docker": true, "dockerStatus": "ready"}},
+				"sharedEnvironment": domain.Object{"docker": domain.Object{"kind": "ops", "installedAt": "2026-01-09T00:00:00Z"}}},
+		}
 		return nil
 	}); err != nil {
 		t.Fatal(err)
@@ -43,6 +49,8 @@ func TestSharedEnvironmentGuideAndReadRespectTargetAuthorization(t *testing.T) {
 	call.Args["target"] = "server_b"
 	if code, body := request(s, "/call", token, call); code != 200 {
 		t.Fatal("获准读取失败", code, string(body))
+	} else if !strings.Contains(string(body), `"installationSource":{"installedAt":"2026-01-09T00:00:00Z","kind":"ops"}`) {
+		t.Fatal("获准的直接读取未返回来源", string(body))
 	}
 	call.Args["target"] = "server_c"
 	if code, _ := request(s, "/call", token, call); code != 403 {

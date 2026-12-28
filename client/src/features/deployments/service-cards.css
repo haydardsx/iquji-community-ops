@@ -1,0 +1,125 @@
+.ops-service-cards,
+.ops-service-cards__grid {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+}
+
+.ops-service-cards__group {
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+
+.ops-service-cards__group legend {
+  max-width: 100%;
+  padding: 0;
+  margin-bottom: 9px;
+  color: var(--iquji-color-text);
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.ops-service-cards__group :where(legend) svg {
+  margin-right: 7px;
+  color: var(--iquji-color-muted);
+  vertical-align: -3px;
+}
+
+.ops-service-cards__grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 234px), 1fr));
+  gap: 10px;
+  align-items: start;
+}
+
+.ops-service-cards__item {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+  overflow-wrap: anywhere;
+}
+
+.ops-service-cards__card,
+.ops-service-cards__grid .ops-service-cards__add {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 54px;
+  box-sizing: border-box;
+  border: 1px solid var(--iquji-color-border);
+  border-radius: var(--iquji-radius-lg);
+  background: var(--iquji-color-surface);
+  transition:
+    border-color 140ms ease,
+    background-color 140ms ease;
+}
+
+.ops-service-cards__card {
+  padding-right: 7px;
+}
+
+.ops-service-cards__grid .ops-service-cards__add {
+  border-style: dashed;
+  color: var(--iquji-color-accent);
+}
+
+.ops-service-cards__card:has(.ops-service-cards__rename:is(:hover, :focus-visible)),
+.ops-service-cards__card[data-editing],
+.ops-service-cards__grid .ops-service-cards__add:enabled:hover {
+  border-color: color-mix(in srgb, var(--iquji-color-accent) 62%, var(--iquji-color-border));
+  background: color-mix(in srgb, var(--iquji-color-accent) 5%, var(--iquji-color-surface));
+}
+
+.ops-service-cards__card[data-error] {
+  border-color: var(--iquji-color-critical-text);
+}
+
+.ops-service-cards__card .ops-service-cards__rename {
+  flex: 1;
+  min-width: 0;
+  min-height: 52px;
+  height: auto;
+  padding: 10px 7px 10px 14px;
+  gap: 9px;
+  color: var(--iquji-color-text);
+  font-weight: 500;
+  background: transparent;
+}
+
+.ops-service-cards__rename span {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  line-height: 1.45;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.ops-service-cards__rename svg {
+  flex: none;
+  color: var(--iquji-color-muted);
+}
+
+.ops-service-cards__rename svg:first-child,
+.ops-service-cards__rename:is(:hover, :focus-visible) svg,
+.ops-service-cards__card .ops-service-cards__confirm {
+  color: var(--iquji-color-accent);
+}
+
+.ops-service-cards__card .ops-service-cards__remove:is(:hover, :focus-visible) {
+  color: var(--iquji-color-critical-text);
+}
+
+.ops-service-cards__card[data-editing] {
+  padding-left: 8px;
+  gap: 3px;
+}
+
+.ops-service-cards__card input {
+  min-width: 0;
+  flex: 1;
+}

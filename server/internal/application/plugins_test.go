@@ -10,7 +10,7 @@ import (
 )
 
 func pluginTestPackage(version string, permissions []string) domain.Object {
-	m := plugins.Manifest{ID: "example-echo", Name: "回声", Version: version, ProtocolVersion: 1, Image: "registry.example.com/plugin@sha256:" + strings.Repeat("a", 64), Capabilities: []string{"echo"}, Permissions: permissions, Dependencies: []plugins.Dependency{}, ConfigSchema: json.RawMessage(`{"type":"object","additionalProperties":false}`), Actions: []plugins.Action{{ID: "echo", Title: "回声", ControlID: "plugin.example-echo.echo", Permission: "echo", InputSchema: json.RawMessage(`{"type":"object","required":["message"],"properties":{"message":{"type":"string"}},"additionalProperties":false}`)}}, Reversible: true}
+	m := plugins.Manifest{ID: "example-echo", Name: "回声", Version: version, ProtocolVersion: 1, Image: "registry.example.com/plugin@sha256:" + strings.Repeat("a", 64), Capabilities: []string{"echo"}, EnvironmentRequirements: []plugins.EnvironmentRequirement{{Capability: "container.runtime"}, {Capability: "container.orchestration"}}, Permissions: permissions, Dependencies: []plugins.Dependency{}, ConfigSchema: json.RawMessage(`{"type":"object","additionalProperties":false}`), Actions: []plugins.Action{{ID: "echo", Title: "回声", ControlID: "plugin.example-echo.echo", Permission: "echo", InputSchema: json.RawMessage(`{"type":"object","required":["message"],"properties":{"message":{"type":"string"}},"additionalProperties":false}`)}}, Reversible: true}
 	return domain.Object{"id": m.ID + "@" + version, "manifest": pluginObject(m), "builtin": false, "digest": strings.Repeat("a", 64)}
 }
 
@@ -25,13 +25,13 @@ func TestPluginHomeCardsReturnReadOnlySummariesWithoutTasks(t *testing.T) {
 	}}
 	runtime.PluginExecutor = executor
 	base, err := runtime.PluginHomeCards(ctx)
-	if err != nil || base["total"] != 5 {
-		t.Fatalf("內置插件首页卡声明缺失: %#v, %v", base, err)
+	if err != nil || base["total"] != 0 {
+		t.Fatalf("未启用实例时不应调用插件摘要: %#v, %v", base, err)
 	}
-	pkg := pluginTestPackage("1.0.0", []string{"status-read"})
+	pkg := pluginTestPackage("1.0.0", []string{"summary-read"})
 	manifest, _ := pluginManifest(pkg)
-	manifest.Permissions = []string{"status-read"}
-	manifest.Actions = []plugins.Action{{ID: "status", Title: "查询状态", ControlID: "plugin.example-echo.status", Permission: "status-read", ReadOnly: true, InputSchema: json.RawMessage(`{"type":"object","additionalProperties":false}`)}}
+	manifest.Permissions = []string{"summary-read"}
+	manifest.Actions = []plugins.Action{{ID: "status", Title: "查询状态", ControlID: "plugin.example-echo.status", Permission: "summary-read", ReadOnly: true, InputSchema: json.RawMessage(`{"type":"object","additionalProperties":false}`)}}
 	manifest.HomeCards = []plugins.HomeCard{{ID: "summary", Title: "示例插件", DefaultSize: "small", Action: "status"}}
 	pkg["manifest"] = pluginObject(manifest)
 	if err = store.UpsertSecretMaterial(ctx, "secret-ssh", "测试 SSH 材料"); err != nil {
@@ -41,7 +41,7 @@ func TestPluginHomeCardsReturnReadOnlySummariesWithoutTasks(t *testing.T) {
 		state.Servers = []domain.Object{{"id": "server-plugin", "name": "示例服务器", "secretAssetIds": []string{"ssh-asset"}}}
 		state.SecretAssets = []domain.Object{{"id": "ssh-asset", "assetType": "ssh_key", "purpose": "deployment_server", "secretRef": "secret-ssh"}}
 		state.PluginPackages = []domain.Object{pkg}
-		state.PluginInstances = []domain.Object{{"id": "plugin-test", "serverId": "server-plugin", "pluginId": "example-echo", "packageId": pkg["id"], "status": "running", "health": domain.Object{"status": "healthy"}}}
+		state.PluginInstances = []domain.Object{{"id": "plugin-test", "serverId": "server-plugin", "pluginId": "example-echo", "packageId": pkg["id"], "status": "running", "permissions": []string{"summary-read"}, "health": domain.Object{"status": "healthy"}}}
 		return nil
 	}); err != nil {
 		t.Fatal(err)

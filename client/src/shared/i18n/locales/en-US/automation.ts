@@ -32,13 +32,40 @@ export const enUSAutomation: { [K in keyof typeof zhCNAutomation]: string } = {
   "automation.label.tunnel_create": "Create tunnel and prepare instance",
   "automation.effect.tunnel_create":
     "After confirmation, the Worker prepares explicitly approved missing tunnel instances and starts the tunnel. A separate gateway and instance installation each require authorization.",
+  "automation.label.domain_servers_set": "Set domain links",
+  "automation.effect.domain_servers_set":
+    "Set a domain’s target server IDs without publishing any routes.",
+  "automation.label.domain_dns_check": "Check domain DNS",
+  "automation.effect.domain_dns_check":
+    "Read expected addresses and DNS results for the selected domain.",
+  "automation.label.deployment_setup": "Save deployment setup",
+  "automation.effect.deployment_setup":
+    "Set the source and runtime of the selected deployment. Switching from multiple servers to single-host Docker clears server assignments and keeps services and variable references. Select one server in Service configuration before releasing.",
+  "automation.label.deployment_eligibility": "Check deployment readiness",
+  "automation.effect.deployment_eligibility":
+    "Check build, service or Swarm readiness for the selected deployment.",
+  "automation.label.deployment_services_set": "Save service configuration",
+  "automation.effect.deployment_services_set":
+    "Replace services and their servers for the selected deployment, preserving existing slot IDs.",
+  "automation.label.deployment_runtime_set": "Save deployment runtime configuration",
+  "automation.effect.deployment_runtime_set":
+    "Set container, health, release and optional Swarm settings for the selected deployment.",
+  "automation.label.gateway_routes": "List gateway routes",
+  "automation.effect.gateway_routes": "List routes and targets on one gateway server.",
+  "automation.label.gateway_route_save": "Save a gateway draft",
+  "automation.effect.gateway_route_save":
+    "Save a route on this server. Omit route to create a draft.",
+  "automation.label.gateway_route_publish": "Publish a gateway route",
+  "automation.effect.gateway_route_publish": "Publish the saved route on this server.",
+  "automation.label.gateway_route_delete": "Delete a gateway route",
+  "automation.effect.gateway_route_delete": "Withdraw and delete the route on this server.",
   "automation.label.domain_certificate_bind": "Bind domain certificate",
   "automation.effect.domain_certificate_bind":
     "Update the approved domain certificate reference after checking its previous binding. Private keys are not delivered and the entry point is not redeployed.",
 
-  "automation.label.server_shared_environment": "View shared environment & dependencies",
+  "automation.label.server_shared_environment": "View server runtime environment",
   "automation.effect.server_shared_environment":
-    "Read the selected server's container environment, cluster members, consumers and maintenance scope.",
+    "Read the container environment, installation sources, cluster members, consumers and maintenance scope on the server page.",
   "automation.label.deployment_list": "List application deployments",
   "automation.effect.deployment_list":
     "Read the independent deployments of the selected application asset.",
@@ -48,10 +75,10 @@ export const enUSAutomation: { [K in keyof typeof zhCNAutomation]: string } = {
 
   "automation.label.template_install_preview": "Preview template installation",
   "automation.effect.template_install_preview":
-    "Check the selected application template, server roles and dependencies without changes.",
+    "Check dependencies without changes. Requires plugin installation access on each server and read access to all bound assets.",
   "automation.label.template_install": "Install application template",
   "automation.effect.template_install":
-    "After confirmation, create a deployment for the selected application and prepare plugins on approved servers.",
+    "Confirm the previewed plan. Reused instances require read access to bound assets. Provider actions also require permission to invoke the plugin.",
   "automation.label.secret_tags": "View secret tags",
   "automation.effect.secret_tags": "Read classification tags without secret material.",
   "automation.label.secret_tag_save": "Save secret tag",
@@ -73,15 +100,24 @@ export const enUSAutomation: { [K in keyof typeof zhCNAutomation]: string } = {
   "automation.label.plugin_import": "Import plugin package",
   "automation.effect.plugin_import":
     "Import plugin package; restricted to approved targets, with confirmation for changes.",
+  "automation.label.plugin_enable_package": "Enable package",
+  "automation.effect.plugin_enable_package":
+    "Register the package without starting instances or restoring revoked access.",
+  "automation.label.plugin_disable_package": "Disable package",
+  "automation.effect.plugin_disable_package":
+    "Stop all instances first. Disabling blocks calls and preserves data and references.",
+  "automation.label.plugin_asset_read": "View authorized asset",
+  "automation.effect.plugin_asset_read":
+    "Read public details by type and ID, such as project:project_demo or application:app_demo.",
   "automation.label.plugin_remove_package": "Remove plugin package",
   "automation.effect.plugin_remove_package":
     "Remove plugin package; restricted to approved targets, with confirmation for changes.",
   "automation.label.plugin_install": "Install plugin instance",
   "automation.effect.plugin_install":
-    "Install plugin instance; restricted to approved targets, with confirmation for changes.",
+    "Confirm installation on an approved server. Certificate issuance requires a saved signing account.",
   "automation.label.plugin_configure": "Configure plugin and grants",
   "automation.effect.plugin_configure":
-    "Configure plugin and grants; restricted to approved targets, with confirmation for changes.",
+    "Confirm configuration and grants on an approved server. Certificate issuance requires a saved signing account.",
   "automation.label.plugin_start": "Start plugin",
   "automation.effect.plugin_start":
     "Start plugin; restricted to approved targets, with confirmation for changes.",
@@ -96,7 +132,7 @@ export const enUSAutomation: { [K in keyof typeof zhCNAutomation]: string } = {
     "Uninstall plugin; restricted to approved targets, with confirmation for changes.",
   "automation.label.plugin_invoke": "Invoke plugin action",
   "automation.effect.plugin_invoke":
-    "Invoke plugin action; restricted to approved targets, with confirmation for changes.",
+    "Confirm a plugin action on an approved server. Each asset bound to the instance needs separate read access.",
 
   "automation.label.application_generation_recover": "Recover release",
   "automation.effect.application_generation_recover":
@@ -111,40 +147,50 @@ export const enUSAutomation: { [K in keyof typeof zhCNAutomation]: string } = {
     "Read the selected server’s last inventory and missing bindings.",
   "automation.label.server_deployments_refresh": "Refresh deployments",
   "automation.effect.server_deployments_refresh":
-    "Inspect managed services and routes and update the local project inventory.",
+    "Scan the selected server and preview changes without importing deployments.",
   "automation.label.server_deployment_adopt": "Adopt deployment",
   "automation.effect.server_deployment_adopt":
-    "Record verified project and application ownership on the selected server.",
+    "Specify server IDs. Direct access also requires read access to the project and application. Confirmation adopts only the selected deployment and records ownership on legacy services.",
   "automation.intro": "Manage local MCP clients and their tool permissions.",
   "automation.desktopTitle": "Desktop app required",
   "automation.newClient": "New client",
   "automation.editClient": "Edit client",
   "automation.emptyTitle": "No MCP clients",
-  "automation.emptyBody":
-    "Create a client to assign tool permissions and generate a connection config.",
-  "automation.colClient": "Client",
-  "automation.colPermissions": "Permissions",
-  "automation.colActions": "Actions",
+  "automation.emptyBody": "Create a client to configure MCP permissions.",
+  "automation.clientId": "client ID",
+  "automation.configureClient": "Edit permissions",
+  "automation.removeClient": "Remove client",
+  "automation.authorized": "Authorized",
+  "automation.mixedGrants": "Mixed access",
+  "automation.notAuthorized": "No access",
+  "automation.authorizedTools": "Authorized tools",
+  "automation.mcpCommand": "Local MCP command",
+  "automation.mcpTransport": "Local MCP transport",
+  "automation.toolCount": "{count} tools",
   "automation.clientPlaceholder": "e.g. Claude Desktop, Cursor",
   "automation.toolsSectionTitle": "Tool Permissions",
   "automation.presetTitle": "Permission preset",
+  "automation.presetHeaderHint": "Switching presets preloads a tool set",
   "automation.preset.guide": "Guide only",
   "automation.preset.readonly": "Read only",
   "automation.preset.operations": "Daily operations",
   "automation.preset.custom": "Custom",
-  "automation.presetDescription.guide":
-    "Find resources and controls. You complete changes in the app.",
-  "automation.presetDescription.readonly":
-    "Read resources, runtime status and standard logs without business changes.",
-  "automation.presetDescription.operations":
-    "Inspect, refresh discovery, release and restart apps. Each release and restart still requires confirmation.",
-  "automation.presetDescription.custom":
-    "Choose tools and modes individually. New clients start with the command catalog only.",
+  "automation.presetDescription.guide": "Opens the basic catalog and guided queries only",
+  "automation.presetDescription.readonly": "Opens read-only monitoring, logs and node views",
+  "automation.presetDescription.operations": "Covers routine queries and controlled operations",
+  "automation.presetDescription.custom": "Configure tools and actions one by one",
+  "automation.presetFooterHint":
+    "Choose tools and action modes as needed. New clients start with the command catalog only.",
   "automation.presetScope":
     "Presets retain existing target limits. New permissions cover all targets; narrow them below. No confirmations are bypassed.",
   "automation.reviewPermissions": "Review & adjust",
+  "automation.expandTools": "Expand tools",
+  "automation.collapseTools": "Collapse tools",
+  "automation.footerHint":
+    "{granted} of {total} tools authorized. Changes take effect for MCP clients after saving.",
   "automation.grantedRatio": "{granted} / {total} authorized",
-  "automation.summaryBreakdown": "{direct} direct · {guide} guide",
+  "automation.directCount": "{count} direct",
+  "automation.guideCount": "{count} guided",
   "automation.noPermissions": "No authorized tools",
 
   "automation.guideOnly": "Guide only",
@@ -185,6 +231,8 @@ export const enUSAutomation: { [K in keyof typeof zhCNAutomation]: string } = {
   "automation.searchPlaceholder": "Search tools by name or ID...",
   "automation.filterAllGroups": "All groups",
   "automation.filterAllLevels": "All statuses",
+  "automation.filterAllowed": "Allowed",
+  "automation.filterDenied": "Denied",
   "automation.filterGranted": "Authorized",
   "automation.filterDisabled": "Disabled",
   "automation.filterGuide": "Guide only",
@@ -199,6 +247,12 @@ export const enUSAutomation: { [K in keyof typeof zhCNAutomation]: string } = {
   "automation.group.window": "UI & Forms",
   "automation.group.logs": "Logs",
   "automation.group.operations": "Operations",
+  "automation.groupCode.tutorial": "GUIDANCE",
+  "automation.groupCode.data": "DATA QUERY",
+  "automation.groupCode.window": "UI & FORMS",
+  "automation.groupCode.logs": "RUNTIME LOGS",
+  "automation.groupCode.operations": "DEPLOYMENT & OPS",
+  "automation.groupItemsSuffix": "items",
 
   "automation.label.tutorial_hint": "Show step hint",
   "automation.effect.tutorial_hint":
@@ -267,7 +321,7 @@ export const enUSAutomation: { [K in keyof typeof zhCNAutomation]: string } = {
     "Navigate to Home, Servers, Plugins, Domains, Projects, Secrets, Application templates or Settings.",
   "automation.label.page_control": "Operate view controls",
   "automation.effect.page_control":
-    "Trigger registered filters, refreshes, or appearance theme/locale controls.",
+    "Trigger registered filters, refreshes, appearance theme/locale controls, or open the read-only navigation command palette.",
   "automation.label.form_open": "Open form",
   "automation.effect.form_open": "Open a registered edit or creation form on the current page.",
   "automation.label.form_fill": "Fill form",

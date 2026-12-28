@@ -27,16 +27,30 @@ func validateApplicationTemplate(item domain.Object) error {
 	if err := validateTemplatePlugins(item["plugins"]); err != nil {
 		return err
 	}
+	switch item["config"].(type) {
+	case domain.Object, map[string]any:
+	default:
+		return errors.New("APPLICATION_TEMPLATE_INVALID")
+	}
 	cfg := objectMapFromAny(item["config"])
-	if !objectOnlyContainsKeys(cfg, "sourceConfig", "swarmRuntime", "environmentVariables", "outputVariables") {
+	// 动作模板可只声明提供者、配置与权限，不要求伪造内置发布所需的镜像和服务。
+	if len(cfg) == 0 && slices.ContainsFunc(objectSlice(item["plugins"]), func(step domain.Object) bool {
+		return step["role"] == "runtime" && stringValue(step["action"]) != ""
+	}) {
+		return nil
+	}
+	if !objectOnlyContainsKeys(cfg, "sourceConfig", "runtimeKind", "services", "containerConfig", "swarmRuntime", "releaseStrategy", "readiness", "coexistenceConfirmed", "environmentVariables", "outputVariables") {
 		return errors.New("APPLICATION_TEMPLATE_NOT_PORTABLE")
+	}
+	if err := validateRuntimeKind(cfg); err != nil {
+		return err
 	}
 	source := objectMapFromAny(cfg["sourceConfig"])
 	if _, bound := source["authSecretRef"]; bound {
 		return errors.New("APPLICATION_TEMPLATE_NOT_PORTABLE")
 	}
-	for _, service := range objectSlice(objectMapFromAny(cfg["swarmRuntime"])["services"]) {
-		if !objectOnlyContainsKeys(service, "slotKey", "replicas") {
+	for _, service := range objectSlice(cfg["services"]) {
+		if !objectOnlyContainsKeys(service, "slotKey") {
 			return errors.New("APPLICATION_TEMPLATE_NOT_PORTABLE")
 		}
 	}
@@ -106,16 +120,12 @@ func createTemplateDraft(state *domain.State, app, cfg domain.Object) error {
 		return err
 	}
 	appID := stringValue(app["id"])
-	swarm := objectMapFromAny(cfg["swarmRuntime"])
-	if len(swarm) == 0 {
-		return errors.New("APPLICATION_SWARM_CONFIG_INVALID")
-	}
-	if raw, ok := swarm["services"]; ok && !applicationObjectArray(raw) {
+	if raw, ok := cfg["services"]; ok && !applicationObjectArray(raw) {
 		return errors.New("APPLICATION_SERVICE_CONFIG_INVALID")
 	}
-	services := objectSlice(swarm["services"])
+	services := objectSlice(cfg["services"])
 	if len(services) == 0 {
-		services = []domain.Object{{"slotKey": "main", "replicas": 1}}
+		services = []domain.Object{{"slotKey": "main"}}
 	}
 	for _, service := range services {
 		name := safeName(appID)
@@ -124,7 +134,7 @@ func createTemplateDraft(state *domain.State, app, cfg domain.Object) error {
 		}
 		service["serviceName"] = name
 	}
-	swarm["services"] = services
+	cfg["services"] = services
 	for _, v := range objectSlice(cfg["outputVariables"]) {
 		v["id"] = domain.NewID("out")
 	}

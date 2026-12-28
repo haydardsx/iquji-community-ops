@@ -13,7 +13,7 @@ func TestServerPluginProbeNegotiatesProtocolWithoutMutatingInstance(t *testing.T
 	r, store, ctx := newFrpRuntime(t)
 	methods := []string{}
 	client, server, key := runtimeProbeSSHWithInput(t, func(command string, input io.Reader) (string, uint32) {
-		if strings.HasPrefix(command, "docker service inspect") {
+		if strings.HasPrefix(command, "docker container inspect") {
 			return `{"iquops.owner":"iquops","iquops.plugin-instance":"plugin-probe","iquops.plugin-id":"iquops-tinyslb"}`, 0
 		}
 		if !strings.HasPrefix(command, "curl ") {
@@ -48,7 +48,7 @@ func TestServerPluginProbeNegotiatesProtocolWithoutMutatingInstance(t *testing.T
 	})
 	defer client.Close()
 	if err := store.MutateState(ctx, func(state *domain.State) error {
-		state.PluginInstances = []domain.Object{{"id": "plugin-probe", "serverId": server["id"], "pluginId": "iquops-tinyslb", "packageId": "iquops-tinyslb@1.0.0", "status": "running"}}
+		state.PluginInstances = []domain.Object{{"id": "plugin-probe", "serverId": server["id"], "pluginId": "iquops-tinyslb", "packageId": "iquops-tinyslb@1.0.0", "status": "running", "permissions": []string{}}}
 		return nil
 	}); err != nil {
 		t.Fatal(err)
@@ -61,4 +61,23 @@ func TestServerPluginProbeNegotiatesProtocolWithoutMutatingInstance(t *testing.T
 	if observation["status"] != "healthy" || len(methods) != 2 {
 		t.Fatal("实例未通过真实协议探测", observation, methods)
 	}
+}
+
+func TestGatewayDriverReadyWithoutSwarm(t *testing.T) {
+	state := domain.EmptyState()
+	state.PluginInstances = []domain.Object{{"id": "entry", "pluginId": "iquops-tinyslb", "serverId": "node", "status": "running"}}
+	health := domain.Object{"componentChecks": []domain.Object{
+		serverRuntimeCheck("docker", serverRuntimeCheckSuccess, "DOCKER_READY"),
+		serverRuntimeCheck("swarm", serverRuntimeCheckSkipped, "SWARM_INACTIVE"),
+		serverRuntimeCheck("traefik", serverRuntimeCheckSuccess, "TRAEFIK_READY"),
+	}}
+	for _, check := range serverPluginChecks(state, "node", health) {
+		if objectMapFromAny(check["details"])["driver"] == "ingress" {
+			if check["status"] != serverRuntimeCheckSuccess {
+				t.Fatal("单机网关被 Swarm 状态阻断", check)
+			}
+			return
+		}
+	}
+	t.Fatal("缺少网关驱动检查")
 }

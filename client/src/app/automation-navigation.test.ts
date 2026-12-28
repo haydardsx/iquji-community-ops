@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { workspacePages } from "@/contracts/pages";
+import { bundledWorkspaces } from "@/features/plugins/workspace-registry";
 import { fetchJson } from "@/shared/api/client";
 import { liveControls } from "@/shared/desktop/automation-controls";
 import {
@@ -11,19 +12,16 @@ import { router } from "./router";
 
 vi.mock("@/shared/api/client", () => ({ fetchJson: vi.fn() }));
 
+const packages = bundledWorkspaces.map((entry) => ({
+  id: `${entry.id}@1`,
+  builtin: true,
+  manifest: { id: entry.id, capabilities: [entry.capability] },
+}));
+
 beforeEach(() => {
   vi.spyOn(router, "navigate").mockResolvedValue(undefined);
   vi.mocked(fetchJson).mockImplementation(async (path) => {
-    if (path === "platform/plugins")
-      return {
-        items: [
-          { manifest: { id: "iquops-tinyslb" } },
-          { manifest: { id: "iquops-cert" } },
-          { manifest: { id: "iquops-frps" } },
-          { manifest: { id: "iquops-deploy" } },
-          { manifest: { id: "iquops-health" } },
-        ],
-      };
+    if (path === "platform/plugins") return { items: packages };
     if (path === "platform/plugin-instances")
       return {
         items: [
@@ -31,8 +29,9 @@ beforeEach(() => {
           { id: "cert_owner", pluginId: "iquops-cert", serverId: "server_one" },
           { id: "frps_one", pluginId: "iquops-frps", serverId: "server_one" },
           { id: "monitor_one", pluginId: "iquops-health", serverId: "server_one" },
-        ],
+        ].map((item) => ({ ...item, packageId: `${item.pluginId}@1` })),
       };
+    if (path === "servers/tunnels") return { items: [{ id: "tunnel_one" }] };
     if (path === "projects/project_one/applications") return { items: [{ id: "app_one" }] };
     if (path === "projects/project_two/applications") return { items: [] };
     if (path === "deployments/deployment_one")
@@ -63,6 +62,109 @@ afterEach(() => {
 });
 
 describe("插件页面导航的授权目标", () => {
+  it("未指定插件或目标不明确时拒绝，不使用默认网关", async () => {
+    const cases: Record<string, string>[] = [
+      {},
+      { tab: "instances", target: "server_one" },
+      { tab: "instances", target: "server_two" },
+      { tab: "access" },
+      { tab: "deployments" },
+      { plugin: "missing" },
+    ];
+    for (const extra of cases) {
+      await expect(
+        navigateAutomationPage({ page: "plugins", ...extra }, workspacePages, () => {}),
+      ).rejects.toThrow(/AUTOMATION_(ARGUMENT_REQUIRED|OBJECT_UNAVAILABLE)/);
+    }
+    expect(router.navigate).not.toHaveBeenCalled();
+  });
+  it("旧网关入口缺失、停用、缺少能力或已由其他来源替换时拒绝", async () => {
+    const rest = packages.filter((item) => item.manifest.id !== "iquops-tinyslb");
+    const gateway = packages.find((item) => item.manifest.id === "iquops-tinyslb");
+    const alternative = {
+      id: "example-gateway@1",
+      builtin: false,
+      manifest: { id: "example-gateway", capabilities: ["gateway"] },
+    };
+    for (const other of [
+      [],
+      [{ ...gateway, choice: "disabled" }],
+      [{ ...gateway, builtin: false }],
+      [{ ...gateway, manifest: { id: "iquops-tinyslb", capabilities: [] } }],
+    ]) {
+      vi.mocked(fetchJson).mockResolvedValueOnce({ items: [...rest, alternative, ...other] });
+      await expect(
+        navigateAutomationPage(
+          { page: "plugins", tab: "gateway", target: "server_one" },
+          workspacePages,
+          () => {},
+        ),
+      ).rejects.toThrow("AUTOMATION_OBJECT_UNAVAILABLE");
+    }
+    expect(router.navigate).not.toHaveBeenCalled();
+  });
+  it("只有一个有效实例时按目标服务器定位第三方插件，旧版本缺失时拒绝", async () => {
+    const pluginId = "example-publisher";
+    const instance = {
+      id: "publisher",
+      serverId: "server_two",
+      pluginId,
+      packageId: "publisher@1",
+    };
+    liveControls.scopes.set("plugins", () => ({
+      target: "server_two",
+      tab: "instances",
+      facts: { pluginId, instanceId: instance.id },
+    }));
+    const args = { page: "plugins", target: "server_two", tab: "instances" };
+    for (const id of ["publisher@1", "publisher@2"]) {
+      vi.mocked(fetchJson)
+        .mockResolvedValueOnce({
+          items: [
+            {
+              id,
+              builtin: false,
+              manifest: { id: pluginId, capabilities: ["application-deployment"] },
+            },
+          ],
+        })
+        .mockResolvedValueOnce({ items: [instance] });
+      const request = navigateAutomationPage(args, workspacePages, () => {});
+      if (id === instance.packageId) await request;
+      else await expect(request).rejects.toThrow("AUTOMATION_OBJECT_UNAVAILABLE");
+    }
+    expect(router.navigate).toHaveBeenCalledTimes(1);
+    expect(router.navigate).toHaveBeenCalledWith({
+      to: "/plugins",
+      search: { pluginId, instanceId: "publisher", tab: "instances", serverId: "server_two" },
+    });
+  });
+  it("旧隧道页只兼容原目标，不能混入另一插件或选择其他隧道", async () => {
+    const select = vi.fn();
+    liveControls.scopes.set("plugins", () => ({
+      target: "tunnel_one",
+      tab: "tunnels",
+      facts: { pluginId: "iquops-frps" },
+    }));
+    liveControls.scopes.set("tunnels-detail", () => ({
+      target: "tunnel_two",
+      tab: "history",
+      select,
+    }));
+    const args = { page: "tunnels", target: "tunnel_one", tab: "history" };
+    await expect(
+      navigateAutomationPage({ ...args, plugin: "iquops-deploy" }, workspacePages, () => {}),
+    ).rejects.toThrow("AUTOMATION_ARGUMENT_INVALID");
+    expect(router.navigate).not.toHaveBeenCalled();
+    await expect(navigateAutomationPage(args, workspacePages, () => {})).rejects.toThrow(
+      "AUTOMATION_OBJECT_REQUIRED",
+    );
+    expect(router.navigate).toHaveBeenCalledWith({
+      to: "/plugins",
+      search: { pluginId: "iquops-frps", tab: "tunnels", tunnelId: "tunnel_one" },
+    });
+    expect(select).not.toHaveBeenCalled();
+  });
   it("旧应用探活链接转到服务器监控，保留服务器与实例身份", async () => {
     liveControls.scopes.set("plugins", () => ({
       target: "server_one",
@@ -187,28 +289,29 @@ describe("插件页面导航的授权目标", () => {
     expect(router.navigate).not.toHaveBeenCalled();
   });
   it.each([
-    "application.gateway",
-    "application.published-ports",
-  ])("%s 的直接操作与引导共用精确应用目标检查", (form) => {
+    ["application.published-ports", "config"],
+    ["application.source", "source"],
+  ])("%s 的直接操作与引导共用精确部署目标检查", (form, section) => {
     const workspace = {
       target: "app_one",
-      tab: "access",
-      facts: { pluginId: "iquops-tinyslb", section: "applications" },
+      tab: "deployments",
+      facts: { pluginId: "iquops-deploy", section },
     };
     liveControls.scopes.set("plugins", () => workspace);
     expect(() => ensureAutomationFormTarget(form)).toThrow("AUTOMATION_OBJECT_REQUIRED");
-    liveControls.scopes.set("tinyslb-applications", () => ({ target: "app_one", tab: "access" }));
+    liveControls.scopes.set("application-detail", () => ({ target: "app_one", tab: "logs" }));
+    expect(() => ensureAutomationFormTarget(form)).toThrow("AUTOMATION_OBJECT_REQUIRED");
+    liveControls.scopes.set("application-detail", () => ({ target: "app_one", tab: section }));
     expect(ensureAutomationFormTarget(form)).toBe("app_one");
     expect(ensureAutomationFormTarget(`${form}/app_one`)).toBe("app_one");
     expect(() => ensureAutomationFormTarget(`${form}/app_two`)).toThrow(
       "AUTOMATION_OBJECT_REQUIRED",
     );
     for (const wrong of [
-      { ...workspace, target: "iquops-tinyslb" },
+      { ...workspace, target: "iquops-deploy" },
       { ...workspace, target: "app_two" },
       { ...workspace, tab: "cluster" },
       { ...workspace, facts: { ...workspace.facts, pluginId: "iquops-cert" } },
-      { ...workspace, facts: { ...workspace.facts, section: "gateway" } },
     ]) {
       liveControls.scopes.set("plugins", () => wrong);
       expect(() => ensureAutomationFormTarget(form)).toThrow("AUTOMATION_OBJECT_REQUIRED");
@@ -231,7 +334,6 @@ describe("插件页面导航的授权目标", () => {
         pluginId: "iquops-tinyslb",
         tab: "access",
         section: "gateway",
-        drawer: "install",
         serverId: "server_one",
       },
     });
@@ -306,7 +408,7 @@ describe("插件页面导航的授权目标", () => {
     ]) {
       await expect(
         navigateAutomationPage(
-          { page: "plugins", application: "app_one", ...args },
+          { page: "plugins", plugin: "iquops-tinyslb", application: "app_one", ...args },
           workspacePages,
           () => {},
         ),
@@ -320,9 +422,10 @@ describe("插件页面导航的授权目标", () => {
       tab: "deployments",
       facts: { pluginId: "iquops-deploy", section: "logs" },
     }));
-    liveControls.scopes.set("application-detail", () => ({
+    liveControls.scopes.set("deployment-workspace", () => ({
       target: "deployment_one",
-      tab: "logs",
+      tab: "deployments",
+      facts: { section: "logs" },
     }));
     const args = {
       page: "plugins",
@@ -448,7 +551,7 @@ describe("插件页面导航的授权目标", () => {
     await navigateAutomationPage({ page, target: "asset_one" }, workspacePages, () => {});
     expect(details).toHaveBeenCalledWith("asset_one");
     expect(fetchJson).toHaveBeenCalledWith(
-      page === "domains" ? "secrets/domains" : "secrets/assets",
+      page === "domains" ? "secrets/domains?view=asset" : "secrets/assets",
     );
     vi.mocked(router.navigate).mockClear();
     await expect(

@@ -15,6 +15,9 @@ import (
 func (s *Service) pluginBusiness(ctx context.Context, c Client, call Call) (any, error) {
 	a := call.Args
 	target := a["target"]
+	if call.Name == "plugin_asset_read" {
+		return s.runtime.PluginAsset(ctx, target)
+	}
 	if call.Name == "plugin_packages" {
 		if target != "plugins" {
 			return nil, errors.New("AUTOMATION_TARGET_INVALID")
@@ -42,6 +45,10 @@ func (s *Service) pluginBusiness(ctx context.Context, c Client, call Call) (any,
 			return nil, errors.New("AUTOMATION_TARGET_INVALID")
 		}
 		task, err = s.runtime.ImportPluginPackage(ctx, bytes.NewReader(archive))
+	case "plugin_enable_package":
+		task, err = s.runtime.ChangePluginPackage(ctx, target, "enable")
+	case "plugin_disable_package":
+		task, err = s.runtime.ChangePluginPackage(ctx, target, "disable")
 	case "plugin_remove_package":
 		task, err = s.runtime.RemovePluginPackage(ctx, target)
 	default:
@@ -59,7 +66,10 @@ func (s *Service) pluginBusiness(ctx context.Context, c Client, call Call) (any,
 				return nil, errors.New("AUTOMATION_ARGUMENT_INVALID")
 			}
 		}
-		task, err = s.runtime.RequestPluginOperation(ctx, target, input)
+		if err = s.authorizeRelated(ctx, c, assetCalls(input.HostBindings)); err != nil {
+			return nil, err
+		}
+		task, err = s.runtime.RequestPluginOperation(s.withPluginTargets(ctx, c), target, input)
 	}
 	if err != nil {
 		return nil, err
@@ -68,4 +78,27 @@ func (s *Service) pluginBusiness(ctx context.Context, c Client, call Call) (any,
 		return nil, err
 	}
 	return s.runtime.GetOperationRun(ctx, task.ID)
+}
+
+func assetCalls(bindings []plugins.HostBinding) []Call {
+	var calls []Call
+	for _, b := range bindings {
+		if b.AssetID != "" {
+			calls = append(calls, Call{Name: "plugin_asset_read", Args: map[string]string{"target": b.AssetKind + ":" + b.AssetID}})
+		}
+	}
+	return calls
+}
+
+func (s *Service) withPluginTargets(ctx context.Context, c Client) context.Context {
+	return application.WithPluginTargetCheck(ctx, func(targets []string, invocationServer string) error {
+		var related []Call
+		for _, target := range targets {
+			related = append(related, Call{Name: "plugin_asset_read", Args: map[string]string{"target": target}})
+		}
+		if invocationServer != "" {
+			related = append(related, Call{Name: "plugin_invoke", Args: map[string]string{"target": invocationServer}})
+		}
+		return s.authorizeRelated(ctx, c, related)
+	})
 }

@@ -17,6 +17,7 @@ import (
 
 type Object = map[string]any
 type Policy struct {
+	Assets       map[string]Object        `json:"assets,omitempty"`
 	InstanceID   string                   `json:"instanceId"`
 	PluginID     string                   `json:"pluginId"`
 	Permissions  []string                 `json:"permissions"`
@@ -69,6 +70,15 @@ func (h *Host) Call(method string, input Request) (Object, error) {
 		return nil, errors.New("PLUGIN_HOST_BINDING_DENIED")
 	}
 	switch method {
+	case "host.asset.read":
+		if capability.Kind != "asset-read" || len(input.Value) != 0 {
+			break
+		}
+		asset := policy.Assets[binding.Name]
+		if asset == nil || asset["id"] != binding.AssetID {
+			break
+		}
+		return Object{"assetKind": binding.AssetKind, "asset": asset}, nil
 	case "host.secret.read":
 		if capability.Kind != "secret-read" {
 			break

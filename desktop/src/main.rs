@@ -33,13 +33,14 @@ struct Children {
     window_key: String,
 }
 
+#[tauri_runtime_cef::cef_entry_point]
 fn main() {
+    #[cfg(target_os = "macos")]
+    let signals = capture_shutdown_signals();
     let app = tauri::Builder::default()
+        .runtime(tauri_runtime_cef::Cef::default())
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.show();
-                let _ = window.set_focus();
-            }
+            focus_main(app);
         }))
         .invoke_handler(tauri::generate_handler![
             external_url::open_external_url,
@@ -48,10 +49,23 @@ fn main() {
             network_settings::save_network_proxy_settings,
             webview_reload::reload_webview,
         ])
-        .setup(|app| {
+        .setup(move |app| {
+            #[cfg(target_os = "macos")]
+            restore_shutdown_signals(signals)?;
             let handle = app.handle().clone();
             let paths = paths::Paths::resolve(&handle)
                 .map_err(|error| std::io::Error::other(format!("路径解析失败：{error}")))?;
+            // Tauri 将 devUrl 视为本地来源，开发版主窗口不会命中正式版的远程页面授权。
+            if paths.dev {
+                app.add_capability(
+                    tauri::ipc::CapabilityBuilder::new("dev-main-desktop")
+                        .window("main")
+                        .permission("allow-reload-webview")
+                        .permission("allow-open-external-url")
+                        .permission("allow-network-proxy-settings")
+                        .permission("allow-save-network-proxy-settings"),
+                )?;
+            }
             let network_proxy = Arc::new(network_settings::NetworkProxy::default());
             network_proxy
                 .initialize(&paths.state_dir)
@@ -93,7 +107,11 @@ fn main() {
                         .map_err(|error| std::io::Error::other(error.to_string()))?,
                 ),
             )
-            .title("iQuji Ops")
+            .title(if paths.dev {
+                "iQuji Ops Dev"
+            } else {
+                "iQuji Ops"
+            })
             .inner_size(1440.0, 960.0)
             .min_inner_size(1100.0, 760.0)
             .resizable(true)
@@ -118,11 +136,14 @@ fn main() {
                     .decorations(true)
                     .title_bar_style(tauri::TitleBarStyle::Overlay)
                     .hidden_title(true)
-                    .traffic_light_position(tauri::LogicalPosition::new(18.0, 24.0));
+                    // CEF 将第二个参数加到原生按钮高度上，增量 30pt 使灯心落在 56pt 顶栏中线。
+                    .traffic_light_position(tauri::LogicalPosition::new(20.0, 30.0));
             }
 
-            let window = window_builder.build()?;
-            window.show()?;
+            if let Err(error) = window_builder.build().and_then(|window| window.show()) {
+                tauri::async_runtime::block_on(stop_runtime(&handle));
+                return Err(error.into());
+            }
             emit("info", "window_ready", "桌面窗口已就绪", None);
             monitor(handle.clone());
             install_signal_shutdown(handle);
@@ -140,14 +161,22 @@ fn main() {
     });
 
     app.run(|app, event| {
+        #[cfg(target_os = "macos")]
+        if let RunEvent::Reopen { .. } = event {
+            focus_main(app);
+        }
         if let RunEvent::Exit = event {
             // macOS 的系统退出请求可直接进入 Exit，须在返回系统前等待侧车释放状态锁。
-            app.state::<Children>()
-                .shutting_down
-                .store(true, Ordering::SeqCst);
             tauri::async_runtime::block_on(stop_runtime(app));
         }
     });
+}
+
+fn focus_main(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
 }
 
 fn monitor(handle: tauri::AppHandle) {
@@ -172,6 +201,7 @@ fn monitor(handle: tauri::AppHandle) {
                     &format!("{label} 意外退出（{status}）"),
                     Some("SIDECAR_EXITED"),
                 );
+                stop_runtime(&handle).await;
                 handle.exit(1);
                 return;
             }
@@ -189,6 +219,7 @@ fn monitor(handle: tauri::AppHandle) {
                     &format!("{label} 意外退出（{status}）"),
                     Some("SIDECAR_EXITED"),
                 );
+                stop_runtime(&handle).await;
                 handle.exit(1);
                 return;
             }
@@ -199,6 +230,10 @@ fn monitor(handle: tauri::AppHandle) {
 async fn stop_runtime(handle: &tauri::AppHandle) {
     let state = handle.state::<Children>();
     let _restart = state.restart.lock().await;
+    // 信号处理与窗口退出可能同时到达，后到的调用需等前一次清理结束。
+    if state.shutting_down.swap(true, Ordering::SeqCst) {
+        return;
+    }
     {
         let mut worker = state.worker.lock().await;
         runtime::stop(&mut worker, "worker", WORKER_STOP_GRACE).await;
@@ -237,6 +272,30 @@ pub(crate) async fn restart_runtime(handle: &tauri::AppHandle) -> Result<(), Str
     Ok(())
 }
 
+// macOS 上 CEF 初始化时接管终止信号。Tokio 会串联已有处理器，须先恢复宿主原有的处理器，
+// 避免 Chromium 在 Go 侧车完成清理前直接退出进程。
+#[cfg(target_os = "macos")]
+fn capture_shutdown_signals() -> [(libc::c_int, libc::sigaction); 2] {
+    [libc::SIGTERM, libc::SIGINT].map(|signal| {
+        let mut action = std::mem::MaybeUninit::uninit();
+        // 传入空的新处理器只读取当前配置，成功后内核才写入完整的 sigaction。
+        let result = unsafe { libc::sigaction(signal, std::ptr::null(), action.as_mut_ptr()) };
+        assert_eq!(result, 0, "无法读取退出信号处理器");
+        (signal, unsafe { action.assume_init() })
+    })
+}
+
+#[cfg(target_os = "macos")]
+fn restore_shutdown_signals(signals: [(libc::c_int, libc::sigaction); 2]) -> std::io::Result<()> {
+    for (signal, action) in signals {
+        // 两个处理器均取自本进程，且与读取时的信号一一对应。
+        if unsafe { libc::sigaction(signal, &action, std::ptr::null_mut()) } != 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+    }
+    Ok(())
+}
+
 fn install_signal_shutdown(handle: tauri::AppHandle) {
     tauri::async_runtime::spawn(async move {
         #[cfg(unix)]
@@ -266,6 +325,8 @@ fn install_signal_shutdown(handle: tauri::AppHandle) {
             let _ = tokio::signal::ctrl_c().await;
         }
         emit("info", "shutdown", "已收到关闭信号", None);
+        // CEF 收到终止信号时可能先结束事件循环，不能只依赖 Exit 回调。
+        stop_runtime(&handle).await;
         handle.exit(0);
     });
 }

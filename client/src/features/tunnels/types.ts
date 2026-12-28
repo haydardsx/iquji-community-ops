@@ -21,7 +21,6 @@ export type FrpTunnelRun = {
   serverId?: string;
   gatewayServerId?: string;
   status: string;
-  legacyIngress?: boolean;
   frpsBindPort?: number;
   containerName?: string;
   remoteDir?: string;

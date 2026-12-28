@@ -1,8 +1,8 @@
 import { IqujiButton, IqujiPopover } from "@iquji-community/web-component";
-import { IqujiIcon } from "@iquji-community/web-icons";
 import { useState } from "react";
 import { useI18n } from "@/shared/i18n";
 import { OperationActivityDot } from "@/shared/operations/activity";
+import { OpsIcon as IqujiIcon } from "@/shared/ui/ops-icon";
 
 export type PluginOption = { id: string; label: string; description: string };
 export function PluginSwitcher({
@@ -27,6 +27,7 @@ export function PluginSwitcher({
         trigger={
           <IqujiButton
             compact
+            disabled={options.length === 0}
             variant="ghost"
             className="ops-plugin-switch-trigger"
             aria-label={t("pluginWorkspace.switch")}

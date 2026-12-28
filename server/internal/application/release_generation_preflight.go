@@ -33,23 +33,31 @@ func (r *Runtime) generationRemotePreflight(ctx context.Context, state domain.St
 	}
 	defer manager.client.Close()
 	previous := objectSlice(generation["previousServices"])
+	appID := stringValue(plan["applicationId"])
+	single := configuredRuntimeKind(plan) == runtimeKindDocker
+	current := objectMapFromAny(objectMapFromAny(findObject(state.Applications, appID)["deploymentGenerations"])["current"])
+	if len(previous) == 0 && len(current) == 0 {
+		return nil
+	}
 	required := map[string]float64{}
 	for _, candidate := range objectSlice(generation["services"]) {
 		old := findObjectBy(previous, "slotKey", stringValue(candidate["slotKey"]))
 		if old == nil {
 			return errors.New("APPLICATION_GENERATION_BASE_REQUIRED")
 		}
-		found, err := inspectContainerService(ctx, manager, stringValue(old["serviceName"]), stringValue(plan["applicationId"]), stringValue(old["slotKey"]))
+		found, err := inspectGenerationResource(ctx, manager, single, appID, old)
 		if err != nil {
 			return err
 		}
-		if found == nil {
+		if found.id == "" || single && !found.running {
 			return errors.New("APPLICATION_GENERATION_BASE_REQUIRED")
 		}
-		old["serviceId"] = found["ID"]
+		if id := stringValue(current["id"]); id != "" && id != found.releaseID {
+			return errors.New("APPLICATION_GENERATION_OWNERSHIP_MISMATCH")
+		}
+		old["serviceId"] = found.id
 		// 旧服务带独占挂载时，即使草稿已删掉卷，也不能声称可并存。
-		template := objectMapFromAny(objectMapFromAny(found["Spec"])["TaskTemplate"])
-		if len(objectSlice(objectMapFromAny(template["ContainerSpec"])["Mounts"])) > 0 {
+		if found.mounted {
 			return errors.New("APPLICATION_CONTINUOUS_VOLUME_UNSUPPORTED")
 		}
 		sourceID := stringValue(old["serverId"])
@@ -57,7 +65,10 @@ func (r *Runtime) generationRemotePreflight(ctx context.Context, state domain.St
 		if err != nil {
 			return err
 		}
-		command := "ids=$(docker ps -q --filter " + shellQuote("label=com.docker.swarm.service.id="+stringValue(found["ID"])) + "); test -n \"$ids\"; docker stats --no-stream --format '{{json .}}' $ids"
+		command := "docker stats --no-stream --format '{{json .}}' " + shellQuote(found.id)
+		if !single {
+			command = "ids=$(docker ps -q --filter " + shellQuote("label=com.docker.swarm.service.id="+found.id) + "); test -n \"$ids\" && docker stats --no-stream --format '{{json .}}' $ids"
+		}
 		output, err := peer.call(ctx, command, nil, "APPLICATION_CAPACITY_QUERY_FAILED")
 		_ = peer.client.Close()
 		if err != nil {

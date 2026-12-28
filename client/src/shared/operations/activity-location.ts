@@ -1,3 +1,4 @@
+import { bundledWorkspaces } from "@/features/plugins/workspace-registry";
 import type { OperationActivityItem } from "./activity";
 
 /** 使用公开归属定位，部署身份与应用资产身份不能互换。定位本身不确认已读。 */
@@ -8,38 +9,69 @@ export function operationActivityLocation(item: OperationActivityItem) {
   if (scope.navigation === "application-templates") return { to: "/application-templates", search };
   if (scope.category === "plugins")
     return { to: "/plugins", search: { ...search, drawer: "packages" } };
-  const pluginId = scope.pluginId || (scope.tunnelId ? "iquops-frps" : "");
+  const pluginId =
+    scope.pluginId ||
+    (scope.tunnelId ? bundledWorkspaces.find((item) => item.kind === "tunnels")?.id : "");
   if (pluginId) {
     search.pluginId = pluginId;
+    const workspace = bundledWorkspaces.find((item) => item.id === pluginId);
+    if (!workspace) {
+      search.tab = "extension";
+      if (scope.instanceId) search.instanceId = scope.instanceId;
+      if (serverId) search.serverId = serverId;
+      return { to: "/plugins", search };
+    }
     if (scope.targetKind === "certificate_account") {
       search.tab = "accounts";
       search.accountId = scope.targetId || "";
+    } else if (
+      workspace.kind === "access" &&
+      (scope.targetKind === "gateway_route" || item.targetKind === "gateway_route")
+    ) {
+      search.tab = "access";
+      search.section = "applications";
+      search.routeId = scope.targetId || item.targetId;
+      if (serverId) search.serverId = serverId;
     } else if (scope.tunnelId) {
+      if (serverId) search.serverId = serverId;
       search.tab = "tunnels";
       search.tunnelId = scope.tunnelId;
-    } else if (scope.applicationId) {
+    } else if (scope.applicationId && workspace.kind === "deployments") {
       search.deploymentId = scope.applicationId;
       if (scope.assetApplicationId) search.applicationId = scope.assetApplicationId;
       if (scope.projectId) search.projectId = scope.projectId;
-      search.tab = pluginId === "iquops-tinyslb" ? "access" : "deployments";
-      search.section = pluginId === "iquops-tinyslb" ? "applications" : "source";
+      search.tab = "deployments";
+      search.section = "source";
     } else if (scope.certificateId || scope.targetKind === "certificate") {
+      if (serverId) search.serverId = serverId;
       search.tab = "certificates";
       search.certificateId = scope.certificateId || scope.targetId || "";
       if (scope.domainId) search.domainId = scope.domainId;
     } else if (scope.domainId || scope.targetKind === "domain") {
-      search.tab = pluginId === "iquops-tinyslb" ? "access" : "certificates";
-      search.section = pluginId === "iquops-tinyslb" ? "redirects" : "certificates";
+      if (serverId) search.serverId = serverId;
+      search.tab = workspace?.kind === "access" ? "access" : "certificates";
+      search.section = workspace?.kind === "access" ? "redirects" : "certificates";
       search.domainId = scope.domainId || scope.targetId || "";
     } else {
-      search.drawer = "install";
+      search.tab = workspace.tabs[0];
       if (serverId) search.serverId = serverId;
       if (scope.instanceId) search.instanceId = scope.instanceId;
-      if (pluginId === "iquops-tinyslb" && item.action.includes("traefik_gateway"))
-        search.tab = "cluster";
     }
     return { to: "/plugins", search };
   }
+  if (scope.navigation === "servers" && scope.section === "server-runtime")
+    return {
+      to: "/servers",
+      search: {
+        ...search,
+        tab: "runtime",
+        resource:
+          item.action.includes("swarm") || item.action === "rebuild_docker_swarm"
+            ? "swarm"
+            : "docker",
+        serverId: serverId ?? "",
+      },
+    };
   if (scope.navigation === "servers") {
     if (serverId) search.serverId = serverId;
     return { to: "/servers", search };
@@ -57,5 +89,15 @@ export function operationActivityLocation(item: OperationActivityItem) {
 }
 
 export function isPluginInfrastructureActivity(item: OperationActivityItem) {
-  return operationActivityLocation(item).search.drawer === "install";
+  const scope = item.scope;
+  return (
+    operationActivityLocation(item).search.drawer === "install" ||
+    Boolean(
+      scope.instanceId &&
+        scope.pluginId &&
+        scope.targetKind === "server" &&
+        !scope.certificateId &&
+        item.targetKind !== "certificate",
+    )
+  );
 }

@@ -9,8 +9,9 @@ const supplemental = (name: string) =>
   fs.readFileSync(path.join(desktop, "license-sources", name), "utf8").trim();
 const index = new NoticeIndex();
 const remotePluginBinaries = ["amd64", "arm64"].flatMap((arch) =>
-  ["plugin-host", "health-plugin", "cert-plugin", "tinyslb"].map((name) =>
-    `iquops-${name}-linux-${arch}`),
+  ["plugin-host", "health-plugin", "cert-plugin", "tinyslb"].map(
+    (name) => `iquops-${name}-linux-${arch}`,
+  ),
 );
 
 function command(program: string, args: string[], cwd = desktop, env = process.env) {
@@ -30,7 +31,9 @@ function goNotices() {
   const runtime = path.join(desktop, "runtime");
   const suffix = process.env.TAURI_ENV_PLATFORM === "windows" ? ".exe" : "";
   const binaries = [
-    ...["frpc", "iquops-server", "iquops-worker", "iquops-mcp"].map((name) => path.join(runtime, name + suffix)),
+    ...["frpc", "iquops-server", "iquops-worker", "iquops-mcp"].map((name) =>
+      path.join(runtime, name + suffix),
+    ),
     ...remotePluginBinaries.map((name) => path.join(runtime, name)),
     ...["amd64", "arm64"].map((arch) => path.join(agent, "iquops-monitoring-agent-linux-" + arch)),
   ];
@@ -129,10 +132,21 @@ function rustNotices() {
     if (p.license_file)
       notices.push(fs.readFileSync(path.resolve(directory, p.license_file), "utf8").trim());
     if (!notices.length) {
-      // 此版本的两个 crate 只在上游仓库根目录提供 MIT 正文。
-      if (["webview2-com@0.38.2", "webview2-com-sys@0.38.2"].includes(id))
-        notices.push(supplemental("webview2-rs-MIT.txt"));
-      if (id === "alloc-stdlib@0.2.4") notices.push(supplemental("alloc-stdlib-BSD.txt"));
+      // CEF 运行时与 tauri 同仓发布，运行时 crate 未单独附带仓库的许可正文。
+      if (p.name === "tauri-runtime-cef") {
+        const tauri = [...packages.values()].find((item) => item.name === "tauri");
+        if (!tauri || tauri.repository !== p.repository) throw new Error("未识别到 Tauri 许可来源");
+        notices.push(...licenseTexts(path.dirname(tauri.manifest_path)));
+      }
+      if (p.repository === "https://github.com/tauri-apps/cef-rs")
+        notices.push(supplemental("cef-rs-MIT.txt"));
+      if (id === "selectors@0.41.0") {
+        notices.push(
+          supplemental("MPL-2.0.txt"),
+          `源码：https://crates.io/api/v1/crates/${p.name}/${p.version}/download`,
+        );
+      }
+      if (id === "alloc-stdlib@0.3.0") notices.push(supplemental("alloc-stdlib-BSD.txt"));
       if (id === "dlopen2@0.8.2") notices.push(supplemental("dlopen2-MIT.txt"));
       if (p.repository === "https://github.com/madsmtm/objc2") {
         notices.push(
@@ -153,9 +167,11 @@ function rustNotices() {
         ...licenseTexts(path.join(directory, "aws-lc/third_party/fiat")),
       );
     }
-    // Windows 静态链接的 WebView2 Loader 随微软 SDK 使用独立的再分发许可。
-    if (id === "webview2-com-sys@0.38.2" && target.includes("windows"))
-      notices.push(supplemental("WebView2-SDK-LICENSE.txt"));
+    // cef-rs 以构建元数据标识随包 CEF 版本，两者各有独立许可。
+    if (p.name === "cef") {
+      const version = p.version.split("+")[1] ?? p.version;
+      index.add("cef@" + version, [supplemental("cef-BSD.txt")]);
+    }
     index.add("cargo:" + id, notices);
   }
 }
@@ -164,19 +180,30 @@ function checkRuntimeResources() {
   const runtime = path.join(desktop, "runtime");
   const suffix = process.env.TAURI_ENV_PLATFORM === "windows" ? ".exe" : "";
   const files = new Set([
-    "frpc" + suffix, "iquops-server" + suffix, "iquops-worker" + suffix, "iquops-mcp" + suffix,
-    "frpc-LICENSE", "third-party-notices.json", "jenkins-plugins.tar",
+    "frpc" + suffix,
+    "iquops-server" + suffix,
+    "iquops-worker" + suffix,
+    "iquops-mcp" + suffix,
+    "frpc-LICENSE",
+    "third-party-notices.json",
+    "jenkins-plugins.tar",
+    "cef-credits.html",
     ...remotePluginBinaries,
   ]);
   for (const entry of fs.readdirSync(runtime, { withFileTypes: true })) {
     if (!entry.isFile() || !files.has(entry.name)) throw new Error("桌面运行时包含未声明资源");
   }
+  if (!fs.statSync(path.join(runtime, "cef-credits.html")).size)
+    throw new Error("缺少 CEF 随附的 Chromium 组件声明");
 }
 
 function jenkinsNotices() {
   type Notice = { files: string[]; source: string; copyright?: string };
   const catalog: Record<string, Notice> = JSON.parse(supplemental("jenkins/NOTICE.json"));
-  const lock = fs.readFileSync(path.join(root, "server/resources/runtime/managed/jenkins/plugins.lock"), "utf8");
+  const lock = fs.readFileSync(
+    path.join(root, "server/resources/runtime/managed/jenkins/plugins.lock"),
+    "utf8",
+  );
   for (const entry of lock.trim().split(/\r?\n/)) {
     const [id, version] = entry.split(":");
     const component = id + "@" + version;

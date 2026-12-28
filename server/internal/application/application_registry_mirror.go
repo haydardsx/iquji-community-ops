@@ -102,7 +102,7 @@ func snapshotNodePullMirrors(state domain.State, config domain.Object) (domain.O
 		if !strings.HasPrefix(registryRepository(stringValue(source["image"])), "docker.io/") {
 			return result, nil
 		}
-		for _, svc := range objectSlice(objectMapFromAny(config["swarmRuntime"])["services"]) {
+		for _, svc := range objectSlice(config["services"]) {
 			nodes = append(nodes, stringValue(svc["serverId"]))
 		}
 	} else {

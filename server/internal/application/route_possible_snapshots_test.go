@@ -41,14 +41,4 @@ func TestRouteFailureSnapshotsKeepDomainRuleAndPortPairs(t *testing.T) {
 	if err != nil || len(applied) != 1 || applied[0].domain["name"] != "desired.example.test" || applied[0].rule["path"] != "/desired" {
 		t.Fatal("发布探测使用了旧快照")
 	}
-	state := domain.EmptyState()
-	state.Routes = []domain.Object{route}
-	for _, snapshot := range []domain.Object{old, pending} {
-		if err := rejectConflictingRoute(state, domain.Object{"id": "another"}, objectSlice(snapshot["domains"]), objectSlice(snapshot["rules"])); err == nil {
-			t.Fatal("冲突检查遗漏故障快照")
-		}
-	}
-	if err := rejectConflictingRoute(state, domain.Object{"id": "another"}, objectSlice(old["domains"]), objectSlice(pending["rules"])); err != nil {
-		t.Fatal("冲突检查混用了两个快照的组合")
-	}
 }

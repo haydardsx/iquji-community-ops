@@ -1,11 +1,11 @@
 import {
+  IqujiDropdownMenu,
   IqujiEmptyState,
   IqujiIconButton,
   IqujiInput,
   IqujiLoadingState,
 } from "@iquji-community/web-component";
 import { IqujiConfirmDialog } from "@iquji-community/web-component/patterns";
-import { IqujiIcon } from "@iquji-community/web-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouter, useSearch } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
@@ -13,14 +13,16 @@ import { WorkspaceSidebar } from "@/app/shell";
 import { workspacePages } from "@/contracts/pages";
 import type { Project } from "@/contracts/types";
 import { ApplicationDialog } from "@/features/projects/ApplicationDialog";
-import { deleteProject, fetchProjects, fetchWorkspace } from "@/features/projects/api";
+import { deleteProject, fetchProjectApplications, fetchProjects } from "@/features/projects/api";
 import { ProjectDetail } from "@/features/projects/ProjectDetail";
 import { ProjectDialog } from "@/features/projects/ProjectDialog";
 import { ProjectTree } from "@/features/projects/ProjectTree";
 import { errorMessage } from "@/shared/api/client";
 import { useAutomationOpener, useAutomationScope } from "@/shared/desktop/automation-controls";
 import { useI18n } from "@/shared/i18n";
+import { noteGuideFormOpen } from "@/shared/tutorial/action-guide-state";
 import { markTutorialProjectOpen } from "@/shared/tutorial/controller";
+import { OpsIcon as IqujiIcon } from "@/shared/ui/ops-icon";
 import { RequestErrorNotice } from "@/shared/ui/request-error-notice";
 import { ScopeMasterPanel } from "@/shared/ui/ScopeMasterPanel";
 import { useOperationError, useOperationNotice } from "@/shared/ui/use-operation-feedback";
@@ -40,10 +42,9 @@ export function ProjectsPage() {
   const projects = useQuery({ queryKey: ["projects"], queryFn: fetchProjects });
   const selected = projects.data?.items.find((item) => item.id === search.projectId) ?? null;
   const workspace = useQuery({
-    queryKey: ["project-workspace", search.projectId],
-    queryFn: () => fetchWorkspace(search.projectId ?? ""),
+    queryKey: ["project-applications", search.projectId],
+    queryFn: () => fetchProjectApplications(search.projectId ?? ""),
     enabled: Boolean(search.projectId),
-    refetchInterval: 5000,
   });
 
   // 默认定位到第一个项目
@@ -54,8 +55,7 @@ export function ProjectsPage() {
       !projects.data?.items.length
     )
       return;
-    const hasValidSelected = projects.data.items.some((item) => item.id === search.projectId);
-    if (!hasValidSelected) {
+    if (!search.projectId && !search.applicationId) {
       const firstProject = projects.data.items[0];
       void navigate({
         replace: true,
@@ -67,20 +67,26 @@ export function ProjectsPage() {
         }),
       });
     }
-  }, [projects.isLoading, projects.data?.items, search.projectId, navigate, route]);
+  }, [
+    projects.isLoading,
+    projects.data?.items,
+    search.projectId,
+    search.applicationId,
+    navigate,
+    route,
+  ]);
 
   // 选定项目后，如果尚未选定应用，默认选中该项目下的第一个应用
   useEffect(() => {
     if (
       route.latestLocation.pathname !== workspacePages.projects.path ||
       workspace.isLoading ||
-      !workspace.data?.applications.length ||
+      !workspace.data?.items.length ||
       (search.projectView === "overview" && !search.applicationId)
     )
       return;
-    const currentApps = workspace.data.applications;
-    const hasValidApp = currentApps.some((app) => app.id === search.applicationId);
-    if (!hasValidApp) {
+    const currentApps = workspace.data.items;
+    if (!search.applicationId) {
       const firstApp = currentApps[0];
       void navigate({
         replace: true,
@@ -93,7 +99,7 @@ export function ProjectsPage() {
     }
   }, [
     workspace.isLoading,
-    workspace.data?.applications,
+    workspace.data?.items,
     search.applicationId,
     search.projectView,
     navigate,
@@ -172,17 +178,29 @@ export function ProjectsPage() {
           title={t("projects.title")}
           count={filtered.length}
           action={
-            <IqujiIconButton
-              compact
-              data-ops-guide-open="project.create"
-              data-ops-tutorial="project-create.open"
-              label={t("projects.newProject")}
-              icon={<IqujiIcon decorative name="plus" />}
-              onClick={() => {
-                markTutorialProjectOpen();
-                setActionProject(null);
-                setDialog("create");
-              }}
+            <IqujiDropdownMenu
+              ariaLabel={t("common.actions")}
+              trigger={
+                <IqujiIconButton
+                  compact
+                  label={t("common.actions")}
+                  data-ops-tutorial="project-create.open"
+                  data-ops-guide-menu="project.create"
+                  icon={<IqujiIcon decorative name="more" />}
+                />
+              }
+              items={[
+                {
+                  key: "new-project",
+                  label: t("projects.newProject"),
+                  onSelect: () => {
+                    markTutorialProjectOpen();
+                    noteGuideFormOpen("project.create");
+                    setActionProject(null);
+                    setDialog("create");
+                  },
+                },
+              ]}
             />
           }
           search={
@@ -211,18 +229,6 @@ export function ProjectsPage() {
               projects={filtered}
               selectedProjectId={search.projectId}
               selectedApplicationId={search.applicationId}
-              onSelectProject={(projectId) =>
-                void navigate({
-                  search: (old) => ({
-                    ...old,
-                    projectId,
-                    projectView: "overview",
-                    applicationId: undefined,
-                    projectTab: "applications",
-                    appSearch: "",
-                  }),
-                })
-              }
               onSelectApplication={(projectId, applicationId) =>
                 void navigate({
                   search: (old) => ({
@@ -254,7 +260,7 @@ export function ProjectsPage() {
       <div className="ops-workbench__center">
         {search.projectId ? (
           <ProjectDetail
-            workspace={workspace.data}
+            workspace={{ project: selected, applications: workspace.data?.items ?? [] }}
             loading={workspace.isLoading}
             error={workspace.error}
             onChanged={() => void refresh()}
@@ -268,10 +274,6 @@ export function ProjectsPage() {
                   applicationTab: "source",
                 }),
               })
-            }
-            applicationTab={search.applicationTab}
-            onApplicationTabChange={(applicationTab) =>
-              void navigate({ replace: true, search: (old) => ({ ...old, applicationTab }) })
             }
             search={search.appSearch}
             onSearchChange={(appSearch) =>

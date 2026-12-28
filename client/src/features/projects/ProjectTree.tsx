@@ -5,20 +5,18 @@ import {
   IqujiSkeleton,
   IqujiTree,
 } from "@iquji-community/web-component";
-import { IqujiIcon } from "@iquji-community/web-icons";
 import { useQueries } from "@tanstack/react-query";
 import { useState } from "react";
 import type { Application, Project } from "@/contracts/types";
 import { useI18n } from "@/shared/i18n";
 import { OperationActivityDot } from "@/shared/operations/activity";
 import { noteGuideFormOpen } from "@/shared/tutorial/action-guide-state";
-import { ApplicationInputStatus } from "./ApplicationInputStatus";
+import { OpsIcon as IqujiIcon } from "@/shared/ui/ops-icon";
 import { fetchProjectApplications } from "./api";
 
 type ProjectNode = {
   id: string;
   label: string;
-  status?: Application["inputStatus"];
 } & (
   | {
       kind: "project";
@@ -31,17 +29,10 @@ type ProjectNode = {
   | { kind: "application"; application: Application }
 );
 
-function projectStatus(applications: Application[]) {
-  return (["unavailable", "rebuild", "restart"] as const).find((status) =>
-    applications.some((app) => app.inputStatus === status),
-  );
-}
-
 export function ProjectTree({
   projects,
   selectedProjectId,
   selectedApplicationId,
-  onSelectProject,
   onSelectApplication,
   onCreateApplication,
   onEditProject,
@@ -50,7 +41,6 @@ export function ProjectTree({
   projects: Project[];
   selectedProjectId?: string;
   selectedApplicationId?: string;
-  onSelectProject: (projectId: string) => void;
   onSelectApplication: (projectId: string, applicationId: string) => void;
   onCreateApplication: (projectId: string) => void;
   onEditProject: (project: Project) => void;
@@ -77,13 +67,11 @@ export function ProjectTree({
       count: query.data?.items.length ?? project.applicationIds?.length ?? 0,
       loading: query.isLoading,
       failed: query.isError,
-      status: projectStatus(apps),
       children: apps.map((application) => ({
         kind: "application",
         id: `app:${application.id}`,
         label: application.name,
         application,
-        status: application.inputStatus,
       })),
     };
   });
@@ -94,7 +82,8 @@ export function ProjectTree({
       for (const child of item.children) nodes.set(child.id, child);
     }
   }
-  const selected = selectedApplicationId ? `app:${selectedApplicationId}` : selectedProjectId;
+  // 项目只是分组标题，具体应用才是可进入的工作区目标。
+  const selected = selectedApplicationId ? `app:${selectedApplicationId}` : undefined;
 
   return (
     <IqujiTree<ProjectNode>
@@ -119,15 +108,15 @@ export function ProjectTree({
       }}
       onSelectedIdsChange={([id]) => {
         const node = nodes.get(id);
-        if (node?.kind === "project") {
-          if (collapsed.has(id)) {
-            const next = new Set(collapsed);
-            next.delete(id);
-            setCollapsed(next);
-          }
-          onSelectProject(id);
-        } else if (node) {
+        // 点击、回车和空格共用选择回调，方向键与箭头的展开事件由树组件处理。
+        if (node?.kind === "application") {
           onSelectApplication(node.application.projectId, node.application.id);
+        } else if (node?.children.length) {
+          setCollapsed((previous) => {
+            const next = new Set(previous);
+            if (!next.delete(id)) next.add(id);
+            return next;
+          });
         }
       }}
       renderIcon={(node) => (
@@ -135,7 +124,6 @@ export function ProjectTree({
       )}
       renderActions={(node) => (
         <>
-          <ApplicationInputStatus status={node.status} />
           {node.kind === "application" ? (
             <OperationActivityDot
               scope={{ assetApplicationId: node.application.id, navigation: "projects" }}

@@ -32,6 +32,19 @@ func jenkinsDomainInUse(state domain.State, domainID, exceptServer string) bool 
 	return false
 }
 
+// 读取、排队和执行都只接受构建机本机的入口，改绑时同时核对待回收的绑定。
+func checkJenkinsAccessTargets(server domain.Object) error {
+	for _, binding := range domain.JenkinsAccessSnapshots(server) {
+		if binding["gatewayServerId"] != server["id"] {
+			return errors.New("JENKINS_ACCESS_LOCAL_GATEWAY_REQUIRED")
+		}
+		if stringValue(binding["gatewayInstanceId"]) == "" {
+			return errors.New("GATEWAY_INSTANCE_CHANGED")
+		}
+	}
+	return nil
+}
+
 func (r *Runtime) JenkinsAccess(ctx context.Context, id string) (domain.Object, error) {
 	state, err := r.Store.LoadState(ctx)
 	if err != nil {
@@ -40,6 +53,9 @@ func (r *Runtime) JenkinsAccess(ctx context.Context, id string) (domain.Object, 
 	server := findObject(state.Servers, id)
 	if server == nil {
 		return nil, errors.New("SERVER_NOT_FOUND")
+	}
+	if err := checkJenkinsAccessTargets(server); err != nil {
+		return nil, err
 	}
 	health := objectMapFromAny(server["health"])
 	metrics := serverRuntimeMetrics(server)
@@ -72,6 +88,9 @@ func (r *Runtime) CreateJenkinsAccess(ctx context.Context, id string, input Jenk
 		server := findObject(state.Servers, id)
 		if server == nil {
 			return errors.New("SERVER_NOT_FOUND")
+		}
+		if err := checkJenkinsAccessTargets(server); err != nil {
+			return err
 		}
 		if old := objectMapFromAny(objectMapFromAny(server["jenkinsAccess"])["applied"]); len(old) > 0 {
 			task.Payload["previousBinding"] = domain.Object{"domainId": old["domainId"], "gatewayServerId": old["gatewayServerId"]}

@@ -150,6 +150,18 @@ func TestTaskCreationAndTransitionsAreGuarded(t *testing.T) {
 
 func TestCreateTaskUsesServerConfirmationPolicy(t *testing.T) {
 	runtime, store, ctx := newTaskTestRuntime(t)
+	if err := store.MutateState(ctx, func(s *domain.State) error {
+		gateway := domain.Object{"id": "gateway", "pluginId": "iquops-tinyslb", "serverId": "server", "packageId": "iquops-tinyslb@1.0.0", "status": "running", "config": domain.Object{"driver": "traefik"}, "health": domain.Object{"status": "healthy"}}
+		s.Servers = []domain.Object{{"id": "server", "tinyslbSocket": pluginRemoteRoot(gateway) + "/rpc/plugin.sock"}}
+		s.PluginInstances = []domain.Object{gateway, {"id": "signer", "pluginId": "iquops-cert", "serverId": "server", "status": "running", "permissions": []string{"certificate-request"}}}
+		s.Domains = []domain.Object{{"id": "domain", "name": "app.example.test", "serverIds": []string{"server"}}}
+		s.Ingresses = []domain.Object{{"id": "entry", "serverIds": []string{"server"}}}
+		s.Resolvers = []domain.Object{{"id": "resolver", "ingressId": "entry"}}
+		s.Certificates = []domain.Object{{"id": "danger_2", "resolverId": "resolver", "challengeType": "http-01", "domains": []string{"app.example.test"}, "signingPluginInstanceId": "signer", "issuer": "acme"}}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
 	for index, action := range []string{"request_jenkins_release", "REQUEST_JENKINS_RELEASE", "verify_certificate"} {
 		task, err := runtime.CreateTask(ctx, action, "policy_target", fmt.Sprintf("danger_%d", index), action, nil)
 		if err != nil {

@@ -8,15 +8,15 @@ import (
 )
 
 func TestReleasePlanRuntimeConfigKeepsSnapshotBuildServerAndTargets(t *testing.T) {
-	releasePlan := domain.Object{
+	releasePlan := domain.Object{"runtimeKind": "swarm",
 		"id": "rel_1", "applicationId": "app_1", "buildServerId": "srv_build",
 		"deploymentManagerServerId": "srv_gateway",
-		"buildSnapshot": domain.Object{
+		"buildSnapshot": domain.Object{"runtimeKind": "swarm",
 			"buildServerId": "srv_build",
-			"swarmRuntime": domain.Object{"services": []domain.Object{
+			"services": []domain.Object{
 				{"serverId": "srv_worker_b"},
 				{"serverId": "srv_worker_a"},
-			}},
+			},
 		},
 	}
 

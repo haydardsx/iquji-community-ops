@@ -8,15 +8,13 @@ import type {
   OperationRun,
   Page,
   Project,
-  ProjectWorkspace,
-  RouteInput,
-  RouteRow,
 } from "@/contracts/types";
 import { fetchJson } from "@/shared/api/client";
-import { deploymentSchema, operationSchema, routeSchema } from "./schemas";
+import { deploymentSchema, operationSchema } from "./schemas";
 
 const availability = z.enum(["available", "not_deployed", "unavailable"]);
 const runtimeSchema = z.object({
+  runtimeKind: z.enum(["docker", "swarm"]).optional(),
   availability,
   unavailableReason: z.string().optional(),
   status: z.enum(["running", "stopped", "degraded", "not_deployed", "unknown"]),
@@ -30,6 +28,8 @@ const runtimeSchema = z.object({
       expectedReplicas: z.number(),
       desiredReplicas: z.number(),
       runningReplicas: z.number(),
+      healthStatus: z.string().optional(),
+      startedAt: z.string().optional(),
       ports: z
         .array(
           z.object({
@@ -65,7 +65,7 @@ const logsSchema = z.object({
       id: z.string(),
       message: z.string(),
       timestamp: z.string().optional(),
-      source: z.enum(["swarm", "application"]),
+      source: z.enum(["docker", "swarm", "application"]),
       serviceSlotKey: z.string(),
     }),
   ),
@@ -73,13 +73,6 @@ const logsSchema = z.object({
 export const fetchProjects = () => fetchJson<Page<Project>>("projects");
 export const fetchProjectApplications = (projectId: string) =>
   fetchJson<Page<Application>>(`projects/${projectId}/applications`);
-export const fetchWorkspace = async (id: string): Promise<ProjectWorkspace> => {
-  const [workspace, assets] = await Promise.all([
-    fetchJson<ProjectWorkspace>(`projects/${id}/workspace`),
-    fetchProjectApplications(id),
-  ]);
-  return { ...workspace, applications: assets.items };
-};
 export const createProject = (input: { name: string; description: string }) =>
   fetchJson<Project>("projects", { method: "POST", body: input });
 export const updateProject = (id: string, input: { name: string; description: string }) =>
@@ -100,6 +93,7 @@ const templatesSchema = z.object({
             pluginId: z.string(),
             version: z.string(),
             role: z.enum(["runtime", "gateway", "build"]),
+            action: z.string().optional(),
             config: z.record(z.string(), z.unknown()).optional(),
             permissions: z.array(z.string()).optional(),
           }),
@@ -160,68 +154,25 @@ export const runApplicationAction = async (
   id: string,
   action: "start" | "stop" | "restart" | "uninstall",
   requestKey?: string,
+  serviceSlotKey?: string,
 ): Promise<OperationRun> =>
   operationSchema.parse(
     await fetchJson(`deployments/${id}/${action}`, {
       method: "POST",
       ...(requestKey ? { requestKey } : {}),
-      body: {},
+      body: serviceSlotKey ? { serviceSlotKey } : {},
     }),
   );
-export const createRoute = async (id: string, input: RouteInput): Promise<RouteRow> =>
-  routeSchema.parse(await fetchJson(`deployments/${id}/routes`, { method: "POST", body: input }));
-export const updateRoute = async (
-  id: string,
-  routeId: string,
-  input: RouteInput,
-): Promise<RouteRow> =>
-  routeSchema.parse(
-    await fetchJson(`deployments/${id}/routes/${routeId}`, {
-      method: "PUT",
-      body: input,
-    }),
-  );
-export const deleteRoute = async (
-  id: string,
-  routeId: string,
-  requestKey?: string,
-): Promise<OperationRun> =>
-  operationSchema.parse(
-    await fetchJson(`deployments/${id}/routes/${routeId}`, {
-      method: "DELETE",
-      requestKey,
-    }),
-  );
-export const publishRoute = async (
-  id: string,
-  routeId: string,
-  requestKey?: string,
-): Promise<OperationRun> =>
-  operationSchema.parse(
-    await fetchJson(`deployments/${id}/routes/${routeId}/publish`, {
-      method: "POST",
-      ...(requestKey ? { requestKey } : {}),
-      body: {},
-    }),
-  );
-export const disableRoute = async (
-  id: string,
-  routeId: string,
-  requestKey?: string,
-): Promise<OperationRun> =>
-  operationSchema.parse(
-    await fetchJson(`deployments/${id}/routes/${routeId}/status`, {
-      method: "PATCH",
-      ...(requestKey ? { requestKey } : {}),
-      body: { disabled: true },
-    }),
-  );
-
+export type QualificationPhase = "build" | "service" | "swarm";
 export function fetchDeploymentEligibility(
-  applicationId: string,
-  deploymentManagerServerId: string,
+  deploymentId: string,
+  phase: QualificationPhase,
+  runtimeKind: "docker" | "swarm",
+  managerId?: string,
 ) {
+  const params = new URLSearchParams({ phase, runtimeKind });
+  if (phase === "swarm" && managerId) params.set("deploymentManagerServerId", managerId);
   return fetchJson<DeploymentEligibility>(
-    `deployments/${encodeURIComponent(applicationId)}/deployment-eligibility?deploymentManagerServerId=${encodeURIComponent(deploymentManagerServerId)}`,
+    `deployments/${encodeURIComponent(deploymentId)}/deployment-eligibility?${params}`,
   );
 }

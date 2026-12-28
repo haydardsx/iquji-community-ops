@@ -1,8 +1,8 @@
 import { IqujiButton } from "@iquji-community/web-component";
-import { IqujiIcon } from "@iquji-community/web-icons";
 import { type ReactNode, useState } from "react";
 import type { Domain } from "@/contracts/types";
 import { useI18n } from "@/shared/i18n";
+import { OpsIcon as IqujiIcon } from "@/shared/ui/ops-icon";
 import {
   buildDomainTree,
   type DomainTreeNode,

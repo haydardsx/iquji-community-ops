@@ -13,12 +13,12 @@ import {
   type IqujiDataTableColumn,
 } from "@iquji-community/web-component/data-table";
 import { IqujiConfirmDialog } from "@iquji-community/web-component/patterns";
-import { IqujiIcon } from "@iquji-community/web-icons";
 import { type UseQueryResult, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { errorMessage, operationErrorMessage } from "@/shared/api/client";
 import { openExternalUrl } from "@/shared/desktop/external-url";
 import { useI18n } from "@/shared/i18n";
+import { OpsIcon as IqujiIcon } from "@/shared/ui/ops-icon";
 import { RequestErrorNotice } from "@/shared/ui/request-error-notice";
 import { clearTunnelProbeHits, type fetchTunnelProbeHits, fetchTunnelProbeStatus } from "./api";
 import { TunnelProbeDetailDrawer } from "./TunnelProbeDetailDrawer";
@@ -190,13 +190,13 @@ export function TunnelProbeTab({
         <header className="ops-probe-header">
           <div className="ops-probe-header__lead">
             <span className="ops-probe-header__icon" data-enabled={listenerEnabled}>
-              <IqujiIcon decorative name="radar" size={18} />
+              <IqujiIcon decorative name="radar" size={15} />
             </span>
             <div className="ops-probe-header__copy">
               <div className="ops-probe-header__title-row">
                 <h2 className="ops-probe-header__title">{t("tunnels.probePanelTitle")}</h2>
                 <span className="ops-probe-header__count">
-                  {t("tunnels.probeCountBadge", { count: allHits.length })}
+                  {t("tunnels.probeCountBadge", { count: probes.data?.total ?? allHits.length })}
                 </span>
               </div>
               <p className="ops-probe-header__desc">{t("tunnels.probePanelDesc")}</p>
@@ -219,7 +219,10 @@ export function TunnelProbeTab({
                 onClick={() => void handleCopyEndpoint()}
                 variant="ghost"
               />
-              <IqujiBadge tone={listenerEnabled ? "success" : "warning"}>
+              <IqujiBadge
+                className="ops-tunnel-status"
+                tone={listenerEnabled ? "success" : "warning"}
+              >
                 {listenerEnabled ? t("tunnels.probeListening") : t("tunnels.probeNotEnabled")}
               </IqujiBadge>
             </div>
@@ -240,7 +243,7 @@ export function TunnelProbeTab({
               disabled={allHits.length === 0 || clear.isPending}
               iconStart={<IqujiIcon decorative name="trash" size={13} />}
               onClick={() => setConfirmClear(true)}
-              variant="ghost"
+              variant="secondary"
             >
               {t("tunnels.probeClear")}
             </IqujiButton>
@@ -305,7 +308,7 @@ export function TunnelProbeTab({
           ) : filtered.length === 0 ? (
             <div className="ops-probe-empty">
               <span className="ops-probe-empty__icon">
-                <IqujiIcon decorative name={hasActiveFilter ? "search" : "radar"} size={22} />
+                <IqujiIcon decorative name={hasActiveFilter ? "search" : "radar"} size={18} />
               </span>
               <h3 className="ops-probe-empty__title">
                 {hasActiveFilter

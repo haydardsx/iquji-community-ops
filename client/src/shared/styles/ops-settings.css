@@ -1,57 +1,3 @@
-/* 软件设置分组与主题卡片。 */
-
-.ops-theme-cards-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--iquji-density-space-2);
-  padding: var(--iquji-density-space-3);
-}
-
-.ops-theme-card {
-  flex-direction: column;
-  min-width: 0;
-  padding: var(--iquji-density-space-2);
-}
-
-.ops-theme-card-preview {
-  display: flex;
-  overflow: hidden;
-  width: 100%;
-  aspect-ratio: 16 / 9;
-  border-radius: var(--iquji-radius-control);
-  border: 1px solid var(--iquji-color-border-strong);
-}
-
-.ops-theme-card[aria-pressed="true"] {
-  color: var(--iquji-color-accent);
-  background: var(--iquji-color-accent-soft);
-  border-color: currentColor;
-}
-
-.ops-theme-sample {
-  display: grid;
-  align-content: center;
-  gap: var(--iquji-density-space-2);
-  padding: 8%;
-  flex: 1;
-  background: var(--iquji-color-surface);
-}
-
-.ops-theme-sample > span {
-  height: var(--iquji-space-1);
-  border-radius: var(--iquji-radius-control);
-  background: var(--iquji-color-border-strong);
-}
-
-.ops-theme-sample > span:first-child {
-  width: 60%;
-  background: var(--iquji-color-muted);
-}
-
-.ops-theme-sample > span:last-child {
-  width: 80%;
-}
-
 /* 窗口提供可用空间，导航分栏与窄屏换行由 Shared 设置布局负责。 */
 .ops-settings-fullscreen-container {
   display: grid;
@@ -75,7 +21,7 @@
   align-items: center;
   background: transparent;
   border: none;
-  border-radius: var(--iquji-radius-control);
+  border-radius: var(--iquji-radius-sm);
   color: var(--iquji-color-muted);
   cursor: pointer;
   display: inline-flex;
@@ -155,30 +101,6 @@
   color: var(--iquji-color-text);
   font-size: var(--iquji-font-size-body-sm);
   font-weight: 600;
-}
-
-.ops-settings-value-copy {
-  align-items: center;
-  display: inline-flex;
-  gap: var(--iquji-space-2);
-  justify-content: flex-end;
-  max-width: 100%;
-  min-width: 0;
-}
-
-.ops-settings-value-copy.is-multiline {
-  align-items: flex-start;
-}
-
-.ops-settings-value-code {
-  color: var(--iquji-color-text);
-  font-family: var(--iquji-font-mono);
-  font-size: var(--iquji-font-size-caption);
-  line-height: var(--iquji-line-height-caption);
-  min-width: 0;
-  overflow-wrap: anywhere;
-  text-align: right;
-  word-break: break-word;
 }
 
 .ops-settings-banner-slot,

@@ -24,7 +24,7 @@
   justify-content: center;
   width: 64px;
   height: 64px;
-  border-radius: var(--iquji-radius-panel);
+  border-radius: var(--iquji-radius-lg);
   background: var(--iquji-color-accent-soft);
   color: var(--iquji-color-accent);
 }

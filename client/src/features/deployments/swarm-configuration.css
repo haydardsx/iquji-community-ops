@@ -1,0 +1,98 @@
+.ops-swarm-editor .ops-deployment-setup__choices {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.ops-swarm-editor .ops-deployment-setup__choices > * {
+  min-width: 0;
+}
+
+.ops-swarm-editor .ops-deployment-setup__actions {
+  flex-wrap: wrap;
+}
+
+.ops-swarm-editor .ops-deployment-setup__actions > span {
+  margin-inline-end: auto;
+  color: var(--iquji-color-muted);
+  font-size: 13px;
+}
+
+.ops-swarm-check {
+  padding: 14px;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--iquji-color-muted);
+  line-height: 1.5;
+}
+
+.ops-swarm-check__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 10px;
+}
+
+.ops-swarm-check__title strong {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--iquji-color-text);
+}
+
+.ops-swarm-check__status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--iquji-color-warning-text);
+}
+
+.ops-swarm-check__status > svg {
+  flex: none;
+}
+
+.ops-swarm-check[data-ready="true"] .ops-swarm-check__status {
+  color: var(--iquji-color-positive-text);
+}
+
+.ops-swarm-check[data-checking] .ops-swarm-check__status {
+  color: var(--iquji-color-muted);
+}
+
+.ops-swarm-check .ops-deploy-node__actions {
+  margin-block-start: auto;
+  padding: 0;
+}
+
+.ops-swarm-replica {
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 14px;
+  gap: 10px;
+}
+
+.ops-swarm-replica .ops-deployment-setup__copy {
+  flex-basis: 100px;
+}
+
+.ops-swarm-replica__control {
+  display: flex;
+  flex: 0 1 128px;
+  gap: 3px;
+  align-items: center;
+  min-width: 0;
+}
+
+.ops-swarm-replica__control .iquji-input {
+  min-width: 0;
+  padding-inline: 4px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  appearance: textfield;
+}
+
+.ops-swarm-replica__control .iquji-input::-webkit-inner-spin-button,
+.ops-swarm-replica__control .iquji-input::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}

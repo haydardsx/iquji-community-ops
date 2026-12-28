@@ -8,43 +8,144 @@ export const pluginActionSchema = z.object({
   readOnly: z.boolean().optional(),
   inputSchema: z.record(z.unknown()),
 });
-export const pluginHomeCardSchema = z.object({
-  id: z.string().min(1),
-  title: z.string().min(1),
-  description: z.string().optional(),
-  defaultSize: z.enum(["small", "medium", "large"]).default("small"),
-  action: z.string().min(1),
-});
-export const pluginHomeCardSummarySchema = z.object({
-  id: z.string().min(1),
-  owner: z.literal("plugin"),
-  pluginId: z.string().min(1),
-  title: z.string().min(1),
-  description: z.string().optional(),
-  defaultSize: z.enum(["small", "medium", "large"]),
-  status: z.enum(["ready", "warning", "error", "unavailable"]),
-  metric: z.object({ value: z.string(), label: z.string() }).optional(),
-  summary: z.string().optional(),
-  target: z.object({ page: z.literal("plugins"), search: z.record(z.string()) }).optional(),
-  items: z.array(
-    z.object({
-      id: z.string(),
-      label: z.string(),
-      secondary: z.string().optional(),
-      status: z.string().optional(),
-      target: z.object({ page: z.literal("plugins"), search: z.record(z.string()) }).optional(),
+const homeCardSize = z.enum(["small", "medium", "large"]);
+const allowedSizes = z
+  .array(homeCardSize)
+  .min(1)
+  .max(3)
+  .refine((sizes) => new Set(sizes).size === sizes.length)
+  .optional();
+function validHomeSize(card: {
+  defaultSize: z.infer<typeof homeCardSize>;
+  allowedSizes?: z.infer<typeof homeCardSize>[];
+}) {
+  return !card.allowedSizes || card.allowedSizes.includes(card.defaultSize);
+}
+export const pluginHomeCardSchema = z
+  .object({
+    id: z.string().min(1),
+    title: z.string().min(1),
+    description: z.string().optional(),
+    defaultSize: homeCardSize.default("small"),
+    allowedSizes,
+    action: z.string().min(1),
+  })
+  .refine(validHomeSize);
+const pluginHomeVisualSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("sparkline"),
+    points: z.array(z.number().finite()).min(2).max(24),
+    label: z.string().max(80).optional(),
+  }),
+  z.object({
+    kind: z.literal("bars"),
+    points: z.array(z.number().finite().nonnegative()).min(1).max(24),
+    max: z.number().finite().positive().optional(),
+    label: z.string().max(80).optional(),
+  }),
+  z.object({
+    kind: z.literal("progress"),
+    value: z.number().finite().nonnegative(),
+    max: z.number().finite().positive(),
+    label: z.string().max(80).optional(),
+  }),
+]);
+const percent = z.number().finite().min(0).max(100).optional();
+export const homeResourceSchema = z
+  .object({
+    instanceId: z.string().min(1).max(120).optional(),
+    serverId: z.string().min(1).max(160),
+    serverName: z.string().min(1).max(160),
+    agentStatus: z.string().min(1).max(48),
+    sampleStatus: z.enum(["fresh", "stale", "unknown"]),
+    cpuPercent: percent,
+    memoryPercent: percent,
+    diskPercent: percent,
+    networkReceivedBytes: z.number().finite().nonnegative().optional(),
+    networkSentBytes: z.number().finite().nonnegative().optional(),
+  })
+  .strict();
+export type HomeResource = z.infer<typeof homeResourceSchema>;
+const homeTarget = z
+  .object({
+    page: z.literal("plugins"),
+    search: z
+      .record(z.string().max(160))
+      .refine((search) =>
+        Object.keys(search).every((key) =>
+          [
+            "pluginId",
+            "instanceId",
+            "projectId",
+            "deploymentId",
+            "section",
+            "serverId",
+            "tab",
+            "tunnelId",
+          ].includes(key),
+        ),
+      ),
+  })
+  .strict();
+export const pluginHomeCardSummarySchema = z
+  .object({
+    id: z.string().min(1),
+    owner: z.literal("plugin"),
+    pluginId: z.string().min(1),
+    title: z.string().min(1),
+    description: z.string().optional(),
+    defaultSize: homeCardSize,
+    allowedSizes,
+    status: z.enum(["ready", "warning", "error", "unavailable"]),
+    metric: z.object({ value: z.string(), label: z.string() }).optional(),
+    summary: z.string().optional(),
+    visual: pluginHomeVisualSchema.optional(),
+    resources: z.array(homeResourceSchema).max(24).optional(),
+    target: homeTarget.optional(),
+    items: z
+      .array(
+        z.object({
+          id: z.string().min(1),
+          label: z.string().min(1),
+          secondary: z.string().optional(),
+          status: z.string().optional(),
+          target: homeTarget.optional(),
+        }),
+      )
+      .max(5),
+  })
+  .refine(validHomeSize)
+  .refine(
+    (card) =>
+      card.id.startsWith(`plugin.${card.pluginId}.`) && card.id.length > card.pluginId.length + 8,
+  )
+  .refine((card) => new Set(card.items.map((item) => item.id)).size === card.items.length)
+  .refine((card) =>
+    [card.target, ...card.items.map((item) => item.target)].every(
+      (target) => !target || target.search.pluginId === card.pluginId,
+    ),
+  );
+export const pluginHomeCardsSchema = z.object({
+  items: z.array(z.unknown()).transform((items) =>
+    items.flatMap((item) => {
+      const card = pluginHomeCardSummarySchema.safeParse(item);
+      return card.success ? [card.data] : [];
     }),
   ),
-});
-export const pluginHomeCardsSchema = z.object({
-  items: z.array(pluginHomeCardSummarySchema),
   total: z.number(),
 });
 export const pluginHostBindingSchema = z.object({
+  assetKind: z.enum(["project", "application", "server", "domain"]).optional(),
+  assetId: z.string().optional(),
+  objectId: z.string().optional(),
   name: z.string(),
   secretRef: z.string().optional(),
 });
 export const pluginManifestSchema = z.object({
+  workspace: z
+    .object({ title: z.string().min(1).max(120), description: z.string().max(300).optional() })
+    .optional(),
+  templateAction: z.string().optional(),
   id: z.string(),
   name: z.string(),
   version: z.string(),
@@ -55,7 +156,7 @@ export const pluginManifestSchema = z.object({
     .array(
       z.object({
         name: z.string(),
-        kind: z.enum(["secret-read", "instance-query", "configuration"]),
+        kind: z.enum(["secret-read", "instance-query", "configuration", "asset-read"]),
         permission: z.string(),
         schema: z.record(z.unknown()).optional(),
       }),
@@ -71,26 +172,42 @@ export const pluginManifestSchema = z.object({
         beforeVersion: z.string().optional(),
       }),
     )
-    .optional(),
+    .nullish(),
   configSchema: z.record(z.unknown()),
   actions: z.array(pluginActionSchema),
   homeCards: z.array(pluginHomeCardSchema).optional(),
   frontend: z.string().optional(),
   reversible: z.boolean(),
 });
+const count = z.number().int().nonnegative();
 export const pluginPackageSchema = z.object({
+  removalImpact: z
+    .object({
+      instances: count,
+      runningInstances: count,
+      dependents: count,
+      activeTasks: count,
+      references: count,
+      environments: count,
+      canDisable: z.boolean(),
+      canRemove: z.boolean(),
+    })
+    .optional(),
+  choice: z.enum(["disabled", "removed"]).optional(),
   id: z.string(),
   manifest: pluginManifestSchema,
   builtin: z.boolean(),
   digest: z.string(),
 });
 export const pluginInstanceSchema = z.object({
+  updatedAt: z.string().optional(),
   id: z.string(),
   serverId: z.string(),
   pluginId: z.string(),
   packageId: z.string(),
   version: z.string(),
   status: z.string(),
+  requiresReauthorization: z.boolean().optional(),
   canRetryInstall: z.boolean().optional(),
   config: z.preprocess((value) => (value === null ? {} : value), z.record(z.unknown()).default({})),
   hostBindings: z.array(pluginHostBindingSchema).nullable().optional(),

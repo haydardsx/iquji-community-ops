@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 )
 
@@ -73,6 +74,20 @@ func OpenGrants(dir string) (*Grants, error) {
 				}
 			}
 		}
+		// 旧的无目标接管授权不能推断具体服务器。仅撤下该项，保留同一客户端的其他明确授权。
+		before := len(item.Permissions)
+		droppedDirect := false
+		item.Permissions = slices.DeleteFunc(item.Permissions, func(p Permission) bool {
+			if p.Command != "server_deployment_adopt" || p.Targets == nil || len(p.Targets) > 0 || (p.Mode != ModeDirect && p.Mode != ModeGuide) {
+				return false
+			}
+			droppedDirect = droppedDirect || p.Mode == ModeDirect
+			return true
+		})
+		if droppedDirect {
+			item.Rules = slices.DeleteFunc(item.Rules, func(r Rule) bool { return r.Command == "server_deployment_adopt" })
+		}
+		changed = changed || before != len(item.Permissions)
 		client, err := makeClient(item.ID, item.Name, item.Permissions, item.Rules)
 		if err != nil {
 			return nil, err

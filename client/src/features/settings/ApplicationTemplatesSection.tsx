@@ -4,13 +4,11 @@ import {
   IqujiEmptyState,
   IqujiField,
   IqujiIconButton,
-  IqujiInput,
   IqujiLoadingState,
   IqujiSelect,
   IqujiTag,
 } from "@iquji-community/web-component";
-import { IqujiConfirmDialog, IqujiSettingsContent } from "@iquji-community/web-component/patterns";
-import { IqujiIcon } from "@iquji-community/web-icons";
+import { IqujiConfirmDialog } from "@iquji-community/web-component/patterns";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { type ApplicationTemplate, fetchApplicationTemplates } from "@/features/projects/api";
@@ -18,23 +16,26 @@ import { TemplateInstallDrawer } from "@/features/templates/TemplateInstallDrawe
 import { fetchJson } from "@/shared/api/client";
 import { useAutomationScope } from "@/shared/desktop/automation-controls";
 import { useI18n } from "@/shared/i18n";
+import { AssetListContent } from "@/shared/ui/asset-list-content";
 import { ExpandableFormDialog } from "@/shared/ui/expandable-form-dialog";
 import { FileSelector } from "@/shared/ui/file-selector";
+import { OpsIcon as IqujiIcon } from "@/shared/ui/ops-icon";
+import { RecordSnippet } from "@/shared/ui/record-snippet";
 import { useOperationError, useOperationNotice } from "@/shared/ui/use-operation-feedback";
 import {
   ApplicationTemplateDrawer,
   resolveTemplateIcon,
   type TemplateDraft,
 } from "./ApplicationTemplateDrawer";
-import { extractTemplateSummary, TemplateDetailDialog } from "./TemplateDetailDialog";
+import {
+  extractTemplateSummary,
+  TemplateDetailDialog,
+  TemplateSourceSummary,
+} from "./TemplateDetailDialog";
 import "./ApplicationTemplatesSection.css";
 
 const endpoint = "projects/application-templates";
 const queryKey = ["application-templates"];
-const emptyConfig = {
-  sourceConfig: { provider: "image", image: "" },
-  swarmRuntime: { ports: [] },
-};
 
 type Preview = { revision: string; count: number; conflicts: string[] };
 
@@ -61,7 +62,7 @@ export function ApplicationTemplatesSection() {
       id: item?.id ?? "",
       name: item?.name ?? "",
       description: item?.description ?? "",
-      config: JSON.stringify(item?.config ?? emptyConfig, null, 2),
+      config: JSON.stringify(item?.config ?? {}, null, 2),
       plugins: item?.plugins ?? [],
     });
 
@@ -154,7 +155,7 @@ export function ApplicationTemplatesSection() {
   }, [allItems, search]);
 
   const headerActions = (
-    <div className="ops-row">
+    <>
       <IqujiButton
         compact
         iconStart={<IqujiIcon name="hard-drive-download" decorative size={14} />}
@@ -166,7 +167,7 @@ export function ApplicationTemplatesSection() {
         }}
         variant="secondary"
       >
-        {t("templates.import")}
+        {t("templates.importAction")}
       </IqujiButton>
       <IqujiButton
         compact
@@ -184,38 +185,23 @@ export function ApplicationTemplatesSection() {
       >
         {t("common.add")}
       </IqujiButton>
-    </div>
+    </>
   );
 
   return (
-    <IqujiSettingsContent
-      actions={headerActions}
-      description={t("templates.description")}
+    <AssetListContent
       title={t("templates.title")}
+      count={
+        search.trim()
+          ? t("templates.filteredBadge", { filtered: filteredItems.length, total: allItems.length })
+          : t("templates.countBadge", { count: allItems.length })
+      }
+      search={search}
+      onSearch={setSearch}
+      placeholder={t("templates.search")}
+      searchHint={t("templates.searchPlaceholder")}
+      actions={headerActions}
     >
-      <div className="ops-templates-toolbar">
-        <div className="ops-templates-toolbar__search">
-          <IqujiInput
-            aria-label={t("templates.searchPlaceholder")}
-            onChange={(e) => setSearch(e.currentTarget.value)}
-            placeholder={t("templates.searchPlaceholder")}
-            value={search}
-          />
-        </div>
-        <div className="ops-templates-toolbar__stats">
-          {search.trim() ? (
-            <span>
-              {t("templates.filteredBadge", {
-                filtered: filteredItems.length,
-                total: allItems.length,
-              })}
-            </span>
-          ) : (
-            <span>{t("templates.countBadge", { count: allItems.length })}</span>
-          )}
-        </div>
-      </div>
-
       {catalog.isPending ? <IqujiLoadingState label={t("common.loading")} /> : null}
 
       {!catalog.isPending && allItems.length === 0 ? (
@@ -229,7 +215,7 @@ export function ApplicationTemplatesSection() {
             </IqujiButton>
           }
           body={t("templates.emptyCatalogDesc")}
-          icon={<IqujiIcon decorative name="boxes" size={32} />}
+          icon={<IqujiIcon decorative name="layout-dashboard" size={32} />}
           title={t("templates.emptyCatalog")}
         />
       ) : null}
@@ -263,7 +249,12 @@ export function ApplicationTemplatesSection() {
                     </div>
                     <div className="ops-template-card__titles">
                       <h3 className="ops-template-card__name">{item.name}</h3>
-                      <code className="ops-template-card__id">{item.id}</code>
+                      <RecordSnippet
+                        inline
+                        className="ops-template-card__id"
+                        value={item.id}
+                        label={t("templates.id")}
+                      />
                     </div>
                   </div>
                   <IqujiDropdownMenu
@@ -306,14 +297,11 @@ export function ApplicationTemplatesSection() {
                 </p>
 
                 <div className="ops-template-card__tags">
-                  {summary.sourceLabel ? (
-                    <IqujiTag
-                      size="sm"
-                      tone="neutral"
-                      iconStart={<IqujiIcon decorative name="container" size={11} />}
-                    >
-                      {summary.sourceLabel}
-                    </IqujiTag>
+                  {summary.source ? (
+                    <span className="ops-template-reference">
+                      <IqujiIcon decorative name="container" size={13} />
+                      <TemplateSourceSummary source={summary.source} />
+                    </span>
                   ) : null}
                   {summary.portsCount > 0 ? (
                     <IqujiTag size="sm" tone="neutral">
@@ -444,6 +432,6 @@ export function ApplicationTemplatesSection() {
         open={Boolean(deleted)}
         title={t("common.delete")}
       />
-    </IqujiSettingsContent>
+    </AssetListContent>
   );
 }

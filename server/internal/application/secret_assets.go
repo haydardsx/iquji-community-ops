@@ -76,6 +76,7 @@ func (r *Runtime) UpdateSecretAsset(ctx context.Context, id string, input domain
 
 // SecretAssetUsage 汇总一个凭据资产的引用位置，用于删除前影响说明与阻断判断。
 type SecretAssetUsage struct {
+	References           []domain.Object
 	Servers              []string
 	GitApplications      []string
 	RegistryApplications []string
@@ -88,17 +89,24 @@ func (u SecretAssetUsage) Blocking() bool {
 }
 
 func (u SecretAssetUsage) blockingCode() string {
+	if len(u.References) > 0 {
+		return "ASSET_REFERENCE_BLOCKED"
+	}
 	if len(u.RegistryApplications) > 0 {
 		return "SECRET_ASSET_REFERENCED_BY_REGISTRY"
 	}
 	if len(u.ApplicationVariables) > 0 {
 		return "SECRET_ASSET_REFERENCED_BY_APPLICATION_VARIABLE"
 	}
+	if len(u.GitApplications) > 0 || len(u.Servers) > 0 {
+		return "SECRET_ASSET_STILL_BOUND"
+	}
 	return ""
 }
 
 func (u SecretAssetUsage) Object() map[string]any {
 	result := map[string]any{
+		"references":           u.References,
 		"servers":              u.Servers,
 		"gitApplications":      u.GitApplications,
 		"applicationVariables": u.ApplicationVariables,
@@ -113,7 +121,7 @@ func (u SecretAssetUsage) Object() map[string]any {
 }
 
 func collectSecretAssetUsage(state domain.State, assetID string, secretRef string) SecretAssetUsage {
-	usage := SecretAssetUsage{Servers: []string{}, GitApplications: []string{}, ApplicationVariables: []string{}}
+	usage := SecretAssetUsage{References: blockingReferences(state, "secret_asset", assetID), Servers: []string{}, GitApplications: []string{}, ApplicationVariables: []string{}}
 	for _, server := range state.Servers {
 		if containsString(objectStringSlice(server["secretAssetIds"]), assetID) {
 			usage.Servers = append(usage.Servers, firstNonEmptyString(stringValue(server["name"]), stringValue(server["id"])))
@@ -122,13 +130,8 @@ func collectSecretAssetUsage(state domain.State, assetID string, secretRef strin
 	if secretRef != "" {
 		for _, account := range state.CertificateAccounts {
 			for _, binding := range pluginBindings(account["hostBindings"]) {
-				if binding.SecretRef == secretRef { usage.ApplicationVariables = append(usage.ApplicationVariables, "签发账户 "+stringValue(account["name"])) }
-			}
-		}
-		for _, instance := range state.PluginInstances {
-			for _, binding := range pluginBindings(instance["hostBindings"]) {
 				if binding.SecretRef == secretRef {
-					usage.ApplicationVariables = append(usage.ApplicationVariables, "插件 "+stringValue(instance["id"]))
+					usage.ApplicationVariables = append(usage.ApplicationVariables, "签发账户 "+stringValue(account["name"]))
 				}
 			}
 		}
@@ -185,7 +188,7 @@ func (r *Runtime) SecretAssetDeletePreview(ctx context.Context, assetID string) 
 	}, nil
 }
 
-// DeleteSecretAsset 解除可解绑引用、阻断运行期引用并同步清理秘密材料。
+// 删除前再次检查所有绑定。撤销绑定由持有方单独确认。
 func (r *Runtime) DeleteSecretAsset(ctx context.Context, assetID string) error {
 	state, err := r.Store.LoadState(ctx)
 	if err != nil {
@@ -198,6 +201,9 @@ func (r *Runtime) DeleteSecretAsset(ctx context.Context, assetID string) error {
 	secretRef := stringValue(asset["secretRef"])
 	usage := collectSecretAssetUsage(state, assetID, secretRef)
 	if usage.Blocking() {
+		if len(usage.References) > 0 {
+			return &AssetReferenceError{usage.References}
+		}
 		return errors.New(usage.blockingCode())
 	}
 	deleteRefs := objectStringSlice(asset["revisionSecretRefs"])
@@ -209,55 +215,17 @@ func (r *Runtime) DeleteSecretAsset(ctx context.Context, assetID string) error {
 		if current == nil {
 			return errors.New("SECRET_ASSET_NOT_FOUND")
 		}
-		if current["materialRef"] != asset["materialRef"] {
+		if stringValue(current["secretRef"]) != secretRef || current["materialRef"] != asset["materialRef"] || routeRevision(current["revisionSecretRefs"]) != routeRevision(asset["revisionSecretRefs"]) {
 			return errors.New("SECRET_ASSET_CHANGED")
 		}
 		if usage := collectSecretAssetUsage(*state, assetID, secretRef); usage.Blocking() {
+			if len(usage.References) > 0 {
+				return &AssetReferenceError{usage.References}
+			}
 			return errors.New(usage.blockingCode())
 		}
-		now := domain.Now()
-		for index := range state.SecretAssets {
-			if stringValue(state.SecretAssets[index]["id"]) != assetID {
-				continue
-			}
-			state.SecretAssets = append(state.SecretAssets[:index], state.SecretAssets[index+1:]...)
-			break
-		}
-		for index := range state.Servers {
-			ids := objectStringSlice(state.Servers[index]["secretAssetIds"])
-			if !containsString(ids, assetID) {
-				continue
-			}
-			next := make([]string, 0, len(ids))
-			for _, id := range ids {
-				if id != assetID {
-					next = append(next, id)
-				}
-			}
-			state.Servers[index]["secretAssetIds"] = next
-			state.Servers[index]["updatedAt"] = now
-		}
-		if secretRef != "" {
-			for index := range state.Applications {
-				source := objectMapFromAny(state.Applications[index]["sourceConfig"])
-				if stringValue(source["authSecretRef"]) != secretRef {
-					continue
-				}
-				delete(source, "authSecretRef")
-				state.Applications[index]["sourceConfig"] = source
-				state.Applications[index]["updatedAt"] = now
-			}
-			for index := range state.ApplicationDeploymentConfigs {
-				source := objectMapFromAny(state.ApplicationDeploymentConfigs[index]["sourceConfig"])
-				if stringValue(source["authSecretRef"]) != secretRef {
-					continue
-				}
-				delete(source, "authSecretRef")
-				state.ApplicationDeploymentConfigs[index]["sourceConfig"] = source
-				state.ApplicationDeploymentConfigs[index]["updatedAt"] = now
-			}
-		}
-		state.OperationLogs = append(state.OperationLogs, newOperationLog("delete_secret_assets", "secret_assets", assetID, "succeeded", "已删除凭据并清除绑定", ""))
+		state.SecretAssets = domain.DeleteObjectByID(state.SecretAssets, assetID)
+		state.OperationLogs = append(state.OperationLogs, newOperationLog("delete_secret_assets", "secret_assets", assetID, "succeeded", "已删除无绑定的凭据", ""))
 		return nil
 	})
 }

@@ -1,5 +1,5 @@
-import type { IqujiIconName } from "@iquji-community/web-icons";
 import type { ServerRuntimeMetrics } from "@/contracts/types";
+import type { IqujiIconName } from "@/shared/ui/ops-icon";
 import type { RuntimeCheck, ServerRuntimeComponent } from "./api";
 
 import { swarmIdentityVerified } from "./swarm-connection";
@@ -63,7 +63,7 @@ export function getRuntimeComponents(
       desc: metrics.frpsIdle
         ? metrics.frpsExternal
           ? (t?.("servers.frpsExternalIdle") ?? "未开启隧道，请在服务器上卸载 FRPS")
-          : (t?.("servers.frpsIdle") ?? "未开启隧道，请及时卸载 FRPS")
+          : (t?.("servers.frpsIdle") ?? "FRPS 已安装，暂无活动隧道")
         : (metrics.frpsImage ?? runtimeComponentPresentation(metrics, "frps", t).label),
       icon: "network",
     },
@@ -208,7 +208,7 @@ export function runtimeComponentPresentation(
   }
   if (component === "frps") {
     if (metrics.frpsIdle) {
-      return { label: t?.("servers.frpsIdleBadge") ?? "待卸载", tone: "danger" as const };
+      return { label: t?.("pluginPurpose.state.idle") ?? "待命", tone: "success" as const };
     }
     if (metrics.frpsInUse && metrics.frpsPresent) {
       return { label: t?.("servers.frpsInUse") ?? "隧道使用中", tone: "success" as const };

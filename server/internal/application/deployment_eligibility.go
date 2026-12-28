@@ -7,7 +7,22 @@ import (
 	"github.com/haydardsx/iquji-community-ops/server/internal/domain"
 )
 
-func (r *Runtime) ApplicationDeploymentEligibility(ctx context.Context, applicationID, managerID string) (domain.Object, error) {
+func (r *Runtime) ApplicationDeploymentEligibility(ctx context.Context, applicationID, phase, runtimeKind, managerID string) (domain.Object, error) {
+	if err := validateRuntimeKind(domain.Object{"runtimeKind": runtimeKind}); err != nil {
+		return nil, err
+	}
+	switch phase {
+	case "build", "service":
+		if managerID != "" {
+			return nil, errors.New("APPLICATION_DEPLOYMENT_CONFIG_INVALID")
+		}
+	case "swarm":
+		if runtimeKind != runtimeKindSwarm {
+			return nil, errors.New("APPLICATION_RUNTIME_KIND_INVALID")
+		}
+	default:
+		return nil, errors.New("APPLICATION_DEPLOYMENT_CONFIG_INVALID")
+	}
 	state, err := r.Store.LoadState(ctx)
 	if err != nil {
 		return nil, err
@@ -17,39 +32,118 @@ func (r *Runtime) ApplicationDeploymentEligibility(ctx context.Context, applicat
 		return nil, errors.New("APPLICATION_NOT_FOUND")
 	}
 	projectID := stringValue(application["projectId"])
-	managerChecks := managerRuntimeReadiness(state, managerID, projectID)
-	manager := findObject(state.Servers, managerID)
-	if err := validateDeploymentLocation(application, domain.Object{"deploymentManagerServerId": managerID}, stringValue(serverRuntimeMetrics(manager)["swarmClusterId"]), false); err != nil {
-		managerChecks = append(managerChecks, runtimeReadinessCheck{Code: err.Error(), Summary: "请先核对应用原部署位置并刷新运行状态"})
+	cluster := ""
+	if managerID != "" {
+		manager := findObject(state.Servers, managerID)
+		if manager == nil || !serverAvailableToProject(manager, projectID) {
+			return nil, errors.New("DEPLOYMENT_MANAGER_NOT_AVAILABLE_TO_PROJECT")
+		}
+		cluster = stringValue(serverRuntimeMetrics(manager)["swarmClusterId"])
 	}
 	servers := []domain.Object{}
 	for _, server := range state.Servers {
-		if !serverAvailableToProject(server, projectID) {
-			continue
+		if serverAvailableToProject(server, projectID) {
+			servers = append(servers, deploymentServerEligibility(state, projectID, server, phase, runtimeKind, managerID))
 		}
-		serverID := stringValue(server["id"])
-		checks := append([]runtimeReadinessCheck{}, managerChecks...)
-		checks = append(checks, deploymentServerReadiness(state, serverID, managerID, projectID)...)
-		reasons := []domain.Object{}
-		seen := map[string]bool{}
-		for _, check := range checks {
-			if check.Passed || seen[check.Code] {
-				continue
-			}
-			seen[check.Code] = true
+	}
+	return domain.Object{"deploymentManagerServerId": managerID, "deploymentClusterId": cluster, "servers": servers}, nil
+}
+
+// 构建、服务只检查各自需要的能力。管理节点未选定时单独检查各候选节点的管理角色。
+func deploymentServerEligibility(state domain.State, projectID string, server domain.Object, phase, kind, managerID string) domain.Object {
+	id := stringValue(server["id"])
+	metrics := serverRuntimeMetrics(server)
+	instance, plugin := deploymentInstanceReadiness(state, id, phase == "build")
+	checks := []runtimeReadinessCheck{}
+	switch phase {
+	case "build":
+		checks = buildRuntimeReadiness(state, id, projectID, domain.Object{"runtimeKind": kind}, instance, plugin)
+	case "service":
+		checks = append(dockerRuntimeServerReadiness(state, id, id, projectID), plugin)
+	case "swarm":
+		checks = append(checks, plugin)
+		if managerID == "" || managerID == id {
+			checks = append(checks, managerRuntimeReadiness(state, id, projectID)...)
+		} else {
+			checks = append(checks, deploymentServerReadiness(state, id, managerID, projectID)...)
+		}
+	}
+	reasons := []domain.Object{}
+	for _, check := range checks {
+		if !check.Passed {
 			reasons = append(reasons, domain.Object{"code": check.Code, "message": check.Summary})
 		}
-		metrics := serverRuntimeMetrics(server)
-		servers = append(servers, domain.Object{
-			"serverId": serverID, "eligible": len(reasons) == 0, "reasons": reasons,
-			"clusterId": stringValue(metrics["swarmClusterId"]), "role": stringValue(metrics["swarmRole"]),
-		})
 	}
-	return domain.Object{
-		"deploymentManagerServerId": managerID,
-		"deploymentClusterId":       stringValue(serverRuntimeMetrics(findObject(state.Servers, managerID))["swarmClusterId"]),
-		"servers":                   servers,
-	}, nil
+	item := domain.Object{"serverId": id, "eligible": len(reasons) == 0, "reasons": reasons, "clusterId": stringValue(metrics["swarmClusterId"]), "role": stringValue(metrics["swarmRole"])}
+	if instance != nil {
+		item["instanceId"] = stringValue(instance["id"])
+	}
+	switch {
+	case len(reasons) == 0:
+	case metrics["ssh"] != true:
+		item["action"] = "probe"
+	case metrics["docker"] != true:
+		item["action"], item["installed"] = "docker", metrics["dockerStatus"] == "unavailable"
+	case plugin.Code == "DEPLOYMENT_PLUGIN_BUILD_ROLE_REQUIRED":
+		item["action"], item["installed"] = "build", false
+	case !plugin.Passed:
+		item["action"], item["installed"] = "instance", instance != nil
+	case phase == "build":
+		item["action"], item["installed"] = "build", metrics["jenkinsStatus"] != "missing"
+	case phase == "swarm":
+		item["action"] = "swarm"
+	}
+	return item
+}
+
+// 在保存事务中只复核本次选择。服务保存无须 Swarm 就绪，发布前另行复核集群身份。
+func validateDeploymentSelection(state domain.State, application, config, input domain.Object) error {
+	projectID := stringValue(application["projectId"])
+	kind := configuredRuntimeKind(config)
+	validate := func(id, phase string) error {
+		server := findObject(state.Servers, id)
+		if server == nil || !serverAvailableToProject(server, projectID) {
+			return errors.New("APPLICATION_SERVER_NOT_AVAILABLE_TO_PROJECT")
+		}
+		item := deploymentServerEligibility(state, projectID, server, phase, kind, "")
+		if reasons := objectSlice(item["reasons"]); len(reasons) > 0 {
+			return errors.New(stringValue(reasons[0]["code"]))
+		}
+		return nil
+	}
+	_, sourceChanged := input["sourceConfig"]
+	_, buildChanged := input["buildServerId"]
+	if buildChanged || sourceChanged && objectMapFromAny(config["sourceConfig"])["provider"] == "git" {
+		if buildID := stringValue(config["buildServerId"]); buildID != "" {
+			if err := validate(buildID, "build"); err != nil {
+				return err
+			}
+		} else if objectMapFromAny(config["sourceConfig"])["provider"] == "git" {
+			return errors.New("BUILD_SERVER_REQUIRED")
+		}
+	}
+	if _, changed := input["services"]; changed {
+		services := objectSlice(config["services"])
+		if len(services) == 0 {
+			return errors.New("APPLICATION_SERVICE_CONFIG_INVALID")
+		}
+		for _, service := range services {
+			if stringValue(service["serverId"]) == "" {
+				return errors.New("APPLICATION_DEPLOYMENT_NODE_REQUIRED")
+			}
+		}
+		for _, id := range serviceServerIDs(config) {
+			if err := validate(id, "service"); err != nil {
+				return err
+			}
+		}
+	}
+	if _, changed := input["deploymentManagerServerId"]; changed {
+		if manager := stringValue(config["deploymentManagerServerId"]); manager != "" {
+			return validate(manager, "service")
+		}
+	}
+	return nil
 }
 
 func managerRuntimeReadiness(state domain.State, managerID, projectID string) []runtimeReadinessCheck {

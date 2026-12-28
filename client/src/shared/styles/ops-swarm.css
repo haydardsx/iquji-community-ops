@@ -107,7 +107,7 @@
 .ops-swarm-zone-bar__pill {
   background: var(--iquji-color-surface-raised, #ffffff);
   border: 1px solid var(--iquji-color-border);
-  border-radius: var(--iquji-radius-pill, 999px);
+  border-radius: var(--iquji-radius-pill);
   color: var(--iquji-color-muted);
   font-family: var(--iquji-font-mono, monospace);
   font-size: var(--iquji-font-size-micro);
@@ -221,12 +221,11 @@
   color: var(--iquji-color-muted);
 }
 
-.ops-node-id-tag {
-  color: var(--iquji-color-muted);
-  font-family: var(--iquji-font-mono, monospace);
-}
-
+.ops-node-server-ip,
+.ops-node-hostname-tag,
 .ops-node-id-group {
+  max-width: 100%;
+  min-width: 0;
   align-items: center;
   display: inline-flex;
   gap: 4px;
@@ -273,10 +272,12 @@ button.ops-node-link-btn {
   align-items: center;
   background: var(--iquji-color-surface-muted);
   border: 1px solid var(--iquji-color-border);
-  border-radius: var(--iquji-radius-sm, 4px);
+  border-radius: var(--iquji-radius-sm);
   display: inline-flex;
+  flex-wrap: wrap;
   font-size: var(--iquji-font-size-micro);
   gap: 4px;
+  max-width: 100%;
   padding: 2px 6px;
 }
 
@@ -289,6 +290,7 @@ button.ops-node-link-btn {
 }
 
 .ops-node-task-chip__name {
+  overflow-wrap: anywhere;
   color: var(--iquji-color-text);
   font-weight: 500;
 }
@@ -344,25 +346,12 @@ button.ops-node-link-btn {
 }
 
 .ops-service-id-sub {
+  align-items: center;
+  display: inline-flex;
+  gap: var(--iquji-space-1);
   color: var(--iquji-color-muted);
   font-family: var(--iquji-font-mono, monospace);
   font-size: var(--iquji-font-size-micro);
-}
-
-.ops-service-image-cell {
-  align-items: center;
-  display: flex;
-  gap: 6px;
-}
-
-.ops-service-image-text {
-  color: var(--iquji-color-text);
-  font-family: var(--iquji-font-mono, monospace);
-  font-size: var(--iquji-font-size-micro);
-  max-width: 180px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .ops-service-replicas-cell {
@@ -414,12 +403,6 @@ button.ops-node-link-btn {
 }
 
 .ops-swarm-net-badges {
-  align-items: center;
-  display: flex;
-  gap: 4px;
-}
-
-.ops-swarm-net-id-cell {
   align-items: center;
   display: flex;
   gap: 4px;

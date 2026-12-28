@@ -1,10 +1,11 @@
-import { IqujiButton, IqujiDialog, IqujiSelect } from "@iquji-community/web-component";
+import { IqujiButton, IqujiSelect } from "@iquji-community/web-component";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import type { OperationRun } from "@/contracts/types";
 import { errorMessage, fetchJson } from "@/shared/api/client";
 import { useI18n } from "@/shared/i18n";
 import { useConfirmedOperation } from "@/shared/operations/use-confirmed-operation";
+import { FormDialog } from "@/shared/ui/form-dialog";
 import { useOperationLogOpen } from "@/shared/ui/operation-log-drawer";
 import { RequestErrorNotice } from "@/shared/ui/request-error-notice";
 
@@ -98,7 +99,7 @@ export function MonitoringAgentRebind({
     }
   };
   return (
-    <IqujiDialog
+    <FormDialog
       open={!logOpen}
       closeLabel={t("common.close")}
       onOpenChange={(value) => {
@@ -151,7 +152,7 @@ export function MonitoringAgentRebind({
         ) : null}
         {preview ? (
           <>
-            <dl className="ops-plugin-facts">
+            <dl className="ops-detail-facts">
               <dt>{t("monitoringRebind.oldIdentity")}</dt>
               <dd>{preview.oldServerId}</dd>
               <dt>{t("monitoringRebind.newIdentity")}</dt>
@@ -175,6 +176,6 @@ export function MonitoringAgentRebind({
           />
         ) : null}
       </div>
-    </IqujiDialog>
+    </FormDialog>
   );
 }

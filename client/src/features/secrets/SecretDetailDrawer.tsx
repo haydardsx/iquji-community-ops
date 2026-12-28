@@ -8,7 +8,6 @@ import {
   IqujiTextarea,
   useIqujiNotification,
 } from "@iquji-community/web-component";
-import { IqujiIcon } from "@iquji-community/web-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import type { SecretAsset, Server } from "@/contracts/types";
@@ -17,15 +16,22 @@ import { errorMessage } from "@/shared/api/client";
 import { useI18n } from "@/shared/i18n";
 import { ActionGuideCard } from "@/shared/tutorial/ActionGuideOverlay";
 import { FieldHelp } from "@/shared/ui/field-help";
+import { OpsIcon as IqujiIcon } from "@/shared/ui/ops-icon";
+import { RecordSnippet } from "@/shared/ui/record-snippet";
 import { useOperationError, useOperationNotice } from "@/shared/ui/use-operation-feedback";
 import {
-  fetchSecretDeletePreview,
   fetchSecretTags,
   SECRET_ASSETS_QUERY_KEY,
   SECRET_TAGS_QUERY_KEY,
   updateSecretAsset,
 } from "./api";
 import { SecretCopySnippet } from "./components/SecretCopySnippet";
+import {
+  DEV_SECRET_PREVIEW_ASSETS_QUERY_KEY,
+  DEV_SECRET_PREVIEW_TAGS_QUERY_KEY,
+  isDevSecretPreviewId,
+  mergeDevSecretPreviewTags,
+} from "./secret-detail-dev-preview";
 import { linkedServers, materialLabel, materialTone, secretSupports } from "./secrets-model";
 
 export interface SecretDetailDrawerProps {
@@ -61,12 +67,21 @@ function SecretDetailEditor({
   const [tagIds, setTagIds] = useState<string[]>(asset.tagIds ?? []);
   const [saving, setSaving] = useState(false);
   const [guideContainer, setGuideContainer] = useState<HTMLDivElement | null>(null);
-  const tags = useQuery({ queryKey: SECRET_TAGS_QUERY_KEY, queryFn: fetchSecretTags });
-  const preview = useQuery({
-    queryFn: () => fetchSecretDeletePreview(asset.id),
-    queryKey: ["secret-delete-preview", asset.id],
+  const tags = useQuery({
+    queryKey:
+      import.meta.env.DEV && isDevSecretPreviewId(asset.id)
+        ? DEV_SECRET_PREVIEW_TAGS_QUERY_KEY
+        : SECRET_TAGS_QUERY_KEY,
+    queryFn: async () => {
+      try {
+        const result = await fetchSecretTags();
+        return { ...result, items: mergeDevSecretPreviewTags(result.items) };
+      } catch (error) {
+        if (!import.meta.env.DEV) throw error;
+        return { items: mergeDevSecretPreviewTags([]) };
+      }
+    },
   });
-  useOperationError(preview.error, t("secrets.readImpactFailed"));
   useOperationError(tags.error, t("secrets.loadTagsFailed"));
   const metaDirty =
     name.trim() !== original.name ||
@@ -82,14 +97,27 @@ function SecretDetailEditor({
   const saveAll = async () => {
     setSaving(true);
     try {
-      await updateSecretAsset(asset.id, {
+      const updated = await updateSecretAsset(asset.id, {
         name: name.trim(),
         description: description.trim(),
         tagIds,
       });
       notify(t("secrets.savedSuccess"));
+      if (isDevSecretPreviewId(asset.id)) {
+        queryClient.setQueryData<{ items: SecretAsset[] }>(
+          DEV_SECRET_PREVIEW_ASSETS_QUERY_KEY,
+          (current) =>
+            current
+              ? {
+                  ...current,
+                  items: current.items.map((item) => (item.id === updated.id ? updated : item)),
+                }
+              : current,
+        );
+      }
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: SECRET_ASSETS_QUERY_KEY }),
+        queryClient.invalidateQueries({ queryKey: DEV_SECRET_PREVIEW_ASSETS_QUERY_KEY }),
         queryClient.invalidateQueries({ queryKey: ["servers"] }),
         queryClient.invalidateQueries({ queryKey: ["secret-delete-preview", asset.id] }),
       ]);
@@ -106,22 +134,18 @@ function SecretDetailEditor({
       setSaving(false);
     }
   };
-  const references = [
-    { title: "secrets.sectionGitApps", items: preview.data?.usage.gitApplications ?? [] },
-    { title: "secrets.sectionRegistryApps", items: preview.data?.usage.registryApplications ?? [] },
-    {
-      title: "secrets.applicationReferences",
-      items: preview.data?.usage.applicationVariables ?? [],
-    },
-  ].filter((group) => group.items.length > 0);
   const boundServers = linkedServers(asset.id, servers);
 
   return (
     <>
       <IqujiDrawer
+        bodyClassName="ops-secret-detail-body"
         className="ops-secret-detail-drawer"
         actions={
           <>
+            <span className="ops-secret-detail__footer-hint">
+              {t("secrets.lastModified")} {new Date(asset.updatedAt).toLocaleString(locale)}
+            </span>
             <IqujiButton disabled={saving} onClick={guard.close} variant="secondary">
               {t("common.cancel")}
             </IqujiButton>
@@ -136,25 +160,34 @@ function SecretDetailEditor({
         }
         closeLabel={t("secrets.closeDrawer")}
         headerMeta={
-          <div className="ops-drawer-header-badges">
-            <IqujiBadge tone="neutral">
-              {t(secretSupports(asset, "ssh_key") ? "secrets.typeSshKey" : "secrets.generic")}
-            </IqujiBadge>
-            <IqujiBadge tone={materialTone(asset.materialStatus)}>
-              {materialLabel(asset.materialStatus, t)}
-            </IqujiBadge>
-          </div>
+          <IqujiBadge
+            className="ops-secret-detail-status"
+            tone={materialTone(asset.materialStatus)}
+          >
+            {materialLabel(asset.materialStatus, t)}
+          </IqujiBadge>
         }
         onOpenChange={(open) => {
           if (!open) guard.close();
         }}
         open
         size="lg"
-        title={asset.name}
+        title={
+          <span className="ops-secret-detail__title-row">
+            <span className="ops-secret-detail__title">{asset.name}</span>
+            <span className="ops-secret-detail__type">
+              {t(secretSupports(asset, "ssh_key") ? "secrets.typeSshKey" : "secrets.generic")}
+            </span>
+          </span>
+        }
       >
         <div className="ops-secret-detail" data-ops-guide-object={asset.id} ref={setGuideContainer}>
           {guideContainer ? <ActionGuideCard container={guideContainer} /> : null}
           <section className="ops-form-section">
+            <header className="ops-form-section__header ops-secret-detail__section-heading">
+              <h3 className="ops-form-section__title">{t("secrets.basicInfo")}</h3>
+              <span className="ops-secret-detail__section-meta">{t("secrets.credentialMeta")}</span>
+            </header>
             <IqujiField label={t("common.name")} required>
               <IqujiInput
                 disabled={saving}
@@ -181,63 +214,72 @@ function SecretDetailEditor({
               />
             </IqujiField>
           </section>
-          {secretSupports(asset, "ssh_key") || references.length > 0 ? (
+          {secretSupports(asset, "ssh_key") ? (
             <section className="ops-form-section">
               <header className="ops-form-section__header ops-secret-detail__section-heading">
-                <h3 className="ops-form-section__title">{t("secrets.usageTitle")}</h3>
-                {secretSupports(asset, "ssh_key") ? (
+                <div className="ops-secret-detail__section-title-group">
+                  <h3 className="ops-form-section__title">{t("secrets.usageTitle")}</h3>
                   <FieldHelp
                     label={t("secrets.boundServers")}
                     help={t("secrets.serverBindingHint")}
                   />
-                ) : null}
+                </div>
               </header>
-              {secretSupports(asset, "ssh_key") ? (
-                <div className="ops-secret-reference-row">
-                  <span className="ops-muted">{t("secrets.boundServers")}</span>
-                  <div className="ops-secret-tag-list">
-                    {boundServers.map((server) => (
-                      <span className="ops-secret-tag" key={server}>
-                        <IqujiIcon decorative name="server" size={12} />
-                        {server}
+              <div className="ops-secret-usage-grid">
+                {boundServers.length ? (
+                  boundServers.map((server) => (
+                    <div className="ops-secret-usage-card" key={server}>
+                      <div className="ops-secret-usage-card__main">
+                        <span className="ops-secret-usage-card__icon">
+                          <IqujiIcon decorative name="server" size={16} />
+                        </span>
+                        <span className="ops-secret-usage-card__copy">
+                          <span className="ops-secret-usage-card__label">
+                            {t("secrets.boundServers")}
+                          </span>
+                          <span className="ops-secret-usage-card__name">{server}</span>
+                        </span>
+                      </div>
+                      <span className="ops-secret-usage-card__badge">
+                        {t("secrets.usageBound")}
                       </span>
-                    ))}
-                    {!boundServers.length ? (
-                      <span className="ops-muted">{t("secrets.unbound")}</span>
-                    ) : null}
-                  </div>
-                </div>
-              ) : null}
-              {references.map((group) => (
-                <div className="ops-secret-reference-row" key={group.title}>
-                  <span className="ops-muted">{t(group.title)}</span>
-                  <div className="ops-secret-tag-list">
-                    {group.items.map((reference) => (
-                      <span className="ops-secret-tag" key={reference}>
-                        {reference}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              ))}
+                    </div>
+                  ))
+                ) : (
+                  <p className="ops-secret-usage-empty">{t("secrets.unbound")}</p>
+                )}
+              </div>
             </section>
           ) : null}
-          <details className="ops-secret-technical">
-            <summary>
-              <IqujiIcon decorative name="chevron-right" size={15} />
-              {t("secrets.technicalDetails")}
+          <details className="ops-secret-technical" open>
+            <summary className="ops-secret-technical__summary">
+              <span className="ops-secret-technical__title">
+                <IqujiIcon decorative name="chevron-right" size={15} />
+                {t("secrets.technicalDetails")}
+              </span>
+              <span className="ops-secret-detail__section-meta">
+                {t("secrets.readOnlyMetadata")}
+              </span>
             </summary>
             <div className="ops-secret-meta-grid">
-              {[
-                ["secrets.secretRef", asset.secretRef],
-                ["secrets.maskedSummary", asset.maskedSummary],
-                ["secrets.materialFingerprint", asset.fingerprint],
-              ].map(([label, value]) => (
+              <div className="ops-secret-meta-item ops-secret-meta-item--wide">
+                <span className="ops-secret-meta-item__label">{t("secrets.secretRef")}</span>
+                <RecordSnippet
+                  inline
+                  alwaysCopy
+                  label={t("secrets.secretRef")}
+                  value={asset.secretRef}
+                />
+              </div>
+              {(
+                [
+                  ["secrets.maskedSummary", asset.maskedSummary],
+                  ["secrets.materialFingerprint", asset.fingerprint],
+                ] as const
+              ).map(([label, value]) => (
                 <div className="ops-secret-meta-item" key={label}>
-                  <span className="ops-secret-meta-item__label">
-                    {t(label ?? "secrets.secretRef")}
-                  </span>
-                  <SecretCopySnippet label={t(label ?? "secrets.secretRef")} value={value ?? ""} />
+                  <span className="ops-secret-meta-item__label">{t(label)}</span>
+                  <SecretCopySnippet label={t(label)} value={value ?? ""} />
                 </div>
               ))}
               <div className="ops-secret-meta-item">

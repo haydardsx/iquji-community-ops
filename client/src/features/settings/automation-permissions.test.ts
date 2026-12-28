@@ -88,4 +88,20 @@ describe("本地 MCP 权限", () => {
     expect(draft).toEqual({});
     expect(policyPayload({ action_guide: { direct: emptyPermission } }).permissions).toEqual([]);
   });
+  it("接管、资产读取和插件包启停在两种模式下都必须提供精确目标", () => {
+    for (const name of [
+      "server_deployment_adopt",
+      "plugin_asset_read",
+      "plugin_enable_package",
+      "plugin_disable_package",
+    ]) {
+      for (const mode of ["guide", "direct"] as const) {
+        const draft = changePermissionLevel({}, name, mode);
+        expect(draft[name]?.[mode]?.limited).toBe(true);
+        expect(policyPayload(draft).valid).toBe(false);
+        expect(policyPayload({ [name]: { [mode]: emptyPermission } }).valid).toBe(false);
+        expect(policyPayload({ [name]: { [mode]: exact("target_demo") } }).valid).toBe(true);
+      }
+    }
+  });
 });

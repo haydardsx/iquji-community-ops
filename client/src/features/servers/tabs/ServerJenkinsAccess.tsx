@@ -7,7 +7,6 @@ import {
   useIqujiNotification,
 } from "@iquji-community/web-component";
 import { IqujiConfirmDialog } from "@iquji-community/web-component/patterns";
-import { IqujiIcon } from "@iquji-community/web-icons";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { Server } from "@/contracts/types";
@@ -24,11 +23,12 @@ import { useConfirmedOperation } from "@/shared/operations/use-confirmed-operati
 import { ActionGuideCard } from "@/shared/tutorial/ActionGuideOverlay";
 import { FieldWithHelp } from "@/shared/ui/field-help";
 import { InspectorDrawer } from "@/shared/ui/inspector-drawer";
+import { OpsIcon as IqujiIcon } from "@/shared/ui/ops-icon";
+import { RecordSnippet } from "@/shared/ui/record-snippet";
 import { RequestErrorNotice } from "@/shared/ui/request-error-notice";
 import {
   bindJenkinsAccess,
   fetchJenkinsAccess,
-  isLegacyJenkinsGateway,
   unbindJenkinsAccess,
   validViewerPassword,
   verifiedJenkinsURL,
@@ -68,7 +68,6 @@ export function ServerJenkinsAccess({
   const [confirmUnbind, setConfirmUnbind] = useState(initialMode === "unbind");
   const [domainId, setDomainId] = useState("");
   const [viewerPassword, setPassword] = useState("");
-  const [copied, setCopied] = useState(false);
 
   const access = useQuery({
     queryKey: ["server-jenkins-access", serverId],
@@ -83,8 +82,8 @@ export function ServerJenkinsAccess({
   });
 
   const localGatewayReady = access.data?.gatewayAvailable === true && !access.isError;
-  const legacyGateway = isLegacyJenkinsGateway(serverId, access.data);
   const data = access.data;
+  const gatewayName = servers.find((server) => server.id === serverId)?.name;
   const url = verifiedJenkinsURL(data);
   const pending = data?.status === "pending";
   const editing = mode === "bind";
@@ -123,7 +122,7 @@ export function ServerJenkinsAccess({
   const formID = editing ? "server.jenkins.bind" : "server.jenkins.unbind";
   const bindTarget = `server.jenkins.bind/${serverId}`;
   const unbindTarget = `server.jenkins.unbind/${serverId}`;
-  const mayBind = Boolean(data?.ready && !pending && localGatewayReady && !legacyGateway);
+  const mayBind = Boolean(data?.ready && !pending && localGatewayReady);
   const mayUnbind = Boolean(data && data.status !== "unbound" && !pending);
 
   async function submit() {
@@ -159,9 +158,7 @@ export function ServerJenkinsAccess({
     "jenkins-access",
     undefined,
     undefined,
-    data
-      ? { status: data.status, ready: data.ready, gatewayReady: localGatewayReady, legacyGateway }
-      : undefined,
+    data ? { status: data.status, ready: data.ready, gatewayReady: localGatewayReady } : undefined,
   );
   useAutomationOpener(bindTarget, () => openMode("bind"), mayBind);
   useAutomationOpener(unbindTarget, () => openMode("unbind"), mayUnbind);
@@ -189,16 +186,6 @@ export function ServerJenkinsAccess({
     submit,
     { operationReceipt: true, manualFields: editing ? ["viewerPassword"] : undefined },
   );
-
-  async function copyUrl(text: string) {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      notify.open({ title: t("common.copyContent"), tone: "danger" });
-    }
-  }
 
   const isFormValid =
     domainOptions.some((item) => item.value === domainId) &&
@@ -298,26 +285,18 @@ export function ServerJenkinsAccess({
                 <span className="ops-jenkins-access-hero__icon">
                   <IqujiIcon decorative name="external-link" size={15} />
                 </span>
-                <span className="ops-jenkins-access-hero__url" title={url}>
-                  {url}
-                </span>
+                <RecordSnippet inline alwaysCopy value={url} label={t("servers.jenkinsAccess")} />
               </div>
-              <div className="ops-jenkins-access-hero__actions">
-                <IqujiButton compact variant="secondary" onClick={() => void copyUrl(url)}>
-                  <IqujiIcon decorative name={copied ? "check" : "copy"} size={13} />
-                  {copied ? t("common.copied") : t("common.copy")}
-                </IqujiButton>
-                <IqujiButton
-                  compact
-                  variant="primary"
-                  onClick={async () => {
-                    if (!(await openExternalUrl(url)))
-                      notify.open({ title: t("servers.jenkinsOpenFailed"), tone: "danger" });
-                  }}
-                >
-                  {t("servers.openJenkins")}
-                </IqujiButton>
-              </div>
+              <IqujiButton
+                compact
+                variant="primary"
+                onClick={async () => {
+                  if (!(await openExternalUrl(url)))
+                    notify.open({ title: t("servers.jenkinsOpenFailed"), tone: "danger" });
+                }}
+              >
+                {t("servers.openJenkins")}
+              </IqujiButton>
             </div>
           )}
 
@@ -368,23 +347,19 @@ export function ServerJenkinsAccess({
                   />
                 )}
                 <FieldWithHelp
-                  label={t(
-                    legacyGateway ? "servers.jenkinsExistingGateway" : "servers.jenkinsGateway",
-                  )}
-                  help={legacyGateway ? undefined : t("servers.jenkinsLocalGatewayHint")}
+                  label={t("servers.jenkinsGateway")}
+                  help={t("servers.jenkinsLocalGatewayHint")}
                 >
                   <span>
-                    {servers.find(
-                      (server) => server.id === (legacyGateway ? data?.gatewayServerId : serverId),
-                    )?.name ?? (legacyGateway ? data?.gatewayServerId : serverId)}
+                    {gatewayName ?? (
+                      <RecordSnippet inline value={serverId} label={t("projects.gatewayServer")} />
+                    )}
                   </span>
                 </FieldWithHelp>
-                {legacyGateway ? (
-                  <IqujiAlert tone="info" title={t("servers.jenkinsLegacyGateway")} />
-                ) : !localGatewayReady ? (
+                {!localGatewayReady ? (
                   <IqujiAlert tone="warning" title={t("servers.jenkinsGatewayRequired")} />
                 ) : null}
-                {!legacyGateway && data?.gatewayErrorCode ? (
+                {data?.gatewayErrorCode ? (
                   <RequestErrorNotice
                     title={t("servers.jenkinsGatewayRequired")}
                     message={errorMessage(new Error(data.gatewayErrorCode), t)}

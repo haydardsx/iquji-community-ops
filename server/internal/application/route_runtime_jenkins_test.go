@@ -3,7 +3,6 @@ package application
 import (
 	"context"
 	"errors"
-	"fmt"
 	"testing"
 
 	"github.com/haydardsx/iquji-community-ops/server/internal/domain"
@@ -100,15 +99,27 @@ func TestJenkinsGatewayRequiresDurableIntentAndPreservesConcurrentRoute(t *testi
 	}
 }
 
-func TestJenkinsLegacyOwnershipRequiresExactBinding(t *testing.T) {
-	input := RouteRuntimeInput{Route: domain.Object{"id": "jenkins-binding", "priority": 1001}, Revision: "revision", Domains: []domain.Object{{"name": "jenkins.example.com"}}}
-	mark := deploymentRouteMarker(input.Route)
-	config := fmt.Sprintf(`{"http":{"middlewares":{"iquops-%s":{"headers":{"customResponseHeaders":{"X-IQuOps-Route":"%s:revision"}}}}}}`, mark, mark)
-	if !ownsJenkinsLegacy(string(config), input) {
-		t.Fatal("无法识别既有 Jenkins 独立文件")
+func TestJenkinsGatewayRemovalRequiresExactOwnerAndRevision(t *testing.T) {
+	ctx := context.Background()
+	provider, err := gateway.Open(ctx, t.TempDir(), jenkinsGatewayTestDriver{})
+	if err != nil {
+		t.Fatal(err)
 	}
-	input.Revision = "unexpected"
-	if ownsJenkinsLegacy(string(config), input) {
-		t.Fatal("接管接受了不属于该绑定的修订")
+	defer provider.Close()
+	spec := gateway.RouteSpec{ApplicationID: "jenkins:build", ID: "binding", Revision: "current", Domains: []gateway.Domain{{Name: "jenkins.example.com"}}, Rules: []gateway.PathRule{{Path: "/", PathHandling: "preserve"}}, Redirect: &gateway.Redirect{Scheme: "https", TargetHost: "login.example.com"}}
+	if _, err := provider.SyncRoute(ctx, spec); err != nil {
+		t.Fatal(err)
+	}
+	j := &jenkinsAccessRemote{route: RouteRuntimeInput{ApplicationID: "jenkins:other", Route: domain.Object{"id": spec.ID}, Revision: spec.Revision}}
+	if err := removeJenkinsGatewayRoute(ctx, provider, j); err != nil {
+		t.Fatal(err)
+	}
+	j.route.ApplicationID, j.route.Revision = spec.ApplicationID, "stale"
+	if err := removeJenkinsGatewayRoute(ctx, provider, j); err == nil || err.Error() != "GATEWAY_REVISION_CONFLICT" {
+		t.Fatal("未拒绝过期修订", err)
+	}
+	state, err := provider.Status(ctx)
+	if current, ok := providerRoute(state, spec.ApplicationID, spec.ID); err != nil || !ok || current.Revision != spec.Revision {
+		t.Fatal("不匹配的解绑操作改变了当前入口", err)
 	}
 }

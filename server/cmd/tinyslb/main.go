@@ -36,7 +36,16 @@ func main() {
 		engine.EnableDockerDiscovery(*docker)
 	}
 	go engine.Run(ctx)
-	if err = gateway.ServeUnix(ctx, *socket, &gateway.SingleNodeGatewayAdapter{GatewayProvider: engine}); err != nil {
+	provider := &gateway.SingleNodeGatewayAdapter{GatewayProvider: engine}
+	if certificateSocket := os.Getenv("IQUOPS_TINYSLB_CERTIFICATE_SOCKET"); certificateSocket != "" {
+		go func() {
+			if err := gateway.ServeCertificateUnix(ctx, certificateSocket, provider); err != nil {
+				log.Printf("证书通信接口启动失败 %v", err)
+				cancel()
+			}
+		}()
+	}
+	if err = gateway.ServeUnix(ctx, *socket, provider); err != nil {
 		log.Fatal(err)
 	}
 }

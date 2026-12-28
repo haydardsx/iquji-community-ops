@@ -7,20 +7,14 @@ import { SectionSkeleton } from "@/shared/ui/section-skeleton";
 import { certificateAccountProvider } from "./certificate-account-display";
 import { certificateAccountsQueryKey, fetchCertificateAccounts } from "./certificate-accounts-api";
 
-/** 安装仅选择已有账户；已部署内联配置保留可读快照，不触发隐式迁移。 */
+/** 签发实例只能使用已创建的签发账户。 */
 export function CertificateAccountSelect({
   config,
-  onConfig,
-  onBindings,
-  legacyConfig,
-  legacyBindings,
+  onSelect,
   disabled,
 }: {
   config: string;
-  onConfig: (value: string) => void;
-  onBindings: (value: string) => void;
-  legacyConfig?: Record<string, unknown>;
-  legacyBindings?: unknown;
+  onSelect: (config: string, bindings: string) => void;
   disabled?: boolean;
 }) {
   const { t } = useI18n();
@@ -30,10 +24,8 @@ export function CertificateAccountSelect({
   });
   const value = JSON.parse(config) as Record<string, unknown>;
   const selected = String(value.certificateAccountId ?? "");
-  const legacy = legacyConfig && !legacyConfig.certificateAccountId;
   const account = query.data?.items.find((item) => item.id === selected);
   const options = [
-    ...(legacy ? [{ value: "legacy", label: t("certificateAccount.legacy") }] : []),
     ...(selected && !account
       ? [{ value: selected, label: t("certificateAccount.unavailable") }]
       : []),
@@ -44,23 +36,20 @@ export function CertificateAccountSelect({
   ];
   return (
     <div className="ops-form-stack">
-      <IqujiField label={t("certificateAccount.select")}>
+      <IqujiField label={t("certificateAccount.select")} required>
         <IqujiSelect
-          value={selected || (legacy ? "legacy" : null)}
+          value={selected || null}
           options={options}
           disabled={disabled || query.isPending || Boolean(query.error)}
           placeholder={t("certificateAccount.selectPlaceholder")}
           data-ops-guide-field="plugin.certificate.accountId"
           onValueChange={(id) => {
-            if (id === "legacy") {
-              onConfig(JSON.stringify(legacyConfig));
-              onBindings(JSON.stringify(legacyBindings ?? []));
-              return;
-            }
             const next = query.data?.items.find((item) => item.id === id);
             if (next) {
-              onConfig(JSON.stringify({ ...next.config, certificateAccountId: next.id }));
-              onBindings(JSON.stringify(next.hostBindings));
+              onSelect(
+                JSON.stringify({ certificateAccountId: next.id }),
+                JSON.stringify(next.hostBindings),
+              );
             }
           }}
         />

@@ -37,7 +37,7 @@ it("仅 Traefik 可进入配置，预留方案既不可选也不能写入请求�
   const onConfig = vi.fn();
   renderToStaticMarkup(<GatewayDriverConfig config="{}" onConfig={onConfig} />);
   expect(choices.get("traefik")).toMatchObject({ disabled: false, checked: true });
-  for (const id of ["nginx", "caddy", "cloud-slb"]) {
+  for (const id of ["nginx", "caddy"]) {
     expect(choices.get(id)?.disabled).toBe(true);
     choices.get(id)?.onChange?.({ target: { checked: true } });
   }

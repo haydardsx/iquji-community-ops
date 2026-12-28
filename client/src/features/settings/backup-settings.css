@@ -1,0 +1,163 @@
+.ops-backup-settings .ops-backup-settings__archives > .iquji-settings-section__rows {
+  padding: 0;
+  background: transparent;
+}
+
+.ops-backup-settings__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.ops-backup-settings__card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 132px;
+  padding: 18px 20px 16px;
+  border: 1px solid var(--ops-color-line);
+  border-radius: var(--iquji-radius-panel);
+  background: color-mix(in srgb, var(--iquji-color-surface-muted) 40%, var(--iquji-color-surface));
+  transition:
+    background-color var(--iquji-motion-control),
+    border-color var(--iquji-motion-control),
+    transform var(--iquji-motion-control),
+    box-shadow var(--iquji-motion-control);
+}
+
+.ops-backup-settings__card:hover {
+  border-color: var(--ops-color-line-strong);
+  background: var(--iquji-color-surface);
+  box-shadow: var(--ops-theme-surface-shadow);
+}
+
+.ops-backup-settings__head,
+.ops-backup-settings__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ops-backup-settings__icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--ops-color-line);
+  border-radius: var(--iquji-radius-md);
+  color: color-mix(in srgb, var(--iquji-color-text) 44%, var(--iquji-color-muted));
+  background: var(--iquji-color-surface);
+  transition:
+    transform var(--iquji-motion-control),
+    border-color var(--iquji-motion-control);
+}
+
+.ops-backup-settings__card:hover .ops-backup-settings__icon {
+  border-color: var(--ops-color-line-strong);
+}
+
+.ops-backup-settings__meta {
+  padding: 3px 8px;
+  border-radius: var(--iquji-radius-pill);
+  background: color-mix(in srgb, var(--iquji-color-text) 3.5%, transparent);
+  color: var(--iquji-color-subtle);
+  font-family: var(--iquji-font-mono);
+  font-size: 11.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.ops-backup-settings__card h3 {
+  margin: 18px 0 0;
+  color: var(--iquji-color-text);
+  font-size: 15.5px;
+  font-weight: 580;
+  line-height: 1.5;
+  letter-spacing: -0.012em;
+}
+
+.ops-backup-settings__foot {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--ops-color-line);
+  color: var(--iquji-color-subtle);
+  font-size: 12px;
+  letter-spacing: 0.005em;
+}
+
+.ops-backup-settings .ops-backup-settings__open,
+.ops-backup-settings .ops-backup-settings__action {
+  height: 32px;
+  background: var(--iquji-color-surface);
+  border-color: var(--ops-color-line-strong);
+  box-shadow: var(--ops-theme-control-shadow);
+}
+
+.ops-backup-settings .ops-backup-settings__open {
+  --iquji-icon-button-glyph: 15px;
+  width: 32px;
+  border-radius: var(--iquji-radius-control);
+  transition:
+    background-color var(--iquji-motion-control),
+    border-color var(--iquji-motion-control),
+    color var(--iquji-motion-control),
+    transform var(--iquji-motion-control);
+}
+
+.ops-backup-settings .ops-backup-settings__open:hover:not(:disabled) {
+  background: var(--iquji-color-accent-soft);
+  border-color: var(--iquji-color-selection);
+  color: var(--iquji-color-accent);
+}
+
+.ops-backup-settings__label {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.ops-backup-settings__label .ops-backup-settings__icon {
+  width: 30px;
+  height: 30px;
+  border-radius: var(--iquji-radius-md);
+}
+
+.ops-backup-settings .ops-backup-settings__action {
+  padding: 0 12px;
+  border-radius: var(--iquji-radius-control);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.ops-backup-settings .ops-backup-settings__action.iquji-button--danger,
+.ops-backup-settings__icon[data-danger="true"] {
+  color: var(--iquji-color-critical-text);
+  border-color: var(--iquji-color-critical-border);
+}
+
+.ops-backup-settings__action.iquji-button--danger:hover:not(:disabled),
+.ops-backup-settings__icon[data-danger="true"] {
+  background: var(--iquji-color-critical-fill);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ops-backup-settings__card:hover {
+    transform: translateY(-1px);
+  }
+
+  .ops-backup-settings__card:hover .ops-backup-settings__icon {
+    transform: scale(1.03);
+  }
+
+  .ops-backup-settings__open:active {
+    transform: scale(0.95);
+  }
+}
+
+@container settings-page (max-width: 510px) {
+  .ops-backup-settings__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -3,7 +3,6 @@ package application
 import (
 	"bytes"
 	"encoding/json"
-	"reflect"
 	"testing"
 
 	"github.com/haydardsx/iquji-community-ops/server/internal/domain"
@@ -44,7 +43,7 @@ func TestCertificateAccountConfirmedPersistenceAndIdempotency(t *testing.T) {
 	}
 }
 
-func TestCertificateAccountSnapshotsEABAndLegacyConfig(t *testing.T) {
+func TestCertificateAccountSnapshotsEAB(t *testing.T) {
 	r, _, ctx := newFrpRuntime(t)
 	kid := seedSecretAsset(t, ctx, r, domain.Object{"name": "EAB 标识", "assetType": "secret", "secretValue": "example-kid"})
 	key := seedSecretAsset(t, ctx, r, domain.Object{"name": "EAB 密钥", "assetType": "secret", "secretValue": "ZXhhbXBsZQ"})
@@ -70,11 +69,6 @@ func TestCertificateAccountSnapshotsEABAndLegacyConfig(t *testing.T) {
 	input.Config["email"] = "changed@example.com"
 	if operation.Config["email"] != "ops@example.com" {
 		t.Fatal("账户快照被后续变更影响")
-	}
-	legacy := PluginOperationInput{Config: domain.Object{"provider": "letsencrypt-staging", "email": "legacy@example.com"}}
-	before := cloneObject(legacy.Config)
-	if err := resolveCertificateAccount(state, &legacy, &task); err != nil || !reflect.DeepEqual(before, legacy.Config) {
-		t.Fatal("读取旧配置触发了隐式迁移", err)
 	}
 	for _, provider := range []string{"letsencrypt-staging", "buypass"} {
 		input.Config["provider"] = provider
@@ -182,15 +176,10 @@ func TestCertificateAccountEABWorkerPreservesSecretLocksAndBindings(t *testing.T
 		t.Fatal(err)
 	}
 	run(account)
-	if err := store.MutateState(ctx, func(state *domain.State) error {
-		state.PluginInstances = []domain.Object{{"id": "gateway-fixture", "serverId": "srv_gateway", "pluginId": "iquops-tinyslb", "packageId": "iquops-tinyslb@1.0.0", "version": "1.0.0", "status": "running"}}
-		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
+	// 签发实例独立安装，只有执行 HTTP-01 签发时才要求同机网关就绪。
 	executor := &fakePluginExecutor{}
 	r.BuiltinPluginExecutor = executor
-	install, err := r.RequestPluginOperation(ctx, "srv_gateway", PluginOperationInput{Action: "install_plugin", PackageID: "iquops-cert@1.0.0", Config: domain.Object{"certificateAccountId": account.TargetID}, Permissions: []string{"status-read", "certificate-eab"}})
+	install, err := r.RequestPluginOperation(ctx, "srv_gateway", PluginOperationInput{Action: "install_plugin", PackageID: "iquops-cert@1.0.0", Config: domain.Object{"certificateAccountId": account.TargetID}, Permissions: []string{"certificate-eab"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -208,5 +197,44 @@ func TestCertificateAccountEABWorkerPreservesSecretLocksAndBindings(t *testing.T
 		if bytes.Contains(raw, []byte(material)) {
 			t.Fatal("账户查询或操作结果泄露 EAB 明文")
 		}
+	}
+}
+
+func TestCertificateInstallRequiresSavedAccount(t *testing.T) {
+	runtime, store, ctx := newFrpRuntime(t)
+	seedFrpServer(t, ctx, store, true)
+	for code, config := range map[string]domain.Object{
+		"CERTIFICATE_ACCOUNT_REQUIRED":  testCertificateAccountInput().Config,
+		"CERTIFICATE_ACCOUNT_NOT_FOUND": {"certificateAccountId": "missing"},
+	} {
+		_, err := runtime.RequestPluginOperation(ctx, "srv_gateway", PluginOperationInput{
+			Action: "install_plugin", PackageID: "iquops-cert@1.0.0", Config: config,
+		})
+		if err == nil || err.Error() != code {
+			t.Fatalf("未绑定有效签发账户时预期 %s，实际为 %v", code, err)
+		}
+	}
+}
+
+func TestCertificateTemplateRequiresSavedAccountAndReusesInstance(t *testing.T) {
+	runtime, ctx, input := templateInstallFixture(t)
+	state := readState(t, ctx, runtime)
+	account := testCertificateAccountInput()
+	state.CertificateAccounts = []domain.Object{{"id": "acme_example", "config": account.Config, "hostBindings": account.HostBindings}}
+	declaration := domain.Object{"pluginId": "iquops-cert", "version": "1.0.0", "role": "runtime", "config": account.Config}
+	template := domain.Object{"plugins": []domain.Object{declaration}}
+	if _, err := templatePluginSteps(state, template, input); err == nil || err.Error() != "CERTIFICATE_ACCOUNT_REQUIRED" {
+		t.Fatal("模板允许绕过已创建的签发账户", err)
+	}
+	declaration["config"] = domain.Object{"certificateAccountId": "acme_example"}
+	steps, err := templatePluginSteps(state, template, input)
+	if err != nil || len(steps) != 1 || objectMapFromAny(steps[0]["config"])["email"] != account.Config["email"] {
+		t.Fatal("模板未按账户引用生成签发配置", err)
+	}
+	state.PluginInstances = []domain.Object{{"id": "signer", "serverId": input.Roles["runtime"], "pluginId": "iquops-cert", "packageId": "iquops-cert@1.0.0", "status": "running", "config": steps[0]["config"], "permissions": []string{}}}
+	declaration["config"] = domain.Object{}
+	steps, err = templatePluginSteps(state, template, input)
+	if err != nil || len(steps) != 1 || steps[0]["status"] != "reuse" || objectMapFromAny(steps[0]["config"])["certificateAccountId"] != "acme_example" {
+		t.Fatal("复用签发实例时必须保留账户", err)
 	}
 }

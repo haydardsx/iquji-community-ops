@@ -1,26 +1,47 @@
 import { IqujiBadge, IqujiButton } from "@iquji-community/web-component";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { PluginInstance } from "@/contracts/plugins";
 import type { Server, ServerRuntimeMetrics } from "@/contracts/types";
 import { ServerJenkinsAccess } from "@/features/servers/tabs/ServerJenkinsAccess";
 import { useAutomationOpener } from "@/shared/desktop/automation-controls";
 import { type OpsMessageKey, useI18n } from "@/shared/i18n";
 import { useOperationLogOpen } from "@/shared/ui/operation-log-drawer";
-import { GatewayConsumerRoutes } from "./GatewayConsumerRoutes";
 import { PluginInstances } from "./PluginInstances";
-import { PluginRuntimePanel } from "./PluginRuntimePanel";
-import { aggregatePurposeState, type PluginPurpose, purposeStatus } from "./plugin-purpose";
+import {
+  aggregatePurposeState,
+  type PluginPurpose,
+  type PluginPurposeState,
+  purposeStatus,
+} from "./plugin-purpose";
 import { usePluginDetailBusy } from "./use-plugin-detail-busy";
 
 const instanceTitles: Record<string, OpsMessageKey> = {
   "iquops-deploy": "pluginPurpose.deployInstance",
-  "iquops-tinyslb": "pluginPurpose.gatewayInstance",
   "iquops-frps": "pluginPurpose.tunnel",
   "iquops-cert": "pluginPurpose.certificate",
   "iquops-health": "pluginPurpose.monitoring",
 };
 
-/** 一个实例对应一组能力；配置和维护属于实例，能力行不创建第二套生命周期。 */
+const capabilityHints: Record<Exclude<PluginPurposeState, "ready">, OpsMessageKey> = {
+  idle: "pluginInfrastructure.standby",
+  missing: "pluginInfrastructure.buildDisabled",
+  pending: "pluginInfrastructure.pending",
+  failed: "pluginInfrastructure.failed",
+  stopped: "pluginInfrastructure.stopped",
+  unknown: "pluginInfrastructure.unknown",
+  working: "pluginInfrastructure.working",
+};
+
+function capabilityHint(row: PluginPurpose): OpsMessageKey {
+  if (row.state === "ready")
+    return row.id === "build"
+      ? "pluginInfrastructure.buildReady"
+      : "pluginInfrastructure.runtimeReady";
+  if (row.state === "missing" && row.id !== "build") return "pluginInfrastructure.notInstalled";
+  return capabilityHints[row.state];
+}
+
+/** 同一实例的运行和构建能力共用配置、授权与维护流程。 */
 export function PluginServerInstance({
   pluginId,
   server,
@@ -32,7 +53,6 @@ export function PluginServerInstance({
   initialSection,
   onInstall,
   onBuild,
-  onConfigureDriver,
   onInspectEnvironment,
   onInstanceBusy,
   onRuntimeBusy,
@@ -46,13 +66,19 @@ export function PluginServerInstance({
   disabled: boolean;
   initialSection?: string;
   onInstall: () => void;
-  onBuild: () => void;
-  onConfigureDriver: () => void;
+  onBuild?: () => void;
   onInspectEnvironment: () => void;
   onInstanceBusy: (busy: boolean) => void;
   onRuntimeBusy: (busy: boolean) => void;
 }) {
   const { t } = useI18n();
+  const capability = useRef<HTMLElement>(null);
+  const instanceId = instance?.id;
+  useEffect(() => {
+    if ((initialSection === "build" || initialSection === "jenkins-access") && instanceId) {
+      capability.current?.scrollIntoView?.({ block: "nearest" });
+    }
+  }, [initialSection, instanceId]);
   const [accessOpen, setAccessOpen] = useState(false);
   const [accessMode, setAccessMode] = useState<"bind" | "unbind">("bind");
   const canOpenAccess =
@@ -76,6 +102,15 @@ export function PluginServerInstance({
   const logOpen = useOperationLogOpen();
   usePluginDetailBusy(accessOpen, onRuntimeBusy);
   const status = purposeStatus(aggregatePurposeState(rows));
+  const heading = (
+    <div className="ops-plugin-server-instance__heading">
+      <h3>{t(instanceTitles[pluginId] ?? "pluginPurpose.external")}</h3>
+      <IqujiBadge className="ops-plugin-infra-status" tone={status.tone}>
+        {t(status.label)}
+      </IqujiBadge>
+    </div>
+  );
+  const buildEnabled = instance?.config.role === "build";
   const blocked =
     pluginId !== "iquops-health" &&
     instance?.sharedDependencies?.some((dependency) =>
@@ -92,12 +127,7 @@ export function PluginServerInstance({
             instanceId={instance.id}
             fixedServer
             compactHeader
-            heading={
-              <div className="ops-plugin-server-instance__heading">
-                <h2>{t(instanceTitles[pluginId] ?? "pluginPurpose.external")}</h2>
-                <IqujiBadge tone={status.tone}>{t(status.label)}</IqujiBadge>
-              </div>
-            }
+            heading={heading}
             onBusyChange={onInstanceBusy}
           />
           {blocked ? (
@@ -121,17 +151,22 @@ export function PluginServerInstance({
               {rows.map((row) => {
                 const state = purposeStatus(row.state);
                 return (
-                  <div className="ops-plugin-capability" key={row.id}>
-                    <span>{t(row.id === "build" ? "pluginPurpose.jenkinsBuild" : row.title)}</span>
-                    <span className="ops-plugin-capability__state" data-tone={state.tone}>
-                      {t(state.label)}
-                    </span>
+                  <article
+                    className="ops-plugin-capability"
+                    key={row.id}
+                    ref={row.id === "build" ? capability : null}
+                  >
+                    <header>
+                      <h4>{t(row.id === "build" ? "pluginPurpose.jenkinsBuild" : row.title)}</h4>
+                      <IqujiBadge tone={state.tone}>{t(state.label)}</IqujiBadge>
+                    </header>
                     <div className="ops-plugin-capability__action">
+                      <span>{t(capabilityHint(row))}</span>
                       {row.id === "build" ? (
-                        instance.config.role === "build" ? (
+                        buildEnabled ? (
                           <IqujiButton
                             compact
-                            variant="ghost"
+                            variant="secondary"
                             disabled={disabled}
                             data-ops-guide-open={`server.jenkins.bind/${server.id}`}
                             onClick={() => {
@@ -144,7 +179,7 @@ export function PluginServerInstance({
                         ) : (
                           <IqujiButton
                             compact
-                            variant="ghost"
+                            variant="secondary"
                             disabled={disabled || rows.some((item) => item.state === "working")}
                             data-ops-guide-action="plugin.install-build"
                             data-ops-guide-role="build"
@@ -155,42 +190,22 @@ export function PluginServerInstance({
                         )
                       ) : null}
                     </div>
-                  </div>
+                  </article>
                 );
               })}
             </section>
           ) : null}
-          {pluginId === "iquops-tinyslb" ? (
-            <>
-              <PluginRuntimePanel
-                kind="tinyslb"
-                serverId={server.id}
-                fixedServer
-                compactHeader
-                hideToolbar
-                onInstallGateway={onConfigureDriver}
-                onInspectEnvironment={onInspectEnvironment}
-                onBusyChange={onRuntimeBusy}
-              />
-              <GatewayConsumerRoutes serverId={server.id} />
-            </>
-          ) : null}
         </>
       ) : (
         <div className="ops-plugin-instance-setup">
-          <header className="ops-plugin-server-instance__heading">
-            <h2>{t(instanceTitles[pluginId] ?? "pluginPurpose.external")}</h2>
-            <IqujiBadge tone={status.tone}>{t(status.label)}</IqujiBadge>
-          </header>
+          {heading}
           <p>
             {t(
-              pluginId === "iquops-tinyslb"
-                ? "pluginPurpose.gatewaySetup"
-                : pluginId === "iquops-deploy"
-                  ? "pluginPurpose.deploySetup"
-                  : pluginId === "iquops-health"
-                    ? "pluginPurpose.monitoringSetup"
-                    : "pluginPurpose.instanceSetup",
+              pluginId === "iquops-deploy"
+                ? "pluginPurpose.deploySetup"
+                : pluginId === "iquops-health"
+                  ? "pluginPurpose.monitoringSetup"
+                  : "pluginPurpose.instanceSetup",
             )}
           </p>
           <IqujiButton
@@ -201,11 +216,9 @@ export function PluginServerInstance({
             data-ops-guide-role={pluginId === "iquops-deploy" ? "runtime" : undefined}
           >
             {t(
-              pluginId === "iquops-tinyslb"
-                ? "pluginPurpose.enableGateway"
-                : pluginId === "iquops-health" && metrics?.agent === true
-                  ? "pluginPurpose.adoptMonitoring"
-                  : "pluginPurpose.install",
+              pluginId === "iquops-health"
+                ? "pluginPurpose.enableMonitoring"
+                : "pluginPurpose.install",
             )}
           </IqujiButton>
         </div>

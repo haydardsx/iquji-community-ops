@@ -1,5 +1,4 @@
 import { IqujiBadge, IqujiButton, IqujiLoadingState } from "@iquji-community/web-component";
-import { IqujiIcon } from "@iquji-community/web-icons";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import type { ServerRuntimeMetrics } from "@/contracts/types";
@@ -8,6 +7,8 @@ import { pluginDisplayName } from "@/features/plugins/plugin-display-name";
 import { pluginInstancePresentation } from "@/features/plugins/plugin-instance-presentation";
 import { errorMessage } from "@/shared/api/client";
 import { useI18n } from "@/shared/i18n";
+import { OpsIcon as IqujiIcon } from "@/shared/ui/ops-icon";
+import { RecordSnippet } from "@/shared/ui/record-snippet";
 import { RequestErrorNotice } from "@/shared/ui/request-error-notice";
 import { SurfacePanel } from "@/shared/ui/surface-panel";
 
@@ -41,12 +42,17 @@ export function ServerPluginInstancesSummary({
       <div className="ops-shared-environment__summary">
         {instances.map((instance) => {
           const presentation = pluginInstancePresentation(instance, metrics);
+          const name = pluginDisplayName({ id: instance.pluginId, name: instance.pluginId }, t);
           return (
             <div className="ops-shared-environment__summary-row" key={instance.id}>
               <IqujiIcon decorative name="server-cog" size={18} />
               <div className="ops-shared-environment__copy">
                 <strong>
-                  {pluginDisplayName({ id: instance.pluginId, name: instance.pluginId }, t)}
+                  {name === instance.pluginId ? (
+                    <RecordSnippet inline value={name} label={t("pluginCatalog.identity")} />
+                  ) : (
+                    name
+                  )}
                 </strong>
                 <span>v{instance.version}</span>
               </div>

@@ -1,0 +1,17 @@
+{
+  "applicationId": "asset_one",
+  "name": "示例发布",
+  "roles": { "runtime": "server_one" },
+  "pluginBindings": [
+    {
+      "pluginId": "example-publisher",
+      "serverId": "server_one",
+      "config": {},
+      "permissions": ["application-read", "publish", "resources-read"],
+      "hostBindings": [
+        { "name": "origin", "assetKind": "application", "assetId": "asset_one", "objectId": "release-catalog" },
+        { "name": "service" }
+      ]
+    }
+  ]
+}

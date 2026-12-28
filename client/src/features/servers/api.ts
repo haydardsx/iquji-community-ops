@@ -13,6 +13,9 @@ export type ServerInput = {
   platformProfile?: Record<string, unknown>;
 };
 
+export function fetchServerAssets() {
+  return fetchJson<{ items: Server[] }>("servers?view=asset");
+}
 export function fetchServers() {
   return fetchJson<Page<Server>>("servers");
 }
@@ -64,17 +67,8 @@ export type ServerHealth = {
   };
 };
 
-export type ServerResources = {
-  projects: Array<{ id: string; name: string }>;
-  applications: Array<{ id: string; name: string; projectId?: string; status?: string }>;
-};
-
 export function fetchServerHealth(serverId: string) {
   return fetchJson<ServerHealth>(`servers/${serverId}/health`);
-}
-
-export function fetchServerResources(serverId: string) {
-  return fetchJson<ServerResources>(`servers/${serverId}/resources`);
 }
 
 export type ServerRuntimeComponent = "docker" | "swarm" | "traefik" | "frps" | "jenkins";

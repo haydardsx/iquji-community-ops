@@ -10,7 +10,7 @@ import (
 )
 
 func TestPluginPermissionsAreScopedAndRevocable(t *testing.T) {
-	for _, command := range []string{"server_shared_environment", "gateway_health", "plugin_packages", "plugin_instances", "plugin_import", "plugin_remove_package", "plugin_install", "plugin_configure", "plugin_start", "plugin_stop", "plugin_upgrade", "plugin_uninstall", "plugin_invoke"} {
+	for _, command := range []string{"gateway_health", "gateway_routes", "gateway_route_save", "gateway_route_publish", "gateway_route_delete", "plugin_asset_read", "plugin_enable_package", "plugin_disable_package", "plugin_packages", "plugin_instances", "plugin_import", "plugin_remove_package", "plugin_install", "plugin_configure", "plugin_start", "plugin_stop", "plugin_upgrade", "plugin_uninstall", "plugin_invoke"} {
 		client, err := makeClient("example", "插件运维", []Permission{{command, []string{"target_a"}, ModeGuide}, {command, []string{"target_b"}, ModeDirect}}, nil)
 		if err != nil {
 			t.Fatal(err)
@@ -154,5 +154,15 @@ func TestPluginMCPRevokeCancelsPendingConfirmation(t *testing.T) {
 	}
 	if code := <-done; code != 403 || s.bridge.Active(ticket.ID) {
 		t.Fatal("撤销后请求仍有效", code)
+	}
+}
+
+func TestPluginTargetsNeverDefaultToAll(t *testing.T) {
+	for _, name := range []string{"plugin_asset_read", "plugin_enable_package", "plugin_disable_package"} {
+		for _, mode := range []string{ModeGuide, ModeDirect} {
+			if _, err := makeClient("one", "示例", []Permission{{name, []string{}, mode}}, nil); err == nil {
+				t.Fatal("未指定目标仍获得权限", name)
+			}
+		}
 	}
 }

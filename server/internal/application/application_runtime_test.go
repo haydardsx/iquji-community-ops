@@ -25,7 +25,7 @@ func (f *fakeApplicationRemote) Close() error { return nil }
 
 func TestApplicationServiceActionsPreserveSavedReplicasAndDoNotBuild(t *testing.T) {
 	before := ApplicationRuntimeSnapshot{Services: []ApplicationServiceState{{ServiceID: "svc1", ServiceName: "api", ExpectedReplicas: 3, DesiredReplicas: 2, RunningReplicas: 2}}}
-	input := ApplicationServiceInput{ApplicationID: "app1", Services: []ApplicationServiceTarget{{ServiceName: "api", Replicas: 3}}}
+	input := ApplicationServiceInput{RuntimeKind: runtimeKindSwarm, ApplicationID: "app1", Services: []ApplicationServiceTarget{{ServiceName: "api", Replicas: 3}}}
 	for _, test := range []struct {
 		action   string
 		want     int
@@ -107,7 +107,7 @@ func TestApplicationRemoteInspectAndPartialFailureKeepActualFacts(t *testing.T) 
 			return "", false, nil
 		}
 	}}
-	input := ApplicationServiceInput{ApplicationID: "app1", ClusterID: "cluster1", Services: []ApplicationServiceTarget{{ServiceName: "svc1", Replicas: 1}, {ServiceName: "svc2", Replicas: 1}}}
+	input := ApplicationServiceInput{RuntimeKind: runtimeKindSwarm, ApplicationID: "app1", ClusterID: "cluster1", Services: []ApplicationServiceTarget{{ServiceName: "svc1", Replicas: 1}, {ServiceName: "svc2", Replicas: 1}}}
 	executor := &SystemApplicationRuntimeExecutor{dial: func(context.Context, ApplicationServiceInput) (applicationServiceRemote, error) { return remote, nil }}
 	before, err := executor.Inspect(context.Background(), input)
 	if err != nil || before.Status != "running" || before.Services[0].Tasks[0].ID != "task1" {
@@ -131,7 +131,6 @@ func TestApplicationFactsAndMutualExclusion(t *testing.T) {
 	runtime, store, ctx := newFrpRuntime(t)
 	if err := store.MutateState(ctx, func(state *domain.State) error {
 		state.Applications = append(state.Applications, domain.Object{"id": "app1", "name": "API", "projectId": "project1"})
-		state.Routes = append(state.Routes, domain.Object{"id": "route1", "applicationId": "app1"})
 		return nil
 	}); err != nil {
 		t.Fatal(err)
@@ -145,7 +144,7 @@ func TestApplicationFactsAndMutualExclusion(t *testing.T) {
 	if len(instances) != 1 || instances[0]["id"] != "actual-task" || instances[0]["nodeId"] != "actual-node" {
 		t.Fatal("实例必须来自实际task")
 	}
-	_, err := runtime.CreateTask(ctx, "apply_route", "route", "route1", "入口", map[string]any{"applicationId": "app1"})
+	_, err := runtime.CreateTask(ctx, "apply_gateway_route", "gateway_route", "route1", "入口", map[string]any{"assetApplicationId": "app1", "serverId": "gateway_one"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,7 +181,7 @@ func TestRuntimeSnapshotSurvivesEndpointProbeDeadline(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	input := ApplicationServiceInput{ApplicationID: id, Outputs: []domain.Object{{"valueSource": "service_port", "serviceSlotKey": "main"}}}
+	input := ApplicationServiceInput{RuntimeKind: runtimeKindSwarm, ApplicationID: id, Outputs: []domain.Object{{"valueSource": "service_port", "serviceSlotKey": "main"}}}
 	service := ApplicationServiceState{ServiceSlotKey: "main", ServerID: "server_example", RunningReplicas: 1, Ports: []domain.Object{{"name": "web", "protocol": "http", "containerPort": 80}}}
 	queryCtx, endQuery := context.WithDeadline(ctx, time.Now().Add(-time.Second))
 	defer endQuery()
@@ -218,7 +217,7 @@ func TestApplicationDeletionRequiresCurrentRemoteProof(t *testing.T) {
 	seedFrpServer(t, ctx, store, true)
 	if err := store.MutateState(ctx, func(state *domain.State) error {
 		state.Applications = append(state.Applications, domain.Object{"id": "app1", "name": "API"})
-		state.ApplicationDeploymentConfigs = append(state.ApplicationDeploymentConfigs, domain.Object{"id": "config1", "applicationId": "app1", "deploymentManagerServerId": "srv_gateway"})
+		state.ApplicationDeploymentConfigs = append(state.ApplicationDeploymentConfigs, domain.Object{"runtimeKind": "swarm", "id": "config1", "applicationId": "app1", "deploymentManagerServerId": "srv_gateway"})
 		return nil
 	}); err != nil {
 		t.Fatal(err)
@@ -228,7 +227,7 @@ func TestApplicationDeletionRequiresCurrentRemoteProof(t *testing.T) {
 	if err := runtime.DeleteObject(ctx, "applications", "app1"); err == nil || err.Error() != "APPLICATION_RUNTIME_UNINSTALL_REQUIRED" {
 		t.Fatalf("未打开详情的真实停止服务仍必须阻断删除: %v", err)
 	}
-	if _, err := runtime.checkedApplicationManager(ctx, "app1", domain.Object{"deploymentManagerServerId": "new_gateway"}); err == nil || err.Error() != "APPLICATION_RUNTIME_UNINSTALL_REQUIRED" {
+	if _, err := runtime.checkedApplicationManager(ctx, "app1", domain.Object{"runtimeKind": "swarm", "deploymentManagerServerId": "new_gateway"}); err == nil || err.Error() != "APPLICATION_RUNTIME_UNINSTALL_REQUIRED" {
 		t.Fatalf("不应丢失现有服务管理位置: %v", err)
 	}
 	fake.err = errors.New("SSH_CONNECT_FAILED")
@@ -266,7 +265,7 @@ func TestApplicationServiceLogsReportUnsupportedDriverAndTruncation(t *testing.T
 		}
 	}}
 	executor := &SystemApplicationRuntimeExecutor{dial: func(context.Context, ApplicationServiceInput) (applicationServiceRemote, error) { return remote, nil }}
-	input := ApplicationServiceInput{ApplicationID: "app1", ClusterID: "cluster1"}
+	input := ApplicationServiceInput{RuntimeKind: runtimeKindSwarm, ApplicationID: "app1", ClusterID: "cluster1"}
 	if _, err := executor.Logs(context.Background(), input, "web"); err == nil || err.Error() != "APPLICATION_LOG_DRIVER_UNSUPPORTED" {
 		t.Fatalf("驱动不支持不可伪装空日志: %v", err)
 	}

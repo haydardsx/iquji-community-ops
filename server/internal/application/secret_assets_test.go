@@ -138,7 +138,7 @@ func TestSecretAssetDeleteCascadesBindingsAndMaterial(t *testing.T) {
 	gitRef := stringValue(gitToken["secretRef"])
 	if err := store.MutateState(ctx, func(state *domain.State) error {
 		state.Servers = append(state.Servers, domain.Object{"id": "srv_one", "name": "Gateway", "secretAssetIds": []string{assetID}})
-		state.Applications = append(state.Applications, domain.Object{
+		state.Applications = append(state.Applications, domain.Object{"runtimeKind": "swarm",
 			"id": "app_one", "name": "API", "projectId": "prj_one",
 			"sourceConfig": domain.Object{"provider": "git", "repositoryUrl": "https://example.test/a.git", "authSecretRef": gitRef},
 		})
@@ -151,34 +151,28 @@ func TestSecretAssetDeleteCascadesBindingsAndMaterial(t *testing.T) {
 	if err != nil {
 		t.Fatalf("preview: %v", err)
 	}
-	if preview["blocked"] != false {
-		t.Fatal("preview should not be blocked")
+	if preview["blocked"] != true {
+		t.Fatal("应先解除现有绑定")
 	}
-	if err := runtime.DeleteSecretAsset(ctx, assetID); err != nil {
-		t.Fatalf("delete asset: %v", err)
-	}
-	if available, err := store.HasSecretMaterial(ctx, secretRef); err != nil || available {
-		t.Fatalf("secret material should be removed: %v %v", available, err)
+	for _, id := range []string{assetID, stringValue(gitToken["id"])} {
+		if err := runtime.DeleteSecretAsset(ctx, id); err == nil || err.Error() != "SECRET_ASSET_STILL_BOUND" {
+			t.Fatalf("绑定未阻断删除 %v", err)
+		}
 	}
 	state := readState(t, ctx, runtime)
-	if len(state.SecretAssets) != 1 || stringValue(state.SecretAssets[0]["id"]) != stringValue(gitToken["id"]) {
-		t.Fatal("only the git token should remain")
+	if len(state.SecretAssets) != 2 || len(objectStringSlice(state.Servers[0]["secretAssetIds"])) != 1 || objectMapFromAny(state.Applications[0]["sourceConfig"])["authSecretRef"] != gitRef {
+		t.Fatal("阻断删除后丢失原引用")
 	}
-	if ids := objectStringSlice(state.Servers[0]["secretAssetIds"]); len(ids) != 0 {
-		t.Fatal("server binding should be cleared")
+	if err := store.MutateState(ctx, func(s *domain.State) error { s.Servers[0]["secretAssetIds"] = []string{}; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if err := runtime.DeleteSecretAsset(ctx, assetID); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := store.HasSecretMaterial(ctx, secretRef); err != nil || ok {
+		t.Fatal("解除后删除未清理材料")
 	}
 
-	if err := runtime.DeleteSecretAsset(ctx, stringValue(gitToken["id"])); err != nil {
-		t.Fatalf("delete git token: %v", err)
-	}
-	state = readState(t, ctx, runtime)
-	source := objectMapFromAny(state.Applications[0]["sourceConfig"])
-	if stringValue(source["authSecretRef"]) != "" {
-		t.Fatal("git auth reference should be cleared")
-	}
-	if stringValue(source["repositoryUrl"]) == "" {
-		t.Fatal("repository url must be preserved")
-	}
 }
 
 func TestSecretAssetDeleteBlocksOutputReferences(t *testing.T) {
@@ -191,7 +185,7 @@ func TestSecretAssetDeleteBlocksOutputReferences(t *testing.T) {
 	assetID := stringValue(asset["id"])
 	secretRef := stringValue(asset["secretRef"])
 	if err := store.MutateState(ctx, func(state *domain.State) error {
-		state.ApplicationDeploymentConfigs = append(state.ApplicationDeploymentConfigs, domain.Object{
+		state.ApplicationDeploymentConfigs = append(state.ApplicationDeploymentConfigs, domain.Object{"runtimeKind": "swarm",
 			"applicationId":   "app_demo",
 			"outputVariables": []domain.Object{{"key": "PASSWORD", "valueSource": "secret_ref", "secretRef": secretRef}},
 		})

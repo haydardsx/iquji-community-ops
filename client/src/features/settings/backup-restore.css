@@ -1,0 +1,176 @@
+.ops-backup-restore {
+  --restore-tile: var(--maintenance-tile);
+  --restore-line: var(--maintenance-line);
+  --restore-selected: color-mix(in srgb, var(--iquji-color-accent) 25%, var(--iquji-color-surface));
+}
+
+.ops-backup-restore .ops-restore-body {
+  container: maintenance-body / inline-size;
+  gap: 20px;
+  grid-template-columns: minmax(0, 1fr);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.ops-restore-section,
+.ops-backup-options {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+.ops-restore-section h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--iquji-color-text);
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  margin: 0;
+}
+
+.ops-restore-section h3 > span {
+  font: 400 11px / 1.5 var(--iquji-font-mono);
+  color: var(--iquji-color-subtle);
+  letter-spacing: 0.03em;
+}
+
+.ops-restore-section h3 small {
+  padding: 1px 7px;
+  border-radius: var(--iquji-radius-pill);
+  background: var(--restore-tile);
+  border: var(--restore-line);
+  font: 400 10.5px / 1.5 var(--iquji-font-mono);
+  color: var(--iquji-color-muted);
+  letter-spacing: 0;
+}
+
+.ops-backup-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  padding-inline-start: 2px;
+  font-size: 12px;
+  color: var(--iquji-color-muted);
+}
+
+.ops-backup-note svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--iquji-color-subtle);
+}
+
+.ops-backup-options {
+  gap: 10px;
+}
+
+.ops-backup-option,
+.ops-backup-specs {
+  padding: 13px 15px;
+  border-radius: var(--iquji-radius-lg);
+  border: var(--restore-line);
+  background: var(--restore-tile);
+}
+
+.ops-backup-option {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease;
+}
+
+.ops-backup-options .ops-backup-option small {
+  padding: 1px 6px;
+  font: 500 10px / 1.5 var(--iquji-font-mono);
+  color: var(--iquji-color-muted);
+  background: var(--iquji-color-surface);
+  border: var(--restore-line);
+  border-radius: var(--iquji-radius-xs);
+  white-space: nowrap;
+}
+
+.ops-backup-specs {
+  display: grid;
+  grid-template-columns: minmax(max-content, 1.2fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+  padding: 12px 14px;
+  margin: 0;
+}
+
+.ops-backup-specs dt {
+  font-size: 11px;
+  color: var(--iquji-color-muted);
+}
+
+.ops-backup-specs dd {
+  margin: 2px 0 0;
+  font: 600 11.5px / 1.5 var(--iquji-font-mono);
+}
+
+.ops-restore-passphrase {
+  display: flex;
+  align-items: center;
+  position: relative;
+}
+
+.ops-restore-passphrase > svg {
+  position: absolute;
+  inset-inline-start: 12px;
+  color: var(--iquji-color-subtle);
+  pointer-events: none;
+}
+
+.ops-restore-passphrase .iquji-button {
+  position: absolute;
+  inset-inline-end: 6px;
+  min-height: 26px;
+  color: var(--iquji-color-muted);
+  font-size: 12px;
+  font-weight: 500;
+  padding: 3px 9px;
+  border-radius: var(--iquji-radius-control);
+}
+
+.ops-restore-passphrase .iquji-input {
+  width: 100%;
+  min-width: 0;
+  height: 38px;
+  padding-inline: 36px 62px;
+  background: var(--restore-tile);
+  border-color: var(--ops-color-line);
+  border-radius: var(--iquji-radius-control);
+  font: 400 13px / 1.5 var(--iquji-font-mono);
+}
+
+.ops-restore-passphrase .iquji-input::placeholder {
+  font-family: var(--iquji-font-sans);
+}
+
+.ops-restore-passphrase .iquji-input:hover {
+  background: var(--iquji-color-surface-hover);
+  border-color: var(--ops-color-line-strong);
+}
+
+.ops-restore-passphrase .iquji-input:focus {
+  background: var(--iquji-color-surface);
+  border-color: var(--iquji-color-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--iquji-color-accent) 8%, transparent);
+}
+
+@container maintenance-dialog (max-width: 410px) {
+  .ops-backup-specs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ops-backup-specs > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+  }
+}

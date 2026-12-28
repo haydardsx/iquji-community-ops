@@ -1,5 +1,5 @@
 {
-  "version": 5,
+  "version": 6,
   "limits": {
     "maxClientNameBytes": 100,
     "maxTargetsPerCommand": 100,
@@ -26,7 +26,8 @@
     "servers": {
       "path": "/servers",
       "tabs": [
-        "overview"
+        "overview",
+        "runtime"
       ]
     },
     "settings": {
@@ -116,7 +117,7 @@
     },
     {
       "name": "server_deployments_refresh",
-      "description": "重新识别指定服务器的受管部署并同步到本机",
+      "description": "只读扫描指定服务器的部署并生成接管预览",
       "fields": [
         "target"
       ],
@@ -129,7 +130,8 @@
     },
     {
       "name": "server_deployment_adopt",
-      "description": "核验旧部署，登记项目和应用并补写受管归属",
+      "exactTarget": true,
+      "description": "按指定服务器预览接管单个部署，须另授 plugin_asset_read 的 project:<项目 ID> 与 application:<所属应用 ID>。旧服务将补写归属",
       "fields": [
         "target",
         "application",
@@ -137,6 +139,7 @@
         "projectName",
         "applicationName",
         "revision",
+        "previewId",
         "requestKey"
       ],
       "required": [
@@ -146,6 +149,7 @@
         "projectName",
         "applicationName",
         "revision",
+        "previewId",
         "requestKey"
       ],
       "confirm": true,
@@ -392,7 +396,7 @@
     },
     {
       "name": "page_open",
-      "description": "定位首页、资产、插件、模板或设置；projects target 为项目，application 为应用资产。plugins 使用 plugin；部署及 Tiny SLB 应用入口使用 target 项目、application 资产、deployment 部署；部署 section 为 source/runtime/container/variables/logs。实例 target 为服务器，certificate 为实例所属证书，domain 为域名，drawer 为 install/packages。",
+      "description": "定位首页、资产、插件、模板或设置；projects target 为项目，application 为应用资产。plugins 使用 plugin；部署及 Tiny SLB 应用入口使用 target 项目、application 资产、deployment 部署；部署 section 为 source/config/logs。实例 target 为服务器，certificate 为实例所属证书，domain 为域名，drawer 为 install/packages。",
       "fields": [
         "page",
         "target",
@@ -475,6 +479,7 @@
       "description": "在目标操作的界面控件旁引导用户。根据原动作及其目标授权定位，用户亲自决定是否执行。",
       "fields": [
         "action",
+        "route",
         "target",
         "page",
         "tab",

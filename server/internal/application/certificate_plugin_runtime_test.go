@@ -4,9 +4,23 @@ import (
 	"testing"
 
 	"github.com/haydardsx/iquji-community-ops/server/internal/domain"
+	"github.com/haydardsx/iquji-community-ops/server/internal/plugins"
 )
 
-func TestCertificatePluginOwnerRequiresMatchingInstanceAndGateway(t *testing.T) {
+func TestCertificatePluginManifestHasNoGatewayDependency(t *testing.T) {
+	for _, manifest := range plugins.Builtins() {
+		if manifest.ID != "iquops-cert" {
+			continue
+		}
+		if len(manifest.Dependencies) != 0 {
+			t.Fatalf("证书插件不得要求网关插件依赖：%v", manifest.Dependencies)
+		}
+		return
+	}
+	t.Fatal("未注册证书签发插件")
+}
+
+func TestCertificatePluginOwnerDoesNotDependOnGatewayPlacement(t *testing.T) {
 	state := domain.EmptyState()
 	state.Servers = []domain.Object{{"id": "server_one"}, {"id": "server_two"}}
 	state.PluginInstances = []domain.Object{{"id": "cert_plugin", "pluginId": "iquops-cert", "serverId": "server_one"}, {"id": "other_plugin", "pluginId": "iquops-cert", "serverId": "server_two"}}
@@ -20,14 +34,53 @@ func TestCertificatePluginOwnerRequiresMatchingInstanceAndGateway(t *testing.T) 
 		t.Fatal("客户端不能伪造已切换负责人")
 	}
 	certificate["signingPluginInstanceId"] = "other_plugin"
-	if err := validateCertificatePluginOwner(state, certificate, nil); err == nil || err.Error() != "CERTIFICATE_OWNER_GATEWAY_REQUIRED" {
-		t.Fatalf("不能跨服务器引用未授权socket：%v", err)
+	if err := validateCertificatePluginOwner(state, certificate, nil); err != nil {
+		t.Fatalf("证书实例安装位置不应绑定网关服务器：%v", err)
 	}
 	certificate["signingPluginInstanceId"] = "cert_plugin"
 	existing := cloneObject(certificate)
 	existing["signingOwnerId"] = "other_plugin"
 	if err := validateCertificatePluginOwner(state, certificate, existing); err == nil || err.Error() != "CERTIFICATE_OWNER_MIGRATION_REQUIRED" {
 		t.Fatalf("不能静默切换已生效负责人：%v", err)
+	}
+}
+
+func TestCertificateHTTP01PreflightRequiresGatewayAtEachEntry(t *testing.T) {
+	state := domain.EmptyState()
+	state.Servers = []domain.Object{{"id": "signer"}, {"id": "entry"}}
+	state.PluginInstances = []domain.Object{{"id": "cert_plugin", "pluginId": "iquops-cert", "serverId": "signer", "status": "running"}}
+	state.Resolvers = []domain.Object{{"id": "resolver", "ingressId": "ingress"}}
+	state.Ingresses = []domain.Object{{"id": "ingress", "serverIds": []string{"entry"}}}
+	certificate := domain.Object{"id": "certificate", "resolverId": "resolver", "domains": []string{"app.example.test"}, "signingPluginInstanceId": "cert_plugin"}
+	if err := validateCertificateHTTP01GatewayPreflight(state, certificate); err == nil || err.Error() != "CERTIFICATE_GATEWAY_UNAVAILABLE" {
+		t.Fatalf("HTTP-01 入口没有网关时必须阻止预检：%v", err)
+	}
+	entry := state.Servers[1]
+	gateway := domain.Object{"id": "gateway_plugin", "pluginId": "iquops-tinyslb", "serverId": "entry", "packageId": "iquops-tinyslb@1.0.0", "status": "running", "config": domain.Object{"driver": "traefik"}, "health": domain.Object{"status": "healthy"}}
+	state.PluginInstances = append(state.PluginInstances, gateway)
+	entry["tinyslbSocket"] = pluginRemoteRoot(gateway) + "/rpc/plugin.sock"
+	if err := validateCertificateHTTP01GatewayPreflight(state, certificate); err == nil || err.Error() != "CERTIFICATE_LOCAL_ENTRY_REQUIRED" {
+		t.Fatal("签发预检未识别跨主机验证入口", err)
+	}
+	state.PluginInstances[0]["serverId"] = "entry"
+	state.Domains = []domain.Object{{"id": "domain", "name": "app.example.test", "serverIds": []string{"signer"}}}
+	if err := validateCertificateHTTP01GatewayPreflight(state, certificate); err == nil || err.Error() != "CERTIFICATE_DOMAIN_SERVER_REQUIRED" {
+		t.Fatal("域名不再关联入口时必须拒绝签发", err)
+	}
+	state.Domains[0]["serverIds"] = []string{"entry"}
+	if err := validateCertificateHTTP01GatewayPreflight(state, certificate); err != nil {
+		t.Fatal("本机入口已就绪", err)
+	}
+	for _, status := range []string{"", "unhealthy", "unknown"} {
+		gateway["health"] = domain.Object{"status": status}
+		if err := validateCertificateHTTP01GatewayPreflight(state, certificate); err == nil || err.Error() != "CERTIFICATE_GATEWAY_UNAVAILABLE" {
+			t.Fatalf("网关健康状态 %q 不可用于 HTTP-01：%v", status, err)
+		}
+	}
+	gateway["health"] = domain.Object{"status": "healthy"}
+	gateway["status"] = "stopped"
+	if err := validateCertificateHTTP01GatewayPreflight(state, certificate); err == nil || err.Error() != "CERTIFICATE_GATEWAY_UNAVAILABLE" {
+		t.Fatalf("入口网关停止时必须阻止 HTTP-01：%v", err)
 	}
 }
 

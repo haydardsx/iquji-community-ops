@@ -1,16 +1,10 @@
 import {
-  IqujiAlert,
   IqujiButton,
   IqujiDiagnosticBanner,
-  IqujiDialog,
-  IqujiField,
-  IqujiIconButton,
-  IqujiInput,
   IqujiLoadingState,
 } from "@iquji-community/web-component";
-import { IqujiIcon } from "@iquji-community/web-icons";
 import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { errorMessage } from "@/shared/api/client";
 import { useI18n } from "@/shared/i18n";
 import { useOperationNotice } from "@/shared/ui/use-operation-feedback";
@@ -20,9 +14,17 @@ import {
   executeDataMaintenance,
   previewDataMaintenance,
 } from "./api";
-import { nonZeroCountEntries, resetClientAfterFactoryReset } from "./backup-maintenance-format";
-import { BackupDiagnosticBanners, BackupRecordCounts } from "./backup-maintenance-ui";
-import "./backup-maintenance.css";
+import { resetClientAfterFactoryReset } from "./backup-maintenance-format";
+import { BackupDiagnosticBanners } from "./backup-maintenance-ui";
+import { MaintenanceImpact, MaintenanceNotice } from "./MaintenanceImpact";
+import { MaintenancePhrase } from "./MaintenancePhrase";
+import { MaintenanceStepDialog } from "./MaintenanceStepDialog";
+import {
+  type MaintenanceStep,
+  maintenanceReady,
+  maintenanceRequest,
+} from "./maintenance-confirmation";
+import "./data-maintenance.css";
 
 type DataMaintenanceDialogProps = {
   action: DataMaintenanceAction | null;
@@ -30,234 +32,188 @@ type DataMaintenanceDialogProps = {
   onFactoryResetComplete?: () => void;
 };
 
-/** 本地数据维护二次确认弹窗：先展示影响清单与阻断检查，再输入确认短语 */
-export function DataMaintenanceDialog({
+/** 每次打开或切换维护动作都重新预检，避免跨动作复用确认短语和一次性凭证。 */
+export function DataMaintenanceDialog(props: DataMaintenanceDialogProps) {
+  return props.action ? (
+    <MaintenanceFlow key={props.action} {...props} action={props.action} />
+  ) : null;
+}
+
+function MaintenanceFlow({
   action,
   onClose,
   onFactoryResetComplete,
-}: DataMaintenanceDialogProps) {
+}: DataMaintenanceDialogProps & { action: DataMaintenanceAction }) {
   const { t } = useI18n();
   const queryClient = useQueryClient();
   const notice = useOperationNotice(t("maintenance.sectionTitle"));
-
+  const reset = action === "factory_reset";
+  const [step, setStep] = useState<MaintenanceStep>("review");
+  const [check, setCheck] = useState({ action });
   const [preview, setPreview] = useState<DataMaintenancePreview | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [failure, setFailure] = useState<{ title: string; message?: string }>();
+  const [phrase, setPhrase] = useState("");
   const [executing, setExecuting] = useState(false);
-  const [phraseInput, setPhraseInput] = useState("");
-  const [copiedPhrase, setCopiedPhrase] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-
-  const loadPreview = useCallback(
-    async (targetAction: DataMaintenanceAction) => {
-      setLoading(true);
-      setErrorMsg(null);
-      setPreview(null);
-      setPhraseInput("");
-      setCopiedPhrase(false);
-      try {
-        const result = await previewDataMaintenance(targetAction);
-        setPreview(result);
-      } catch (error) {
-        setErrorMsg(errorMessage(error, t));
-      } finally {
-        setLoading(false);
-      }
-    },
-    [t],
-  );
+  const pending = useRef(false);
+  const content = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!action) {
+    let active = true;
+    setPreview(null);
+    setFailure(undefined);
+    setPhrase("");
+    setStep("review");
+    void previewDataMaintenance(check.action).then(
+      (result) => {
+        if (!active) return;
+        if (!maintenanceReady(check.action, result)) {
+          setFailure({ title: t("maintenance.expired") });
+          return;
+        }
+        setPreview(result);
+      },
+      (error) => {
+        if (active) {
+          setFailure({ title: t("maintenance.previewFailed"), message: errorMessage(error, t) });
+        }
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [check, t]);
+
+  useEffect(() => {
+    if (!preview || executing) return;
+    const timer = setTimeout(() => {
+      if (pending.current) return;
+      setFailure({ title: t("maintenance.expired") });
       setPreview(null);
-      setPhraseInput("");
-      setCopiedPhrase(false);
-      setErrorMsg(null);
-      return;
-    }
-    void loadPreview(action);
-  }, [action, loadPreview]);
+      setStep("review");
+      setPhrase("");
+    }, Date.parse(preview.expiresAt) - Date.now());
+    return () => clearTimeout(timer);
+  }, [preview, executing, t]);
 
-  const isFactoryReset = action === "factory_reset";
+  const blocked = Boolean(preview?.blockers.length);
+  const canContinue = Boolean(preview && !failure && !blocked && !executing);
+  const confirming = step === "confirm";
+  const canConfirm = canContinue && Boolean(maintenanceRequest(action, step, preview, phrase));
+  const goTo = (target: MaintenanceStep) => {
+    if (executing || (target === "confirm" && !canContinue)) return;
+    content.current?.parentElement?.scrollTo({ top: 0 });
+    setStep(target);
+  };
 
-  const handleConfirm = async () => {
-    if (!action || !preview) return;
+  async function confirm() {
+    const request = maintenanceRequest(action, step, preview, phrase);
+    if (!request || pending.current || !canContinue) return;
+    pending.current = true;
     setExecuting(true);
-    setErrorMsg(null);
     try {
-      await executeDataMaintenance(action, {
-        confirmationToken: preview.confirmationToken,
-        stateDigest: preview.stateDigest,
-        confirmationPhrase: phraseInput,
-      });
-      if (action === "factory_reset") {
+      await executeDataMaintenance(action, request);
+      if (reset) {
         resetClientAfterFactoryReset(queryClient);
         onClose();
-        if (onFactoryResetComplete) {
-          onFactoryResetComplete();
-        } else {
-          window.location.assign("/");
-        }
+        if (onFactoryResetComplete) onFactoryResetComplete();
+        else window.location.assign("/");
         return;
       }
       await queryClient.invalidateQueries();
       onClose();
       notice(t("maintenance.clearLogsSuccess"));
     } catch (error) {
-      setErrorMsg(errorMessage(error, t));
+      // 服务端取出确认凭证即消费。失败后重新预检，不允许用旧凭证直接重试。
+      setFailure({ title: t("maintenance.executeFailed"), message: errorMessage(error, t) });
+      setStep("review");
+      setPhrase("");
+      setPreview(null);
     } finally {
+      pending.current = false;
       setExecuting(false);
     }
-  };
-
-  const handleCopyPhrase = async () => {
-    if (!preview?.confirmationPhrase) return;
-    try {
-      await navigator.clipboard.writeText(preview.confirmationPhrase);
-      setCopiedPhrase(true);
-      setTimeout(() => setCopiedPhrase(false), 1500);
-    } catch {
-      // 忽略剪贴板受限异常
-    }
-  };
-
-  const hasPreserveItems = preview ? nonZeroCountEntries(preview.preserveCounts).length > 0 : false;
-  const phraseMismatch =
-    preview !== null && phraseInput.length > 0 && phraseInput !== preview.confirmationPhrase
-      ? t("maintenance.phraseMismatch")
-      : undefined;
-
-  const canConfirm =
-    preview !== null &&
-    preview.blockers.length === 0 &&
-    phraseInput === preview.confirmationPhrase &&
-    !loading &&
-    !executing;
+  }
 
   return (
-    <IqujiDialog
+    <MaintenanceStepDialog<MaintenanceStep>
+      className="ops-local-maintenance"
+      busy={executing}
+      onClose={() => {
+        if (!pending.current) onClose();
+      }}
+      open
+      title={t(reset ? "maintenance.factoryResetTitle" : "maintenance.clearLogsTitle")}
+      tag={reset ? "FACTORY RESET" : t("maintenance.irreversible")}
+      navigation={{
+        label: t("maintenance.steps"),
+        steps: [
+          { id: "review", label: t("maintenance.review"), completed: confirming },
+          { id: "confirm", label: t("maintenance.confirm"), disabled: !canContinue },
+        ],
+        value: step,
+        onChange: goTo,
+      }}
       actions={
         <>
-          <IqujiButton disabled={executing} onClick={() => onClose()} variant="secondary">
+          <IqujiButton disabled={executing} onClick={onClose} variant="secondary">
             {t("common.cancel")}
           </IqujiButton>
-          <IqujiButton
-            disabled={!canConfirm}
-            loading={executing}
-            onClick={() => void handleConfirm()}
-            variant={isFactoryReset ? "danger" : "primary"}
-          >
-            {isFactoryReset
-              ? t("maintenance.confirmFactoryResetBtn")
-              : t("maintenance.confirmClearLogsBtn")}
-          </IqujiButton>
+          {confirming ? (
+            <>
+              <IqujiButton disabled={executing} onClick={() => goTo("review")} variant="secondary">
+                {t("backup.prevStepBtn")}
+              </IqujiButton>
+              <IqujiButton
+                disabled={!canConfirm}
+                loading={executing}
+                onClick={() => void confirm()}
+                variant="danger"
+              >
+                {t(
+                  reset ? "maintenance.confirmFactoryResetBtn" : "maintenance.confirmClearLogsBtn",
+                )}
+              </IqujiButton>
+            </>
+          ) : failure || blocked ? (
+            <IqujiButton onClick={() => setCheck({ action })}>
+              {t("maintenance.refresh")}
+            </IqujiButton>
+          ) : (
+            <IqujiButton disabled={!canContinue} onClick={() => goTo("confirm")}>
+              {t("maintenance.next")}
+            </IqujiButton>
+          )}
         </>
       }
-      closeLabel={t("common.close")}
-      destroyOnClose
-      mandatory={executing}
-      onOpenChange={(next) => {
-        if (!next && !executing) onClose();
-      }}
-      open={action !== null}
-      size="md"
-      title={isFactoryReset ? t("maintenance.factoryResetTitle") : t("maintenance.clearLogsTitle")}
     >
-      <div className="ops-form-stack">
-        <IqujiAlert
-          title={
-            isFactoryReset
-              ? t("maintenance.factoryResetBannerTitle")
-              : t("maintenance.clearLogsBannerTitle")
-          }
-          tone={isFactoryReset ? "danger" : "warning"}
-        >
-          {isFactoryReset
-            ? t("maintenance.factoryResetBannerDesc")
-            : t("maintenance.clearLogsBannerDesc")}
-        </IqujiAlert>
-
-        {errorMsg ? (
+      <div ref={content} className="ops-maintenance-content">
+        {failure ? (
           <IqujiDiagnosticBanner
-            action={
-              action ? (
-                <IqujiButton compact onClick={() => void loadPreview(action)} variant="secondary">
-                  {t("common.retry")}
-                </IqujiButton>
-              ) : undefined
-            }
-            description={errorMsg}
-            title={t("maintenance.previewFailed")}
+            title={failure.title}
+            description={failure.message}
             tone="danger"
           />
-        ) : null}
-
-        {loading ? (
-          <div className="ops-bm-loading">
-            <IqujiLoadingState label={t("maintenance.loadingPreview")} />
-          </div>
-        ) : null}
-
-        {preview ? (
+        ) : preview ? (
           <>
-            <BackupDiagnosticBanners blockers={preview.blockers} warnings={preview.warnings} />
-
-            <section className="ops-form-section">
-              <h3 className="ops-form-section__title">{t("maintenance.deleteCountsTitle")}</h3>
-              <BackupRecordCounts
-                counts={preview.deleteCounts}
-                emptyLabel={t("maintenance.noRecordsAffected")}
-              />
-            </section>
-
-            {hasPreserveItems ? (
-              <section className="ops-form-section">
-                <h3 className="ops-form-section__title">{t("maintenance.preserveCountsTitle")}</h3>
-                <BackupRecordCounts counts={preview.preserveCounts} />
-              </section>
-            ) : null}
-
-            <section className="ops-form-section">
-              <IqujiField
-                description={
-                  <div>
-                    <span>{t("maintenance.phraseDesc")}</span>
-                    <div>
-                      <span className="ops-bm-phrase-box">
-                        <code className="ops-bm-phrase-code">{preview.confirmationPhrase}</code>
-                        <IqujiIconButton
-                          compact
-                          icon={
-                            <IqujiIcon
-                              decorative
-                              name={copiedPhrase ? "check" : "copy"}
-                              size={12}
-                            />
-                          }
-                          label={t(copiedPhrase ? "common.copied" : "common.copy")}
-                          onClick={() => void handleCopyPhrase()}
-                          variant="ghost"
-                        />
-                      </span>
-                    </div>
-                  </div>
-                }
-                error={phraseMismatch}
-                id="ops-maintenance-confirm-phrase"
-                label={t("maintenance.phraseLabel")}
-                required
-              >
-                <IqujiInput
-                  autoComplete="off"
-                  id="ops-maintenance-confirm-phrase"
-                  onChange={(event) => setPhraseInput(event.target.value)}
-                  placeholder={t("maintenance.phrasePlaceholder")}
-                  value={phraseInput}
+            {blocked && <BackupDiagnosticBanners blockers={preview.blockers} warnings={[]} />}
+            {confirming ? (
+              <>
+                <MaintenanceNotice action={action} warnings={preview.warnings} />
+                <MaintenancePhrase
+                  phrase={preview.confirmationPhrase}
+                  input={phrase}
+                  onChange={setPhrase}
+                  disabled={executing}
                 />
-              </IqujiField>
-            </section>
+              </>
+            ) : (
+              <MaintenanceImpact preview={preview} />
+            )}
           </>
-        ) : null}
+        ) : (
+          <IqujiLoadingState label={t("maintenance.loadingPreview")} />
+        )}
       </div>
-    </IqujiDialog>
+    </MaintenanceStepDialog>
   );
 }

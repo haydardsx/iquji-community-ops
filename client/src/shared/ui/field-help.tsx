@@ -4,8 +4,8 @@ import {
   IqujiIconButton,
   IqujiPopover,
 } from "@iquji-community/web-component";
-import { IqujiIcon } from "@iquji-community/web-icons";
 import { useI18n } from "@/shared/i18n";
+import { OpsIcon as IqujiIcon } from "@/shared/ui/ops-icon";
 import "./field-help.css";
 
 type HelpProps = { label: string; help: string };

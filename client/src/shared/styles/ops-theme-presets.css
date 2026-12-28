@@ -1,0 +1,189 @@
+/*
+ * Community Web 主题预设适配。
+ * Ops 默认风格继续使用 Linear 覆盖层，其他预设恢复自身的表面、边框和阴影语义。
+ */
+:root,
+[data-iquji-theme-scope] {
+  --ops-content-max: 1120px;
+  --ops-content-gutter: clamp(28px, 4vw, 64px);
+  --ops-section-gap: 40px;
+  --ops-row-gap: 20px;
+  /* 页面组件只读取这些 Ops 适配令牌，预设之间不互相覆盖页面局部样式。 */
+  --ops-theme-surface-shadow: none;
+  --ops-theme-control-shadow: none;
+  --ops-theme-surface-sheen: none;
+  --ops-theme-surface-border: var(--iquji-color-border);
+  --ops-theme-dialog-shadow: var(--iquji-shadow-overlay);
+}
+
+:root:is(
+    [data-preset="iquji"],
+    [data-preset="glassmorphism"],
+    [data-preset="neumorphism"],
+    [data-preset="cyberpunk"],
+    [data-preset="hand-drawn"]
+  ),
+[data-iquji-theme-scope]:is(
+    [data-preset="iquji"],
+    [data-preset="glassmorphism"],
+    [data-preset="neumorphism"],
+    [data-preset="cyberpunk"],
+    [data-preset="hand-drawn"]
+  ) {
+  --ops-color-sidebar: var(--iquji-color-sidebar);
+  --ops-color-rail: color-mix(in srgb, var(--iquji-color-sidebar) 72%, var(--iquji-color-canvas));
+  --ops-color-line: var(--iquji-color-border);
+  --ops-color-line-strong: var(--iquji-color-border-strong);
+  --ops-theme-surface-shadow: var(--iquji-shadow-surface);
+  --ops-theme-control-shadow: var(--iquji-control-shadow);
+  --ops-theme-surface-sheen: var(--iquji-surface-sheen, none);
+  --ops-theme-surface-border: var(--iquji-color-border);
+  --ops-theme-dialog-shadow: var(--iquji-shadow-overlay);
+}
+
+/* 新拟态和玻璃拟态保留表面层次，降低共享预设原本过重的投影，避免文字和圆角边缘被阴影吞掉。 */
+:root:is([data-preset="glassmorphism"], [data-preset="neumorphism"]),
+[data-iquji-theme-scope]:is([data-preset="glassmorphism"], [data-preset="neumorphism"]) {
+  --ops-theme-surface-shadow: 0 2px 8px color-mix(in srgb, var(--iquji-color-text) 14%, transparent);
+  --ops-theme-control-shadow: 0 1px 4px color-mix(in srgb, var(--iquji-color-text) 12%, transparent);
+  --ops-theme-dialog-shadow: 0 10px 28px
+    color-mix(in srgb, var(--iquji-color-text) 22%, transparent);
+}
+
+/* 赛博朋克和手绘风用清晰边界表达层级，阴影只保留短边，不让直角投影从圆角表面外溢。 */
+:root:is([data-preset="cyberpunk"], [data-preset="hand-drawn"]),
+[data-iquji-theme-scope]:is([data-preset="cyberpunk"], [data-preset="hand-drawn"]) {
+  --ops-theme-surface-border: var(--iquji-color-border-strong);
+}
+
+:root[data-preset="cyberpunk"],
+[data-iquji-theme-scope][data-preset="cyberpunk"] {
+  --ops-theme-surface-shadow: 0 2px 0 color-mix(in srgb, var(--iquji-color-accent) 62%, transparent);
+  --ops-theme-control-shadow: 0 1px 0 color-mix(in srgb, var(--iquji-color-accent) 58%, transparent);
+  --ops-theme-dialog-shadow: 0 4px 0 color-mix(in srgb, var(--iquji-color-accent) 58%, transparent);
+}
+
+:root[data-preset="hand-drawn"],
+[data-iquji-theme-scope][data-preset="hand-drawn"] {
+  --ops-theme-surface-shadow: 2px 2px 0 color-mix(in srgb, var(--iquji-color-text) 46%, transparent);
+  --ops-theme-control-shadow: 1px 1px 0 color-mix(in srgb, var(--iquji-color-text) 42%, transparent);
+  --ops-theme-dialog-shadow: 3px 3px 0 color-mix(in srgb, var(--iquji-color-text) 42%, transparent);
+}
+
+:is(
+    :root:is(
+        [data-preset="glassmorphism"],
+        [data-preset="neumorphism"],
+        [data-preset="cyberpunk"],
+        [data-preset="hand-drawn"]
+      ),
+    [data-iquji-theme-scope]:is(
+        [data-preset="glassmorphism"],
+        [data-preset="neumorphism"],
+        [data-preset="cyberpunk"],
+        [data-preset="hand-drawn"]
+      )
+  )
+  .iquji-workbench-shell {
+  background-image: var(--iquji-canvas-image);
+}
+
+:is(
+    :root:is(
+        [data-preset="glassmorphism"],
+        [data-preset="neumorphism"],
+        [data-preset="cyberpunk"],
+        [data-preset="hand-drawn"]
+      ),
+    [data-iquji-theme-scope]:is(
+        [data-preset="glassmorphism"],
+        [data-preset="neumorphism"],
+        [data-preset="cyberpunk"],
+        [data-preset="hand-drawn"]
+      )
+  )
+  :is(
+    .iquji-panel,
+    .iquji-surface,
+    .iquji-table-frame,
+    .ops-section-panel,
+    .ops-config-card,
+    .ops-workbench-box,
+    .ops-project-group-card,
+    .ops-template-card,
+    .ops-plugin-catalog-card,
+    .ops-asset-card
+  ) {
+  background-image: var(--ops-theme-surface-sheen);
+  border-color: var(--ops-theme-surface-border);
+  box-shadow: var(--ops-theme-surface-shadow);
+}
+
+/* 所有页面的浮层共用同一套主题表面，避免新增弹窗或抽屉退回默认白底和默认阴影。 */
+:is(
+    :root:is(
+        [data-preset="glassmorphism"],
+        [data-preset="neumorphism"],
+        [data-preset="cyberpunk"],
+        [data-preset="hand-drawn"]
+      ),
+    [data-iquji-theme-scope]:is(
+        [data-preset="glassmorphism"],
+        [data-preset="neumorphism"],
+        [data-preset="cyberpunk"],
+        [data-preset="hand-drawn"]
+      )
+  )
+  :is(.iquji-dialog__surface, .iquji-drawer__surface, .iquji-popover__surface) {
+  background-image: var(--ops-theme-surface-sheen);
+  border-color: var(--ops-theme-surface-border);
+  box-shadow: var(--ops-theme-dialog-shadow);
+}
+
+/* 主题阴影不能覆盖输入框的焦点环。普通状态使用控件阴影，键盘聚焦时沿用主题焦点令牌。 */
+:is(
+    :root:is(
+        [data-preset="glassmorphism"],
+        [data-preset="neumorphism"],
+        [data-preset="cyberpunk"],
+        [data-preset="hand-drawn"]
+      ),
+    [data-iquji-theme-scope]:is(
+        [data-preset="glassmorphism"],
+        [data-preset="neumorphism"],
+        [data-preset="cyberpunk"],
+        [data-preset="hand-drawn"]
+      )
+  )
+  :is(.iquji-input, .iquji-textarea, .iquji-select, .iquji-date-picker, .iquji-multi-select):not(
+    :focus-visible
+  ) {
+  box-shadow: var(--ops-theme-control-shadow);
+}
+
+:is(
+    :root:is(
+        [data-preset="glassmorphism"],
+        [data-preset="neumorphism"],
+        [data-preset="cyberpunk"],
+        [data-preset="hand-drawn"]
+      ),
+    [data-iquji-theme-scope]:is(
+        [data-preset="glassmorphism"],
+        [data-preset="neumorphism"],
+        [data-preset="cyberpunk"],
+        [data-preset="hand-drawn"]
+      )
+  )
+  :is(
+    .iquji-input,
+    .iquji-textarea,
+    .iquji-select,
+    .iquji-date-picker,
+    .iquji-multi-select
+  ):focus-visible {
+  border-color: var(--iquji-color-focus);
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--iquji-color-focus) 22%, transparent),
+    var(--ops-theme-control-shadow);
+}

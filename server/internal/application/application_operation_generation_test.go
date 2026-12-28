@@ -41,7 +41,7 @@ func generationOperationRuntime(t *testing.T) (*Runtime, context.Context) {
 
 func TestApplicationOperationCreationBlocksUnresolvedGeneration(t *testing.T) {
 	for _, operation := range []string{"start", "stop", "restart", "uninstall"} {
-		for _, phase := range []string{"preparing", "switching"} {
+		for _, phase := range []string{"preparing", "checking"} {
 			t.Run(operation+"/"+phase, func(t *testing.T) {
 				r, ctx := generationOperationRuntime(t)
 				if err := r.Store.MutateState(ctx, func(state *domain.State) error {
@@ -51,7 +51,7 @@ func TestApplicationOperationCreationBlocksUnresolvedGeneration(t *testing.T) {
 					t.Fatal(err)
 				}
 				want := "APPLICATION_GENERATION_PENDING"
-				if phase == "switching" {
+				if phase == "checking" {
 					want = "APPLICATION_GENERATION_RECOVERY_REQUIRED"
 				}
 				if _, err := r.CreateApplicationOperation(ctx, "app_demo", operation, false); err == nil || err.Error() != want {
@@ -64,7 +64,7 @@ func TestApplicationOperationCreationBlocksUnresolvedGeneration(t *testing.T) {
 
 func TestQueuedApplicationOperationCannotTouchRetainedOrReplacedGeneration(t *testing.T) {
 	for _, operation := range []string{"start", "stop", "restart", "uninstall"} {
-		for _, scenario := range []string{"retained", "cleaned", "switching", "service_mapping"} {
+		for _, scenario := range []string{"retained", "cleaned", "checking", "service_mapping"} {
 			t.Run(operation+"/"+scenario, func(t *testing.T) {
 				r, ctx := generationOperationRuntime(t)
 				task, err := r.CreateApplicationOperation(ctx, "app_demo", operation, false)
@@ -78,19 +78,19 @@ func TestQueuedApplicationOperationCannotTouchRetainedOrReplacedGeneration(t *te
 				if err := r.Store.MutateState(ctx, func(state *domain.State) error {
 					app := state.Applications[0]
 					config := state.ApplicationDeploymentConfigs[0]
-					old := objectSlice(objectMapFromAny(config["swarmRuntime"])["services"])
+					old := objectSlice(config["services"])
 					next := []domain.Object{{"slotKey": "one", "serviceName": "demo-next", "serverId": "server_demo", "replicas": 1}}
 					generations := domain.Object{"current": domain.Object{"id": "new", "services": next}}
 					switch scenario {
 					case "retained":
 						generations["previous"] = domain.Object{"id": "adopted", "services": old}
 						want = "APPLICATION_GENERATION_CLEANUP_REQUIRED"
-					case "switching":
-						generations = domain.Object{"pending": domain.Object{"id": "new", "phase": "switching", "services": next}}
+					case "checking":
+						generations = domain.Object{"pending": domain.Object{"id": "new", "phase": "checking", "services": next}}
 						want = "APPLICATION_GENERATION_RECOVERY_REQUIRED"
 					case "service_mapping":
 						generations = domain.Object{}
-						objectMapFromAny(config["swarmRuntime"])["services"] = next
+						config["services"] = next
 					}
 					app["deploymentGenerations"] = generations
 					return nil
@@ -119,7 +119,7 @@ func TestQueuedApplicationOperationCannotTouchRetainedOrReplacedGeneration(t *te
 func TestApplicationOperationKeepsConfirmedTargetAcrossHealthRefresh(t *testing.T) {
 	r, ctx := generationOperationRuntime(t)
 	if err := r.Store.MutateState(ctx, func(state *domain.State) error {
-		state.Applications[0]["deploymentGenerations"] = domain.Object{"current": domain.Object{"id": "current", "services": objectMapFromAny(state.ApplicationDeploymentConfigs[0]["swarmRuntime"])["services"]}}
+		state.Applications[0]["deploymentGenerations"] = domain.Object{"current": domain.Object{"id": "current", "services": state.ApplicationDeploymentConfigs[0]["services"]}}
 		return nil
 	}); err != nil {
 		t.Fatal(err)
@@ -170,7 +170,7 @@ func TestQueuedMaintenanceReleaseCannotBypassGenerationBlocker(t *testing.T) {
 				t.Fatal(err)
 			}
 			if err := r.Store.MutateState(ctx, func(state *domain.State) error {
-				state.Applications[0]["deploymentGenerations"] = domain.Object{kind: domain.Object{"id": "other", "phase": "switching", "services": []domain.Object{{"serviceName": "still-running"}}}}
+				state.Applications[0]["deploymentGenerations"] = domain.Object{kind: domain.Object{"id": "other", "phase": "checking", "services": []domain.Object{{"serviceName": "still-running"}}}}
 				if kind == "cleaned" {
 					state.Applications[0]["deploymentGenerations"] = domain.Object{"current": domain.Object{"id": "new", "services": []domain.Object{{"slotKey": "one", "serviceName": "new-service", "serverId": "server_demo", "replicas": 1}}}}
 				}
@@ -219,7 +219,7 @@ func TestMaintenanceReleaseCanTargetConfirmedCurrentGeneration(t *testing.T) {
 	if err := r.beginGeneration(ctx, plan); err != nil {
 		t.Fatal("阻断了已经确认当前代的维护发布", err)
 	}
-	services := objectSlice(objectMapFromAny(objectMapFromAny(plan["buildSnapshot"])["swarmRuntime"])["services"])
+	services := objectSlice(objectMapFromAny(plan["buildSnapshot"])["services"])
 	if len(services) != 1 || services[0]["serviceName"] != "current-service" {
 		t.Fatal("维护计划没有固定当前物理服务")
 	}

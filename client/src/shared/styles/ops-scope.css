@@ -34,7 +34,7 @@
 
 .ops-master-sidebar__count {
   background: var(--iquji-color-surface-muted);
-  border-radius: 999px;
+  border-radius: var(--iquji-radius-pill);
   color: var(--iquji-color-muted);
   font-size: var(--iquji-font-size-micro);
   font-weight: 500;
@@ -58,8 +58,9 @@
   flex-direction: column;
   gap: var(--iquji-space-2);
   min-height: 0;
+  min-width: 0;
+  overflow-x: hidden;
   overflow-y: auto;
-  padding-right: 2px;
 }
 
 /* 左侧主卡片。 */
@@ -78,7 +79,7 @@
   align-items: stretch;
   background: var(--iquji-color-surface);
   border: 1px solid var(--iquji-color-border);
-  border-radius: var(--iquji-radius-panel);
+  border-radius: var(--iquji-radius-control);
   box-sizing: border-box;
   cursor: pointer;
   display: flex;
@@ -92,20 +93,19 @@
   text-align: left;
   transition:
     background 150ms ease,
-    border-color 150ms ease,
-    box-shadow 150ms ease;
+    border-color 150ms ease;
   width: 100%;
 }
 
 .ops-selection-card:hover {
   background: var(--iquji-color-surface-hover);
-  border-color: var(--iquji-color-muted);
+  border-color: var(--iquji-color-border-strong);
 }
 
-/* 已选资源使用共享强调色。 */
+/* 已选资源和树中叶子使用相同的主题底色。 */
 .ops-selection-card[data-active="true"] {
   background: var(--iquji-color-accent-soft);
-  border-color: var(--iquji-color-accent);
+  border-color: var(--iquji-color-border);
 }
 
 .ops-selection-card__top-row {
@@ -174,7 +174,7 @@
 
 .ops-selection-card__tag {
   background: var(--iquji-color-surface-muted);
-  border-radius: var(--iquji-radius-control);
+  border-radius: var(--iquji-radius-sm);
   color: var(--iquji-color-muted);
   font-size: var(--iquji-font-size-micro);
   line-height: var(--iquji-line-height-micro);

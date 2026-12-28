@@ -9,7 +9,7 @@ import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { command, fail, quote, root } from './broker-common.mjs';
 
-// 健康检查镜像必须固定到网关已预置的摘要，避免构建完成后因拉取不存在的旧摘要而超时。
+// 部署节点按固定摘要拉取健康检查镜像。
 export const healthProbeImage = 'curlimages/curl@sha256:3fb7e13e5d179a845c97d78204f3f1064d1907037f26a3ebf91710571151fd93';
 
 function sshArguments(run, target, script) {
@@ -71,16 +71,10 @@ async function loadImage(run, target, file, local) {
   });
 }
 export function serviceArgs(materials, service, variant, existing) {
-  const labels = { 'iquops.owner': 'iquops', 'iquops.application-id': materials.applicationId, 'iquops.service-slot': service.slotKey, 'traefik.enable': 'true', 'traefik.swarm.network': materials.network, [`traefik.http.services.${service.serviceName}.loadbalancer.server.port`]: String(materials.containerPort) };
+  const labels = { 'iquops.owner': 'iquops', 'iquops.application-id': materials.applicationId, 'iquops.service-slot': service.slotKey, 'iquops.network': materials.network };
   if (materials.deploymentManifest) labels['iquops.deployment.v1'] = materials.deploymentManifest;
   if (materials.releasePlanId) labels['iquops.release-plan'] = materials.releasePlanId;
-  const ports = service.ports ?? [{name:'web', protocol:'http', targetPort:materials.containerPort, publishedPort:service.publishedPort}];
-  const http = ports.find(port => port.protocol === 'http');
-  if (http) labels[`traefik.http.services.${service.serviceName}.loadbalancer.server.port`] = String(http.targetPort);
-  else {
-    labels['traefik.enable'] = 'false';
-    delete labels[`traefik.http.services.${service.serviceName}.loadbalancer.server.port`];
-  }
+  const ports = service.ports ?? [];
   for (const port of ports) labels[`iquops.port.${port.name}`] = `${port.protocol}/${port.targetPort}`;
   const volumes = declaredVolumes(materials, service);
   const args = ['docker', 'service', existing ? 'update' : 'create', '--no-resolve-image'];
@@ -91,7 +85,7 @@ export function serviceArgs(materials, service, variant, existing) {
   for (const [key, value] of Object.entries(labels)) args.push(existing ? '--label-add' : '--label', `${key}=${value}`);
   if (existing) {
     for (const name of Object.keys(existing.Spec.Labels)) {
-      if (name === 'iquops.access-weight' || (name.startsWith('iquops.port.') || name.startsWith('traefik.http.services.')) && !Object.hasOwn(labels,name)) args.push('--label-rm',name);
+      if (name.startsWith('iquops.port.') && !Object.hasOwn(labels,name)) args.push('--label-rm',name);
     }
     const template = existing.Spec.TaskTemplate;
     for (const item of template.ContainerSpec.Env || []) args.push('--env-rm', item.split('=')[0]);
@@ -129,12 +123,47 @@ export function serviceArgs(materials, service, variant, existing) {
   if (!existing) args.push(...parameters);
   return args;
 }
+// 先核对精确容器，再在其网络命名空间内探测实际 HTTP 响应。不依赖业务镜像携带 curl。
+async function verifyServiceHTTP(run, target, svc, id, remote, ops) {
+  const { readiness, network } = run.materials;
+  if (!readiness) return;
+  const ports = svc.ports.filter(port => port.protocol === 'http');
+  if (!ports.length || !/^[a-zA-Z0-9_.-]+$/.test(network)) fail('JENKINS_DEPLOY_TARGET_INVALID');
+  const format = '{{.State.Pid}}|{{with index .NetworkSettings.Networks "' + network + '"}}{{.IPAddress}}{{end}}';
+  for (let attempt = 0; attempt < healthAttempts; attempt++) {
+    const pair = await remote(target, ['docker', 'inspect', '--format', format, id]);
+    const [pid, ip] = pair.trim().split('|');
+    if (!/^[1-9][0-9]*$/.test(pid) || !/^[0-9.]+$/.test(ip)) fail('JENKINS_DEPLOY_INSPECT_INVALID');
+    let ready = true;
+    for (const port of ports) {
+      try {
+        const result = await remote(target, ['nsenter', '-t', pid, '-n', 'curl', '-q', '--silent', '--globoff', '--noproxy', '*',
+          '--connect-timeout', '2', '--max-time', '5', '--output', '/dev/null', '--write-out', '%{http_code}', '--',
+          'http://' + ip + ':' + port.targetPort + readiness.path],
+        { health: true, code: 'JENKINS_DEPLOY_HEALTH_PROBE_FAILED', timeout: 10000 });
+        const allowed = Array.isArray(readiness.statusCodes) ? readiness.statusCodes : [];
+        if (!allowed.includes(Number(result.trim()))) ready = false;
+      } catch (error) {
+        if (error.message !== 'JENKINS_DEPLOY_HEALTH_NOT_READY') throw error;
+        ready = false;
+      }
+      if (!ready) break;
+    }
+    if (ready) return;
+    if (attempt + 1 < healthAttempts) await pause(run, 2000, ops);
+  }
+  fail('JENKINS_DEPLOY_HEALTH_TIMEOUT');
+}
+
 async function verifyHealth(run, gateway, pipeline, remote, notify, ops) {
-  const managedProbe = run.materials.healthCommand?.length || run.materials.initializeCommand?.length;
+  const managedProbe = run.materials.readiness || run.materials.healthCommand?.length || run.materials.initializeCommand?.length;
   if (managedProbe) {
     for (const svc of run.materials.services) {
       const target = run.materials.targets.find(item => item.id === svc.serverId);
-      const ids = await remote(target,['docker','ps','--filter',`label=com.docker.swarm.service.name=${svc.serviceName}`,'--format','{{.ID}}']);
+      const selector = run.materials.runtimeKind === 'docker'
+        ? [`label=iquops.application-id=${run.materials.applicationId}`, `label=iquops.service-slot=${svc.slotKey}`, `label=iquops.release-plan=${run.materials.releasePlanId}`]
+        : [`label=com.docker.swarm.service.name=${svc.serviceName}`];
+      const ids = await remote(target, ['docker','ps', ...selector.flatMap(filter => ['--filter', filter]), '--format', '{{.ID}}']);
       const containers=ids.trim().split(/\s+/).filter(Boolean);
       if (containers.length!==svc.replicas) fail('JENKINS_DEPLOY_HEALTH_NOT_READY');
       for (const id of containers) {
@@ -153,6 +182,7 @@ async function verifyHealth(run, gateway, pipeline, remote, notify, ops) {
           await remote(target,['docker','exec',id,...run.materials.initializeCommand],{code:'APPLICATION_INITIALIZATION_FAILED'});
           await probe();
         }
+        await verifyServiceHTTP(run, target, svc, id, remote, ops);
       }
     }
     return;
@@ -164,11 +194,12 @@ async function verifyHealth(run, gateway, pipeline, remote, notify, ops) {
     let ready = true;
     for (const service of run.materials.services) {
       // 无端口作业已由调用方核验实际副本、镜像和节点。
-      if (Array.isArray(service.ports) && service.ports.length === 0) continue;
+      const httpPort = service.ports?.find(port => port.protocol === 'http');
+      if (!httpPort) continue;
       const remaining = deadline - now();
       if (remaining <= 0) fail('JENKINS_DEPLOY_HEALTH_TIMEOUT');
       try {
-        await remote(gateway, ['docker', 'run', '--rm', '--network', run.materials.network, '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges:true', pullImageReference(healthProbeImage, run.materials.gatewayPull?.pullMirror ?? run.materials.source?.registryMirrorUrl), '--fail', '--silent', '--output', '/dev/null', '--max-time', '15', `http://${service.serviceName}:${service.ports?.find(p=>p.protocol==='http')?.targetPort || run.materials.containerPort}${pipeline.healthPath}`], { health: true, code: 'JENKINS_DEPLOY_HEALTH_PROBE_FAILED', timeout: Math.min(20000, remaining) });
+        await remote(gateway, ['docker', 'run', '--rm', '--network', run.materials.network, '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges:true', pullImageReference(healthProbeImage, run.materials.gatewayPull?.pullMirror ?? run.materials.source?.registryMirrorUrl), '--fail', '--silent', '--output', '/dev/null', '--max-time', '15', `http://${service.serviceName}:${httpPort.targetPort}${pipeline.healthPath}`], { health: true, code: 'JENKINS_DEPLOY_HEALTH_PROBE_FAILED', timeout: Math.min(20000, remaining) });
       } catch (error) {
         if (error.message !== 'JENKINS_DEPLOY_HEALTH_NOT_READY') throw error;
         ready = false;
@@ -222,31 +253,38 @@ export async function deployImages(run, variants, pipeline, notify, ops = {}) {
   if (materials.gatewayPull?.verifyDaemon) {
     verifyDaemonMirrors(materials.gatewayPull, await remote(gateway, ['docker', 'info', '--format', '{{json .RegistryConfig.Mirrors}}']));
   }
-  const swarm = await inspect(gateway, ['docker', 'info', '--format', '{{json .Swarm}}']);
-  if (!swarm.ControlAvailable || swarm.LocalNodeState !== 'active' || swarm.Cluster?.ID !== materials.clusterId) fail('JENKINS_SWARM_CLUSTER_MISMATCH');
-  const networks = await inspect(gateway, ['docker', 'network', 'inspect', materials.network]);
-  const network = networks[0];
-  if (network?.Driver !== 'overlay' || network?.Scope !== 'swarm') fail('JENKINS_OVERLAY_REQUIRED');
-  materials.networkId = network.Id;
   const existingServices = new Map();
-  for (const service of materials.services) {
-    const nodes = await inspect(gateway, ['docker', 'node', 'inspect', service.nodeId]);
-    if (nodes[0]?.Status?.State !== 'ready' || nodes[0]?.Spec?.Labels?.['iquops.server-id'] !== (service.remoteServerId || service.serverId)) fail('JENKINS_NODE_OWNERSHIP_MISMATCH');
-    const names = await remote(gateway, ['docker', 'service', 'ls', '--filter', `name=${service.serviceName}`, '--format', '{{.Name}}']);
-    if (names.split('\n').includes(service.serviceName)) {
-      const existing = (await inspect(gateway, ['docker', 'service', 'inspect', service.serviceName]))[0];
-      const labels = existing?.Spec?.Labels;
-      if (labels?.['iquops.owner'] !== 'iquops' || labels?.['iquops.application-id'] !== materials.applicationId || labels?.['iquops.service-slot'] !== service.slotKey || !existing?.Spec?.Mode?.Replicated) fail('JENKINS_SERVICE_OWNERSHIP_MISMATCH');
-      if (materials.deploymentManifest) {
-        const previous = labels['iquops.deployment.v1'] || '';
-        const revision = previous ? createHash('sha256').update(previous).digest('hex').slice(0, 24) : '';
-        const claimed = !previous && existing.Version?.Index > 0 && materials.claimedServiceVersions?.[existing.ID] === existing.Version.Index;
-        if (!claimed && previous !== materials.deploymentManifest && revision !== (materials.deploymentPredecessor || '')) fail('DEPLOYMENT_MANIFEST_CONFLICT');
+  if (!['docker','swarm'].includes(materials.runtimeKind)) fail('APPLICATION_RUNTIME_KIND_INVALID');
+  const single = materials.runtimeKind === 'docker';
+  if (single) {
+    if (!materials.services.length || materials.clusterId !== 'docker:' + gateway.id ||
+      materials.services.some(service => service.serverId !== gateway.id || service.replicas !== 1 || !service.containerSpec)) fail('JENKINS_DEPLOY_TARGET_INVALID');
+  } else {
+    const swarm = await inspect(gateway, ['docker', 'info', '--format', '{{json .Swarm}}']);
+    if (!swarm.ControlAvailable || swarm.LocalNodeState !== 'active' || swarm.Cluster?.ID !== materials.clusterId) fail('JENKINS_SWARM_CLUSTER_MISMATCH');
+    const networks = await inspect(gateway, ['docker', 'network', 'inspect', materials.network]);
+    const network = networks[0];
+    if (network?.Driver !== 'overlay' || network?.Scope !== 'swarm') fail('JENKINS_OVERLAY_REQUIRED');
+    materials.networkId = network.Id;
+    for (const service of materials.services) {
+      const nodes = await inspect(gateway, ['docker', 'node', 'inspect', service.nodeId]);
+      if (nodes[0]?.Status?.State !== 'ready' || nodes[0]?.Spec?.Labels?.['iquops.server-id'] !== (service.remoteServerId || service.serverId)) fail('JENKINS_NODE_OWNERSHIP_MISMATCH');
+      const names = await remote(gateway, ['docker', 'service', 'ls', '--filter', `name=${service.serviceName}`, '--format', '{{.Name}}']);
+      if (names.split('\n').includes(service.serviceName)) {
+        const existing = (await inspect(gateway, ['docker', 'service', 'inspect', service.serviceName]))[0];
+        const labels = existing?.Spec?.Labels;
+        if (labels?.['iquops.owner'] !== 'iquops' || labels?.['iquops.application-id'] !== materials.applicationId || labels?.['iquops.service-slot'] !== service.slotKey || !existing?.Spec?.Mode?.Replicated) fail('JENKINS_SERVICE_OWNERSHIP_MISMATCH');
+        if (materials.deploymentManifest) {
+          const previous = labels['iquops.deployment.v1'] || '';
+          const revision = previous ? createHash('sha256').update(previous).digest('hex').slice(0, 24) : '';
+          const claimed = !previous && existing.Version?.Index > 0 && materials.claimedServiceVersions?.[existing.ID] === existing.Version.Index;
+          if (!claimed && previous !== materials.deploymentManifest && revision !== (materials.deploymentPredecessor || '')) fail('DEPLOYMENT_MANIFEST_CONFLICT');
+        }
+        existingServices.set(service.serviceName, existing);
       }
-      existingServices.set(service.serviceName, existing);
+      const node = materials.targets.find(target => target.id === service.serverId);
+      await ensureNodeVolumes(materials, service, existingServices.get(service.serviceName), node, { remote, inspect });
     }
-    const node = materials.targets.find(target => target.id === service.serverId);
-    await ensureNodeVolumes(materials, service, existingServices.get(service.serviceName), node, { remote, inspect });
   }
   run.stage = 'delivery';
   const bySlot = new Map();
@@ -281,6 +319,13 @@ export async function deployImages(run, variants, pipeline, notify, ops = {}) {
     artifacts.push({ serviceSlotKey: service.slotKey, serverId: target.id, platform: variant.platform, image: variant.image,
       imageDigest: delivered.get(delivery), configDigest: variant.digest, manifestDigest: variant.manifestDigest,
       ...(variant.registryImage && { registryImage: variant.registryImage, registryDigest: variant.registryDigest }) });
+  }
+  if (single) {
+    await deployContainers(run, gateway, artifacts, pipeline, remote, inspect, notify, ops);
+    run.artifacts = artifacts;
+    run.imageDigest = [...new Set(artifacts.map(item => item.imageDigest))].join(',');
+    notify('单机容器及镜像已核验', 'health_confirmed', 'info');
+    return;
   }
   run.stage = 'deploy';
   for (const service of materials.services) {
@@ -319,4 +364,106 @@ export async function deployImages(run, variants, pipeline, notify, ops = {}) {
     await pause(run, 2000, ops);
   }
   fail('JENKINS_DEPLOY_CONVERGENCE_TIMEOUT');
+}
+
+// 仅使用服务端冻结的容器配置。镜像通过目标机摘要核验后才替换正在运行的容器。
+async function deployContainers(run, target, artifacts, pipeline, remote, inspect, notify, ops) {
+  const m = run.materials;
+  const owned = labels => labels?.['iquops.owner'] === 'iquops' && labels['iquops.application-id'] === m.applicationId;
+  const matchesSlot = (labels, service) => owned(labels) && labels['iquops.runtime-kind'] === 'docker' && labels['iquops.service-slot'] === service.slotKey;
+  if (m.network !== 'iquops-app-' + m.applicationId || !/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/.test(m.applicationId)) fail('JENKINS_DEPLOY_TARGET_INVALID');
+  const networkIds = await remote(target, ['docker','network','ls','--format','{{.Name}}']);
+  if (!networkIds.split(/\s+/).includes(m.network)) {
+    await remote(target, ['docker','network','create','--driver','bridge','--label','iquops.owner=iquops','--label','iquops.application-id=' + m.applicationId,m.network]);
+  }
+  const [network] = await inspect(target, ['docker','network','inspect',m.network]);
+  if (network?.Driver !== 'bridge' || !owned(network.Labels)) fail('APPLICATION_DOCKER_NETWORK_OWNERSHIP_MISMATCH');
+  const existing = (await remote(target, ['docker','ps','-a','--format','{{.Names}}'])).split(/\s+/);
+  const jobs = [];
+  for (const service of m.services) {
+    const name = service.containerName;
+    const spec = service.containerSpec;
+    const generation = service.dockerGeneration;
+    if (generation && !/^[a-zA-Z0-9_-]+$/.test(generation)) fail('JENKINS_DEPLOY_TARGET_INVALID');
+    if (m.releaseStrategy === 'continuous' && generation !== m.releasePlanId) fail('JENKINS_DEPLOY_TARGET_INVALID');
+    const expected = 'iquops-' + m.applicationId + '-' + service.slotKey + (generation ? '-g-' + generation : '');
+    if (name !== expected || !matchesSlot(spec.Labels, service) || spec.Labels['iquops.release-plan'] !== m.releasePlanId) fail('JENKINS_DEPLOY_TARGET_INVALID');
+    const artifact = artifacts.find(item => item.serviceSlotKey === service.slotKey);
+    if (!artifact || artifact.serverId !== target.id) fail('JENKINS_RELEASE_ARTIFACT_INVALID');
+    const [previous] = existing.includes(name) ? await inspect(target, ['docker','container','inspect',name]) : [];
+    if (existing.includes(name) && (!previous?.Id || !matchesSlot(previous.Config?.Labels,service))) fail('APPLICATION_CONTAINER_OWNERSHIP_MISMATCH');
+    if (m.releaseStrategy === 'continuous' && previous && previous.Config.Labels['iquops.release-plan'] !== m.releasePlanId) fail('APPLICATION_CONTAINER_OWNERSHIP_MISMATCH');
+    const volumes = declaredVolumes(m, service);
+    if (volumes.length) {
+      const names = (await remote(target, ['docker','volume','ls','--format','{{.Name}}'])).split(/\s+/);
+      for (const { source } of volumes) {
+        if (!names.includes(source)) {
+          if (previous?.Mounts?.some(mount => mount.Name === source)) fail('APPLICATION_VOLUME_MISSING');
+          await remote(target, ['docker','volume','create','--driver','local','--label','iquops.owner=iquops','--label','iquops.application-id=' + m.applicationId,source]);
+        }
+        const [volume] = await inspect(target, ['docker','volume','inspect',source]);
+        if (volume?.Name !== source || volume.Driver !== 'local' || volume.Scope !== 'local' || !owned(volume.Labels) || Object.keys(volume.Options || {}).length) fail('APPLICATION_VOLUME_OWNERSHIP_MISMATCH');
+      }
+    }
+    jobs.push({ name, service, artifact, previous, backup: name + '-prev-' + m.releasePlanId });
+  }
+  run.stage = 'deploy';
+  try {
+    for (const job of jobs) {
+      const { name, service, previous, artifact, backup } = job;
+      if (previous && m.releaseStrategy === 'continuous') {
+        if (previous.Image !== artifact.imageDigest) fail('APPLICATION_CONTAINER_OWNERSHIP_MISMATCH');
+        job.id = previous.Id;
+        job.reused = true;
+        if (!previous.State?.Running) await remote(target, ['docker','start',job.id]);
+        continue;
+      }
+      if (previous) {
+        if (previous.State?.Running) {
+          await remote(target, ['docker','stop','--time','10',previous.Id]);
+          job.stopped = true;
+        }
+        await remote(target, ['docker','rename',previous.Id,backup]);
+        job.renamed = true;
+      }
+      const raw = await remote(target, ['curl','--fail','--silent','--show-error','--max-time','30','--unix-socket','/var/run/docker.sock','-H','Content-Type: application/json','--data-binary','@-','http://localhost/containers/create?name=' + encodeURIComponent(name)], {
+        code: 'APPLICATION_DOCKER_CONTAINER_CREATE_FAILED',
+        input: JSON.stringify({ ...service.containerSpec, Image: artifact.imageDigest }),
+      });
+      const id = JSON.parse(raw)?.Id;
+      if (!id || !/^[a-f0-9]+$/.test(id)) fail('APPLICATION_DOCKER_CONTAINER_CREATE_FAILED');
+      job.id = id;
+      await remote(target, ['docker','start',id]);
+    }
+    run.stage = 'verify';
+    for (const {service, id, artifact} of jobs) {
+      for (let attempt = 0; attempt < 90; attempt++) {
+        const [container] = await inspect(target, ['docker','container','inspect',id]);
+        const labels = container?.Config?.Labels;
+        if (!matchesSlot(labels,service) || labels['iquops.release-plan'] !== m.releasePlanId || container.Image !== artifact.imageDigest) fail('APPLICATION_CONTAINER_OWNERSHIP_MISMATCH');
+        const health = container.State?.Health?.Status;
+        if (!container.State?.Running || health === 'unhealthy') fail('JENKINS_DEPLOY_CONTAINER_NOT_READY');
+        if (!health || health === 'healthy') break;
+        if (attempt === 89) fail('JENKINS_DEPLOY_HEALTH_TIMEOUT');
+        await pause(run, 2000, ops);
+      }
+    }
+    await verifyHealth(run, target, pipeline, remote, notify, ops);
+  } catch (error) {
+    // 取消时也必须按已核验的容器 ID 恢复现场，避免旧版仍处于停止状态。
+    const cleanup = deploymentCommands(run.abort.signal.aborted ? { ...run, abort: new AbortController() } : run, ops);
+    let failed = false;
+    for (const job of jobs.reverse()) {
+      try {
+        if (job.id && !job.reused) await cleanup.remote(target, ['docker','rm','--force',job.id]);
+        if (job.renamed) await cleanup.remote(target, ['docker','rename',job.previous.Id,job.name]);
+        if (job.stopped) await cleanup.remote(target, ['docker','start',job.previous.Id]);
+      } catch { failed = true; }
+    }
+    if (failed) fail('JENKINS_CLEANUP_REQUIRED');
+    throw error;
+  }
+  for (const job of jobs) {
+    if (job.previous && !job.reused) await remote(target, ['docker','rm',job.previous.Id], { code: 'JENKINS_CLEANUP_REQUIRED' });
+  }
 }

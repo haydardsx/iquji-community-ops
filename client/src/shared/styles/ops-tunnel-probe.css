@@ -29,7 +29,7 @@
 .ops-probe-header__icon {
   align-items: center;
   background: var(--iquji-color-warning-fill, var(--iquji-color-neutral-fill));
-  border-radius: var(--iquji-radius-panel);
+  border-radius: var(--iquji-radius-md);
   color: var(--iquji-color-warning-text, var(--iquji-color-muted));
   display: inline-flex;
   flex-shrink: 0;
@@ -68,7 +68,7 @@
 .ops-probe-header__count {
   background: var(--iquji-color-surface-muted);
   border: 1px solid var(--iquji-color-border);
-  border-radius: 999px;
+  border-radius: var(--iquji-radius-pill);
   color: var(--iquji-color-muted);
   font-family: var(--iquji-font-mono);
   font-size: var(--iquji-font-size-micro);
@@ -185,7 +185,7 @@
   align-items: center;
   background: var(--iquji-color-surface-muted);
   border: 1px solid var(--iquji-color-border);
-  border-radius: 999px;
+  border-radius: var(--iquji-radius-circle);
   color: var(--iquji-color-muted);
   display: inline-flex;
   height: 48px;
@@ -288,7 +288,7 @@
 .ops-probe-mapping-tag {
   background: var(--iquji-color-surface-muted);
   border: 1px solid var(--iquji-color-border);
-  border-radius: 4px;
+  border-radius: var(--iquji-radius-sm);
   color: var(--iquji-color-text);
   display: inline-flex;
   font-family: var(--iquji-font-mono);

@@ -30,6 +30,18 @@ func (r *Runtime) ListObjects(ctx context.Context, name string) (map[string]any,
 			items = append(items, projectWithApplications(project, filterObjectsBy(state.ApplicationAssets, "projectId", stringValue(project["id"]))))
 		}
 		return page(items), nil
+	case "serverAssets":
+		items := []domain.Object{}
+		for _, server := range state.Servers {
+			items = append(items, hostAssetView(server))
+		}
+		return page(items), nil
+	case "domainAssets":
+		items := []domain.Object{}
+		for _, asset := range state.Domains {
+			items = append(items, pickDeploymentFields(asset, "id", "name", "parentDomainId", "serverIds", "tags", "description", "createdAt", "updatedAt"))
+		}
+		return page(items), nil
 	case "servers":
 		latest := latestSwarmSnapshots(state)
 		items := make([]domain.Object, 0, len(state.Servers))
@@ -209,6 +221,9 @@ func (r *Runtime) CreateTask(ctx context.Context, action string, targetKind stri
 	if action == string(certificateHandoverAction) {
 		return domain.Task{}, errors.New("CERTIFICATE_HANDOVER_PREFLIGHT_REQUIRED")
 	}
+	if action == "adopt_server_deployment" {
+		return domain.Task{}, errors.New("DEPLOYMENT_ADOPTION_UNAVAILABLE")
+	}
 	task := newTask(action, targetKind, targetID, targetName, payload)
 	err := r.Store.MutateState(ctx, func(state *domain.State) error {
 		if reused, err := reuseTaskRequest(ctx, *state, &task); reused || err != nil {
@@ -297,6 +312,11 @@ func (r *Runtime) ConfirmTask(ctx context.Context, taskID string) (domain.Task, 
 			}
 			if state.Tasks[index].Status != "pending_confirmation" {
 				return errors.New("TASK_NOT_CONFIRMABLE")
+			}
+			if task := state.Tasks[index]; task.Action == "adopt_server_deployment" {
+				if _, err := validateAdoption(*state, task.TargetID, task.Payload); err != nil {
+					return err
+				}
 			}
 			state.Tasks[index].Status = "queued"
 			state.Tasks[index].QueueOrder = domain.NextTaskQueueOrder(state.Tasks)
@@ -454,7 +474,7 @@ func isFrpTunnelStartTask(task domain.Task) bool {
 	if task.Action != string(domain.TaskActionStartFrpTunnel) {
 		return false
 	}
-	return task.TargetKind == "frp_tunnel_run" || task.TargetKind == "frp_tunnel_session"
+	return task.TargetKind == "frp_tunnel_run"
 }
 
 func findTask(tasks []domain.Task, taskID string) *domain.Task {

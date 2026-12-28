@@ -48,6 +48,13 @@ func enqueueTaskRequest(ctx context.Context, state *domain.State, task *domain.T
 	if reused, err := reuseTaskRequest(ctx, *state, task); reused || err != nil {
 		return err
 	}
+	if task.Action == string(domain.TaskActionVerifyCertificate) {
+		certificate := findObject(state.Certificates, task.TargetID)
+		task.Payload["signingPluginInstanceId"] = stringValue(certificate["signingPluginInstanceId"])
+	}
+	if err := legacyPluginTaskGuard(*state, *task); err != nil {
+		return err
+	}
 	if request, ok := ctx.Value(taskRequestKey{}).(taskRequest); ok {
 		task.RequestKey, task.RequestDigest = request.key, request.digest
 	}

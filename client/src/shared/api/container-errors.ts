@@ -48,7 +48,6 @@ export const containerErrors: Record<string, string> = {
   APPLICATION_CONTAINER_COMMAND_INVALID: "请检查容器命令的可执行文件、参数数量和长度。",
   APPLICATION_IMAGE_SHELL_UNAVAILABLE: "镜像缺少命令所需的 Shell，或该解释器不可执行。",
   APPLICATION_IMAGE_SHELL_CHECK_FAILED: "部署节点未能验证镜像中的 Shell，请检查 Docker 状态。",
-  APPLICATION_DEPLOYMENT_NODE_REQUIRED: "请为每个运行服务选择部署节点。",
   APPLICATION_VARIABLE_KEY_INVALID: "变量名只能包含字母、数字和下划线，且不能以数字开头。",
   APPLICATION_IMAGE_BUILD_INPUT_UNSUPPORTED: "预制镜像仅支持运行输入，请移除构建输入。",
   APPLICATION_PORT_INVALID: "请检查端口名称、协议和目标端口，目标端口须为 1 到 65535 的整数。",

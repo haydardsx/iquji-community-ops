@@ -105,6 +105,9 @@ func (r *Runtime) MonitoringSwarm(ctx context.Context) (map[string]any, error) {
 func (r *Runtime) UpsertMonitoringAgent(ctx context.Context, input domain.Object, status string) (domain.Object, error) {
 	var result domain.Object
 	err := r.Store.MutateState(ctx, func(state *domain.State) error {
+		if !monitoringCollectionAllowed(*state, findObjectBy(state.MonitoringAgents, "serverId", stringValue(input["serverId"]))) {
+			return errors.New("PLUGIN_PERMISSION_DENIED")
+		}
 		result = upsertMonitoringAgentState(state, input, status, domain.Now())
 		return nil
 	})
@@ -114,6 +117,9 @@ func (r *Runtime) UpsertMonitoringAgent(ctx context.Context, input domain.Object
 func (r *Runtime) AcceptMonitoringReport(ctx context.Context, input domain.Object) (map[string]any, error) {
 	var agent domain.Object
 	err := r.Store.MutateState(ctx, func(state *domain.State) error {
+		if !monitoringCollectionAllowed(*state, findObjectBy(state.MonitoringAgents, "serverId", stringValue(input["serverId"]))) {
+			return errors.New("PLUGIN_PERMISSION_DENIED")
+		}
 		agent = applyMonitoringReportToState(state, input)
 		return nil
 	})
@@ -150,6 +156,7 @@ func applyMonitoringReportToState(state *domain.State, input domain.Object) doma
 		item["status"] = firstNonEmptyString(stringValue(item["status"]), "idle")
 		state.SwarmSnapshots = append(state.SwarmSnapshots, item)
 	}
+	pruneMonitoringHistory(state, time.Now())
 	return agent
 }
 
@@ -163,6 +170,10 @@ func upsertMonitoringAgentState(state *domain.State, input domain.Object, status
 		}
 	}
 	result := cloneObject(input)
+	// Agent 上报不能更改本地实例归属、采集租约或安装身份。
+	for _, field := range []string{"id", "pluginInstanceId", "installedAt", "lifecycleAt", "pollToken", "pollLeaseUntil", "lastPollAt"} {
+		delete(result, field)
+	}
 	if index >= 0 {
 		for key, value := range state.MonitoringAgents[index] {
 			if _, ok := result[key]; !ok {
@@ -212,8 +223,6 @@ func collectionRef(state *domain.State, collection string) (*[]domain.Object, er
 		return &state.Ingresses, nil
 	case "release_plans":
 		return &state.ReleasePlans, nil
-	case "routes":
-		return &state.Routes, nil
 	}
 	return nil, errors.New("UNKNOWN_COLLECTION")
 }

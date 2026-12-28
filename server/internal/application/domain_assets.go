@@ -55,6 +55,11 @@ func normalizeDomainAsset(collection string, input domain.Object, state domain.S
 			return nil, errors.New("DOMAIN_NAME_INVALID")
 		}
 		result["name"] = name
+		serverIDs, err := normalizeDomainServerIDs(result["serverIds"], state)
+		if err != nil {
+			return nil, err
+		}
+		result["serverIds"] = serverIDs
 		if existing != nil && (existing["name"] != name || stringValue(existing["certificateId"]) != stringValue(result["certificateId"])) {
 			if err := domainRedirectReferences(state, stringValue(existing["id"])); err != nil {
 				return nil, err
@@ -150,7 +155,10 @@ func normalizeDomainAsset(collection string, input domain.Object, state domain.S
 }
 
 func domainAssetHasActiveRoute(state domain.State, collection, id string) bool {
-	routes := append([]domain.Object(nil), state.Routes...)
+	routes := []domain.Object{}
+	for _, route := range state.GatewayRoutes {
+		routes = append(routes, domain.Object{"lastApplied": domain.Object{"domains": route.Applied.Domains}, "pendingRemote": domain.Object{"domains": route.Pending.Domains}})
+	}
 	for _, server := range state.Servers {
 		for _, binding := range domain.JenkinsAccessSnapshots(server) {
 			bound := domain.Object{"id": binding["domainId"], "certificateId": binding["certificateId"]}
@@ -165,9 +173,6 @@ func domainAssetHasActiveRoute(state domain.State, collection, id string) bool {
 	}
 	for _, route := range routes {
 		snapshots := []domain.Object{objectMapFromAny(route["lastApplied"]), objectMapFromAny(route["pendingRemote"])}
-		if appID := stringValue(route["applicationId"]); appID != "" && applicationOperationActive(state, appID) != nil {
-			snapshots = append(snapshots, route)
-		}
 		for _, snapshot := range snapshots {
 			for _, bound := range objectSlice(snapshot["domains"]) {
 				if collection == "domains" && stringValue(bound["id"]) == id {
@@ -206,11 +211,9 @@ func validateDomainAssetDeletion(state domain.State, collection, id string) erro
 	}
 	switch collection {
 	case "domains":
-		for _, route := range state.Routes {
-			for _, asset := range objectSlice(route["domains"]) {
-				if stringValue(asset["id"]) == id {
-					return errors.New("DOMAIN_HAS_ROUTE")
-				}
+		for _, route := range state.GatewayRoutes {
+			if containsString(route.ReferencedDomains(), id) {
+				return errors.New("DOMAIN_HAS_ROUTE")
 			}
 		}
 	case "certificates":

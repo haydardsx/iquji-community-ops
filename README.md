@@ -14,10 +14,10 @@ Choose an installer from [GitHub Releases](https://github.com/haydardsx/iquji-co
 
 | Platform | Installer |
 | --- | --- |
-| macOS, Apple silicon | `macos-arm64.dmg` |
-| macOS, Intel | `macos-x64.dmg` |
-| Windows, x64 | `windows-x64.exe` (NSIS; requires WebView2) |
-| Linux, amd64 | `linux-amd64.deb` for Debian-compatible systems with WebKitGTK 4.1; built and tested on Ubuntu 24.04 |
+| macOS 13 or later, Apple silicon | `macos-arm64.dmg` |
+| macOS 13 or later, Intel | `macos-x64.dmg` |
+| Windows, x64 | `windows-x64.exe` (NSIS) |
+| Linux, amd64 | `linux-amd64.deb` for Debian-compatible systems with GTK 4 and X11 or XWayland |
 
 Official packages are built from a version tag on native GitHub-hosted runners and verified on each target platform. macOS packages use an ad-hoc signature without Apple notarization; Windows packages do not have an Authenticode signature. Check the corresponding release notes for installation requirements.
 
@@ -28,45 +28,58 @@ In **Settings → General**, use **Check for updates** to compare your version w
 The main navigation is **Home, Secrets, Projects, Domains, Servers, Plugins**, with **Application templates** and **Settings** at the bottom.
 
 - **Secrets** stores reusable credentials with editable tags. Bind a secret to a server or application where it is needed.
-- **Projects** contains application definitions and deployment summaries. An application can have separately configured deployments.
-- **Domains** manages domain assets and their hierarchy. Certificate accounts and certificate operations live in the certificate plugin.
-- **Servers** manages SSH connections, platform information, shared environment summaries and installed plugin instances.
-- **Plugins** provides separate workspaces for deployment, gateway, tunneling, certificates and server monitoring.
+- **Projects** manages application profiles and project membership. Each application can have several independently configured deployments in a plugin workspace.
+- **Domains** manages domain names, their hierarchy and target servers. Ops checks DNS against each server’s public address. Linking a server leaves DNS records and proxy rules unchanged.
+- **Servers** manages host details, SSH credentials, fingerprints, connections and terminal sessions.
+- **Plugins** provides workspaces for Deployment, Gateway, Tunneling, Certificate Issuance and Server Monitoring.
 
-![Application asset page with its project tree, editable information and deployment summary](resources/screenshots/projects.png)
+![Application profile with the project tree and editable asset details](resources/screenshots/projects.png)
 
-Docker and Swarm are shared server and cluster resources. Plugins reuse their approved capabilities; removing a plugin does not grant permission to remove another application's resources. Shared environment details have one management location, accessible from the server and plugin instance views.
+Use **Servers → Runtime environments** to manage Docker and Swarm. Review versions, shared usage and conflicts before maintenance. Package details show instances, dependencies, tasks and references for the selected version. Disabling or removing a package preserves history, layout preferences and remote resources. Review instance permissions when enabling it again.
 
 ## Deploy an application
 
 1. Add a Linux server in **Servers**, bind its SSH credential and verify the host fingerprint.
-2. Open **Application templates** to choose a template and plugin combination, or create an application in **Projects**. Select the target servers and review the installation work before confirming.
-3. In **Plugins → Application deployment**, select the application in the left tree. Configure its source, service slots, runtime inputs and deployment placement. **Servers & instances** manages its deployment instance and optional **Jenkins builder**.
-4. Build from Git or deploy an image/package, then inspect **Runtime Service**, generations and logs. Configure HTTP/HTTPS routes in **Plugins → Gateway**.
+2. In **Projects**, use the + button on the project row to create an application. To apply a template, select the application in **Application templates**, then review the provider, version, target servers, bindings and permissions before confirming.
+3. In **Plugins → Deployment**, click + on an application row or open an existing deployment. Choose the source and deployment mode in **Deployment plan**. Select Docker for a single host or Swarm for a cluster. Bare-metal deployment and Kubernetes are currently unsupported.
+4. Save the plan and complete **Source configuration**. In **Deployment configuration**, choose servers, add services and configure variables. Build and service hosts need SSH, Docker and a running deployment instance. Git builds also need a Jenkins builder. Install instances and builders under **Servers & instances**.
+5. Expand **Advanced settings**. Open the container drawer to configure ports, volumes and commands. Set a service health check and release strategy as needed. For Swarm, select a manager, check cluster membership, then configure replicas and networking. Single-host Docker runs all services on one server without Swarm.
+6. Build from Git or deploy an image or package. Open **Runtime and logs** to check service status, generations and logs, start or stop services, or roll back a release.
 
 ![Deployment plugin showing application selection, placement, runtime service slots and healthy replicas](resources/screenshots/application-runtime.png)
 
-Continuous releases create a new generation, wait for readiness, switch gateway traffic and keep the previous generation running. This applies to gateway-served HTTP/HTTPS applications in one Swarm cluster that have a readiness check and allow old and new versions to coexist. Existing connections can continue on the retained generation. Clean it up explicitly when appropriate; cleanup can interrupt remaining connections, and a pending old generation blocks the next generation release.
+Single-host Docker and Swarm both support maintenance and dual-generation releases. For a dual-generation release, configure a service health check and confirm the versions can coexist and data migrations are backward compatible. Ops checks the HTTP response of each new replica and retains the previous generation. Deployments and rollbacks leave gateway entries unchanged. Switch traffic manually and verify live traffic before cleaning up the previous generation. Cleanup can interrupt connections, and a retained generation blocks the next release.
 
-Use maintenance releases for exclusive published ports, single-writer storage or incompatible data migrations. Gateway host failover and cross-cluster scheduling are not included.
+Service health checks require `nsenter` and `curl` on the service hosts. For Git releases, the minimum managed Jenkins bundle is v18 on single-host Docker and v17 on Swarm. Service health checks, dual-generation releases and maintenance of existing generation-specific containers require v19 or later.
+
+Use maintenance releases for persistent volumes, directly published ports, non-HTTP ports or incompatible data migrations. Gateway host failover and cross-cluster scheduling are not included.
 
 ## Plugins and access
 
 | Plugin | Responsibility |
 | --- | --- |
-| Application deployment | Sources, Jenkins builds, deployments, rollback and retained generations |
-| Gateway | Application routes, domain redirects, backend readiness and traffic switching |
+| Deployment | Source, runtime, target servers, releases, health checks, logs and rollback for each deployment |
+| Gateway | Application entries, domain redirects, paths, destinations and traffic weights |
 | Tunneling | FRPS instances, local-service mappings and HTTP probe requests |
-| Certificates | ACME accounts, HTTP-01 issuance, renewal and certificate delivery |
+| Certificate Issuance | ACME accounts, HTTP-01 validation, issuance, renewal and distribution |
 | Server monitoring | Independent monitoring agents for CPU, memory, disk and network metrics |
 
-Use the plugin switcher at the top of the left sidebar. Its list follows that plugin's objects: applications and service slots, routes, tunnels, domains/accounts or servers. **Servers & instances** manages where each plugin runs. **Manage packages** at the bottom imports external plugin packages. See the [plugin SDK and installable example](resources/plugins/README.md).
+Use the switcher at the top of the sidebar. **Servers & instances** belongs to Deployment. In Gateway, Tunneling and Certificate Issuance, select a server on the left to install or manage its instance on the right. These three plugins run in standalone Docker containers and work without Swarm. Import external plugins through **Manage packages** at the bottom. See the [plugin SDK and installable example](resources/plugins/README.md).
 
-![Gateway plugin with project and route navigation, gateway binding and HTTPS route status](resources/screenshots/gateway.png)
+### Configure an application entry
 
-The gateway currently uses Traefik as its forwarding scheme. nginx, Caddy and Cloud SLB are reserved options and are not implemented. Other plugins request routes through the gateway interface. For example, the deployment plugin configures its Jenkins entrance through a gateway instance on that server; it does not install a second forwarding stack.
+1. Link the domain to the gateway server in **Domains**. If the DNS check reports a mismatch, review the suggested A or AAAA records at your DNS provider.
+2. In **Gateway**, select that server and install the gateway instance. Traefik is available now. Nginx and Caddy are planned. Read-only access allows periodic health checks. Route details come from the gateway status interface.
+3. Choose **Add application entry**. Select the application and linked domains, then set the path, destination address and port. You can enter a bare-metal service directly. Weights distribute traffic across destinations. For an existing deployment, **Configure gateway entry** copies its verified HTTP addresses and ports into a draft once.
+4. Review the draft, choose **Save draft**, then **Publish to gateway**. When a deployment address changes, copy the targets again or edit them manually, then save and publish.
 
-The certificate plugin supports Let's Encrypt, its staging directory, ZeroSSL and custom HTTPS ACME directories with optional EAB. ZeroSSL requires EAB. Buypass remains visible as discontinued and cannot issue new certificates. HTTP-01 requires public port 80 to reach the configured challenge responder; wildcard issuance, DNS-01 and manual certificate upload are not implemented. Gateway readiness and certificate renewal continue on the server when the desktop is closed.
+For example, `api.example.com` resolves to the gateway server at `192.0.2.10`. The backend runs at `192.0.2.20:8080`. Link the domain to the first server and configure the gateway to forward requests to the second.
+
+### Certificate issuance and tunneling
+
+The **Certificate Issuance** sidebar lists saved signing accounts. Create an account, select a server and install the signing instance. The server view shows only linked domains, their DNS results and certificate status. You can install the instance and save a request before installing a gateway. HTTP-01 issuance requires a ready gateway on the same server and a validation endpoint reachable on public port 80. Choose Let's Encrypt, ZeroSSL or a custom HTTPS ACME directory. ZeroSSL requires EAB. Wildcard issuance, DNS-01 and manual certificate uploads are currently unsupported.
+
+In **Tunneling**, select a server and install its FRPS instance to create tunnels. Instance status and tunnel activity appear separately. Each server supports one active tunnel at a time. Stopping a tunnel leaves the FRPS container installed.
 
 ![Tunneling plugin with a frontend preview and webhook probe exposed through two example HTTPS addresses](resources/screenshots/tunnels.png)
 
@@ -80,7 +93,7 @@ The two demo repositories are independent MIT-licensed projects: [backend](https
 
 ## Existing servers and backups
 
-Add an existing host, bind SSH credentials and verify its fingerprint. Under the server's **Actions → Managed deployments**, inspect discovered services, volumes and routes before adopting a deployment. Connect a Swarm manager to read cluster inventory, and the gateway server when it is separate. Discovery alone does not take ownership of an existing environment.
+Verify the SSH connection and host fingerprint. In **Plugins → Deployment → Servers & instances**, select the authorized host and run a read-only scan under **Managed deployments**. A Swarm manager supplies the full inventory. Review services, volumes, conflicts and missing settings before confirming a single deployment. Legacy adoption may add ownership labels. Manage gateways, routes and certificates separately in their plugin workspaces.
 
 Local OPS data defaults to `~/.iquji-ops`. In **Settings → Backup & Maintenance**, preview the selected resources before export. Secret material requires an encryption passphrase. During restoration, choose the scopes and review conflicts before applying changes. Keep a backup before updating or moving to another computer.
 
@@ -88,7 +101,7 @@ Local OPS data defaults to `~/.iquji-ops`. In **Settings → Backup & Maintenanc
 
 In **Settings → MCP Settings**, create a client with a **Guide only**, **Read only**, **Daily operations** or **Custom** permission template. A template fills the draft; you can still change individual commands and target scopes before saving. Guidance and direct execution remain separate permissions. Destructive operations and confirmation exemptions are not silently granted by a preset.
 
-The bundled MCP interface covers asset queries, plugin lifecycle/actions, gateway health, certificates, deployments and update checking. Read the command catalog for input schemas. Server operations can be scoped to server IDs; deployment actions can be scoped to their deployment targets. Revocation, confirmations and idempotency remain enforced.
+The bundled MCP interface covers asset queries, plugin lifecycle/actions, gateway health, certificates, deployments and update checking. Read the command catalog for input schemas. Server operations can be scoped to server IDs; deployment actions can be scoped to their deployment targets. Revocation, confirmations and idempotency remain enforced. Adoption also requires explicit `plugin_asset_read` grants for the owning project and application. See the [external deployment provider example](examples/plugins/deployment/README.md).
 
 For example, authorize tutorial commands for `project-create`, then use the executable and environment from the client's connection configuration:
 
@@ -115,9 +128,9 @@ The React client uses nine MIT-licensed npm packages from [iQuji Community Web](
 
 ## Build for personal use
 
-The Tauri desktop app starts a local Go API and worker. The API serves the web client. A separate Go monitoring agent reports metrics from managed servers.
+The desktop app uses Tauri 3 with a bundled Chromium Embedded Framework (CEF). It starts a local Go API and worker. The API serves the web client. A separate Go monitoring agent reports metrics from managed servers.
 
-Install Bun 1.3.14, Node 26, Go 1.26.11 and Rust 1.97.1 with `rust-docs`. Native prerequisites include Xcode Command Line Tools on macOS, the MSVC build tools and WebView2 on Windows, and WebKitGTK 4.1 development libraries on Linux. The [desktop workflow](.github/workflows/desktop.yml) lists the build dependencies for each platform.
+Install Bun 1.3.14, Node 26, Go 1.26.11, Rust 1.97.1 with `rust-docs`, CMake and Ninja. Native prerequisites include Xcode Command Line Tools on macOS, MSVC build tools on Windows, and GTK 4 and X11 development libraries plus pkg-config on Linux. The first build downloads the CEF distribution specified by the lockfile. Use `bun run --cwd client desktop:dev` for development so the Tauri CLI can assemble the app bundle with CEF helpers on macOS.
 
 ```sh
 bun install --cwd client --frozen-lockfile

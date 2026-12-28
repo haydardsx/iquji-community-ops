@@ -27,8 +27,8 @@ func TestGitSnapshotMaterialChecksAssetPurposeAtBothBoundaries(t *testing.T) {
 	state := readState(t, ctx, r)
 	state.Servers = append(state.Servers, domain.Object{"id": "node", "secretAssetIds": []string{stringValue(ssh["id"])}})
 	source := domain.Object{"provider": "git", "repositoryUrl": "https://example.test/demo.git", "authMode": "git_token"}
-	build := domain.Object{"buildServerId": "node", "sourceSnapshot": source}
-	plan := domain.Object{"buildServerId": "node", "deploymentManagerServerId": "node", "buildSnapshot": build}
+	build := domain.Object{"runtimeKind": "swarm", "buildServerId": "node", "sourceSnapshot": source}
+	plan := domain.Object{"runtimeKind": "swarm", "buildServerId": "node", "deploymentManagerServerId": "node", "buildSnapshot": build}
 	run := domain.Object{"materialsSnapshot": build}
 	for _, test := range []struct{ label, mode, ref string }{{"部署密钥误作 Git token", "git_token", stringValue(ssh["secretRef"])}, {"历史 SSH 模式", "ssh_key", stringValue(ssh["secretRef"])}, {"跳过鉴权的引用", "none", stringValue(git["secretRef"])}} {
 		t.Run(test.label, func(t *testing.T) {

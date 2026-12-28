@@ -1,0 +1,13 @@
+.ops-backup-export .ops-restore-section {
+  gap: 10px;
+}
+
+.ops-backup-export .ops-backup-specs {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@container maintenance-body (max-width: 440px) {
+  .ops-backup-export .ops-backup-specs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

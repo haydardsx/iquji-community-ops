@@ -153,3 +153,20 @@ func TestPluginStatusDoesNotExposeBackendTransportSecrets(t *testing.T) {
 		t.Fatal("内部控制接口无法读取既有路由")
 	}
 }
+
+func TestCertificateBindingEndpointCannotReadOrModifyRoutes(t *testing.T) {
+	engine, _ := newTestEngine(t)
+	handler := gatewayHandler(engine, true)
+	for _, method := range []string{"gateway.sync_route", "gateway.sync_routes", "gateway.status", "gateway.remove_route", "plugin.configure", "plugin.stop", "gateway.bind_certificate", "gateway.remove_certificate"} {
+		input, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": method, "params": map[string]string{"unsupported": "invalid"}})
+		result := httptest.NewRecorder()
+		handler.ServeHTTP(result, httptest.NewRequest(http.MethodPost, "/rpc", bytes.NewReader(input)))
+		if method == "gateway.bind_certificate" || method == "gateway.remove_certificate" {
+			if result.Code != http.StatusOK || !strings.Contains(result.Body.String(), "GATEWAY_RPC_PARAMS_INVALID") {
+				t.Fatal("证书请求没有经专用接口校验", method, result.Code)
+			}
+		} else if result.Code != http.StatusForbidden {
+			t.Fatal("证书接口越权", method, result.Code)
+		}
+	}
+}

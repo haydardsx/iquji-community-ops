@@ -54,6 +54,7 @@ describe("活动圆点交互", () => {
       to: "/plugins",
       search: {
         operationId: item.id,
+        serverId: "server_example",
         pluginId: "iquops-cert",
         tab: "certificates",
         certificateId: "certificate_example",
@@ -104,6 +105,7 @@ describe("活动圆点交互", () => {
       scope: {
         pluginId: "iquops-health",
         instanceId: "monitor_example",
+        targetKind: "server",
         serverIds: ["server_example"],
         reachable: true,
       },
@@ -130,8 +132,7 @@ describe("活动圆点交互", () => {
       search: {
         operationId: migration.id,
         pluginId: "iquops-health",
-        drawer: "install",
-        serverId: "server_example",
+        tab: "monitoring",
         instanceId: "monitor_example",
       },
     });

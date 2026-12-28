@@ -17,7 +17,7 @@ func TestCertificateHandoverWorkerResumesRecoveryBeforeNewChanges(t *testing.T) 
 			calls := []string{}
 			_, server, key := runtimeProbeSSHWithInput(t, func(command string, input io.Reader) (string, uint32) {
 				switch {
-				case strings.HasPrefix(command, "docker service inspect --format '{{json .Spec.Labels}}'"):
+				case strings.HasPrefix(command, "docker container inspect --format '{{json .Config.Labels}}'"):
 					return `{"iquops.owner":"iquops","iquops.plugin-instance":"cert-plugin","iquops.plugin-id":"iquops-cert"}`, 0
 				case strings.Contains(command, "gateway-mutations.lock"):
 					return "locked\n", 0

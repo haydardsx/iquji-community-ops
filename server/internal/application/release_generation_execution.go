@@ -33,13 +33,8 @@ func (r *Runtime) beginGeneration(ctx context.Context, plan domain.Object) error
 	}
 	// 维护发布也必须先核验代际阻断，不能用先前排队的计划修改保留旧代。
 	if len(generation) == 0 {
-		baseline := activeGenerationConfig(app, runtimeLocationConfig(app, findObjectBy(state.ApplicationDeploymentConfigs, "applicationId", stringValue(plan["applicationId"]))))
-		if expected := stringValue(plan["runtimeTargetRevision"]); expected != "" {
-			if applicationOperationTargetRevision(app, baseline) != expected {
-				return errors.New("APPLICATION_GENERATION_STATE_CHANGED")
-			}
-		} else if len(objectMapFromAny(generations["current"])) > 0 {
-			// 旧计划缺少基线，不能证明代际切换后仍指向原确认服务。
+		baseline := activeGenerationConfig(app, findObjectBy(state.ApplicationDeploymentConfigs, "applicationId", stringValue(plan["applicationId"])))
+		if applicationOperationTargetRevision(app, baseline) != stringValue(plan["runtimeTargetRevision"]) {
 			return errors.New("APPLICATION_GENERATION_STATE_CHANGED")
 		}
 		return nil
@@ -76,7 +71,7 @@ func (r *Runtime) beginGeneration(ctx context.Context, plan domain.Object) error
 
 func (r *Runtime) completeGeneration(ctx context.Context, task domain.Task, plan domain.Object) error {
 	generation := objectMapFromAny(plan["generation"])
-	if len(generation) == 0 {
+	if len(generation) == 0 && len(objectMapFromAny(objectMapFromAny(plan["buildSnapshot"])["readiness"])) == 0 {
 		return nil
 	}
 	state, err := r.Store.LoadState(ctx)
@@ -85,27 +80,30 @@ func (r *Runtime) completeGeneration(ctx context.Context, task domain.Task, plan
 	}
 	app := findObject(state.Applications, stringValue(plan["applicationId"]))
 	generations := objectMapFromAny(app["deploymentGenerations"])
-	if objectMapFromAny(generations["current"])["id"] == plan["id"] {
-		return r.verifyCurrentGeneration(ctx, state, plan)
+	if len(generation) == 0 {
+		return r.verifyGeneration(ctx, state, plan)
 	}
-	if objectMapFromAny(generations["pending"])["id"] != plan["id"] {
-		return errors.New("APPLICATION_GENERATION_STATE_CHANGED")
-	}
-	if err := r.Store.MutateState(ctx, func(st *domain.State) error {
-		saved := findObject(st.ReleasePlans, stringValue(plan["id"]))
-		if saved == nil {
-			return errors.New("RELEASE_PLAN_NOT_FOUND")
+	current := objectMapFromAny(generations["current"])["id"] == plan["id"]
+	if !current {
+		if err := r.Store.MutateState(ctx, func(st *domain.State) error {
+			saved := findObject(st.ReleasePlans, stringValue(plan["id"]))
+			app := findObject(st.Applications, stringValue(plan["applicationId"]))
+			pending := objectMapFromAny(objectMapFromAny(app["deploymentGenerations"])["pending"])
+			if saved == nil || pending["id"] != plan["id"] || routeRevision(pending["services"]) != routeRevision(generation["services"]) {
+				return errors.New("APPLICATION_GENERATION_STATE_CHANGED")
+			}
+			objectMapFromAny(saved["generation"])["phase"], pending["phase"] = "checking", "checking"
+			return nil
+		}); err != nil {
+			return err
 		}
-		objectMapFromAny(saved["generation"])["phase"] = "switching"
-		objectMapFromAny(objectMapFromAny(findObject(st.Applications, stringValue(plan["applicationId"]))["deploymentGenerations"])["pending"])["phase"] = "switching"
-		return nil
-	}); err != nil {
+	}
+	r.appendRuntimeMessage(task, "application", "deploy", "info", "正在逐个核验新版本副本的 HTTP 就绪状态")
+	if err := r.verifyGeneration(ctx, state, plan); err != nil {
 		return err
 	}
-	r.appendRuntimeMessage(task, "application", "gateway", "info", "正在核验新代就绪状态并原子切换应用全部路由")
-	applied, err := r.syncGenerationRoutes(ctx, state, plan, objectSlice(generation["services"]), task)
-	if err != nil {
-		return r.reconcileGenerationFailure(ctx, plan, err)
+	if current {
+		return nil
 	}
 	return r.Store.MutateState(ctx, func(st *domain.State) error {
 		saved := findObject(st.ReleasePlans, stringValue(plan["id"]))
@@ -120,24 +118,19 @@ func (r *Runtime) completeGeneration(ctx context.Context, task domain.Task, plan
 		if objectMapFromAny(generations["pending"])["id"] != plan["id"] {
 			return errors.New("APPLICATION_GENERATION_STATE_CHANGED")
 		}
-		previous := cloneObject(objectMapFromAny(generations["current"]))
-		if len(previous) == 0 {
-			previous = domain.Object{"id": "adopted", "services": generation["previousServices"]}
-		}
-		previous["phase"], previous["cleanupRequired"] = "retained", true
-		previous["summary"] = "已停止接收新请求；清理可能中断尚未结束的连接"
-		generations["previous"] = previous
-		generations["current"] = domain.Object{"id": plan["id"], "services": generation["services"], "phase": "active", "routeRevisions": applied, "activatedAt": domain.Now()}
-		delete(generations, "pending")
-		objectMapFromAny(saved["generation"])["phase"] = "switched"
-		for id, snapshot := range applied {
-			route := findObject(st.Routes, id)
-			if route == nil || route["applicationId"] != plan["applicationId"] {
-				return errors.New("APPLICATION_GENERATION_ROUTE_CHANGED")
+		if len(objectSlice(generation["previousServices"])) > 0 {
+			previous := cloneObject(objectMapFromAny(generations["current"]))
+			if len(previous) == 0 {
+				previous = domain.Object{"id": "adopted"}
 			}
-			route["lastApplied"], route["status"], route["updatedAt"] = snapshot, "active", domain.Now()
-			delete(route, "pendingRemote")
+			previous["services"] = generation["previousServices"]
+			previous["phase"], previous["cleanupRequired"] = "retained", true
+			previous["summary"] = "旧版本仍在运行，清理前请确认访问方已改用新版本"
+			generations["previous"] = previous
 		}
+		generations["current"] = domain.Object{"id": plan["id"], "services": generation["services"], "phase": "active", "activatedAt": domain.Now()}
+		delete(generations, "pending")
+		objectMapFromAny(saved["generation"])["phase"] = "ready"
 		return nil
 	})
 }

@@ -7,7 +7,6 @@ import {
   IqujiSelect,
 } from "@iquji-community/web-component";
 import { IqujiConfirmDialog, IqujiSettingsContent } from "@iquji-community/web-component/patterns";
-import { IqujiIcon, type IqujiIconName } from "@iquji-community/web-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import type { PluginPackage } from "@/contracts/plugins";
@@ -18,14 +17,22 @@ import { useI18n } from "@/shared/i18n";
 import { useConfirmedOperation } from "@/shared/operations/use-confirmed-operation";
 import { FileSelector } from "@/shared/ui/file-selector";
 import { InspectorDrawer } from "@/shared/ui/inspector-drawer";
+import { OpsIcon as IqujiIcon, type IqujiIconName } from "@/shared/ui/ops-icon";
+import { RecordSnippet } from "@/shared/ui/record-snippet";
 import { RequestErrorNotice } from "@/shared/ui/request-error-notice";
 import {
+  changePluginPackage,
+  fetchPluginCatalog,
   fetchPluginInstances,
-  fetchPluginPackages,
   importPluginPackage,
   pluginQueryKey,
   removePluginPackage,
 } from "./api";
+import {
+  PluginPackageDetail,
+  PluginPackageHeading,
+  PluginPackageSummary,
+} from "./PluginPackageDetail";
 import "./plugin-catalog.css";
 
 const builtinPresentation: Record<
@@ -63,8 +70,9 @@ export function PluginSettings() {
   const { t } = useI18n();
   const queryClient = useQueryClient();
   const catalog = useQuery({
-    queryKey: [...pluginQueryKey, "packages"],
-    queryFn: fetchPluginPackages,
+    queryKey: [...pluginQueryKey, "catalog"],
+    queryFn: fetchPluginCatalog,
+    refetchInterval: 5000,
   });
   const instances = useQuery({
     queryKey: [...pluginQueryKey, "instances"],
@@ -76,6 +84,7 @@ export function PluginSettings() {
   const [selectedId, setSelectedId] = useState("");
   const [versionId, setVersionId] = useState("");
   const [file, setFile] = useState<File | null>(null);
+  const [choice, setChoice] = useState<"enable" | "disable" | "remove">("remove");
   const [pending, setPending] = useState<PluginPackage | "import" | null>(null);
   const operation = useConfirmedOperation();
   const guard = useEntityEditorGuard({
@@ -100,7 +109,7 @@ export function PluginSettings() {
         run: (id) => {
           const pkg = packages.find((item) => item.id === id);
           if (!pkg) throw Error("AUTOMATION_OBJECT_DELETED");
-          if (pkg.builtin) throw Error("AUTOMATION_OBJECT_UNAVAILABLE");
+
           setSelectedId(pkg.manifest.id);
           setVersionId(pkg.id);
         },
@@ -126,6 +135,13 @@ export function PluginSettings() {
     const name = builtinPresentation[pkg.manifest.id]?.name;
     return name ? t(name) : pkg.manifest.name;
   };
+  const choiceLabel = t(
+    choice === "remove"
+      ? "plugins.removePackage"
+      : choice === "enable"
+        ? "automation.label.plugin_enable_package"
+        : "automation.label.plugin_disable_package",
+  );
   const confirm = async () => {
     try {
       if (pending === "import" && file) {
@@ -137,11 +153,14 @@ export function PluginSettings() {
         });
       } else if (pending && pending !== "import") {
         await operation.submit({
-          action: "remove_plugin_package",
+          action: `${choice}_plugin_package`,
           targetKind: "plugin_package",
           targetId: pending.id,
-          label: t("plugins.removePackage"),
-          create: (key) => removePluginPackage(pending.id, key),
+          label: choiceLabel,
+          create: (key) =>
+            choice === "remove"
+              ? removePluginPackage(pending.id, key)
+              : changePluginPackage(pending.id, choice, key),
         });
       } else return;
       setPending(null);
@@ -218,43 +237,58 @@ export function PluginSettings() {
                 key={pkg.manifest.id}
                 data-ops-guide-object={pkg.id}
               >
-                <IqujiButton
-                  variant="ghost"
-                  className="ops-plugin-catalog-card__open"
-                  onClick={() => {
-                    setSelectedId(pkg.manifest.id);
-                    setVersionId(pkg.id);
-                  }}
-                >
-                  <span className="ops-plugin-catalog-card__heading">
-                    <span className="ops-plugin-catalog-card__icon">
-                      <IqujiIcon decorative name={presentation?.icon ?? "boxes"} size={22} />
-                    </span>
-                    <span className="ops-plugin-catalog-card__name">
+                <span className="ops-plugin-catalog-card__heading">
+                  <span className="ops-plugin-catalog-card__icon">
+                    <IqujiIcon decorative name={presentation?.icon ?? "boxes"} size={22} />
+                  </span>
+                  <span className="ops-plugin-catalog-card__name">
+                    <IqujiButton
+                      variant="ghost"
+                      className="ops-plugin-catalog-card__open"
+                      onClick={() => {
+                        setSelectedId(pkg.manifest.id);
+                        setVersionId(pkg.id);
+                      }}
+                    >
                       <strong>{displayName(pkg)}</strong>
-                      <small>{pkg.manifest.id}</small>
-                    </span>
+                    </IqujiButton>
+                    <small>
+                      <RecordSnippet
+                        inline
+                        value={pkg.manifest.id}
+                        label={t("pluginCatalog.identity")}
+                      />
+                    </small>
                   </span>
-                  <span className="ops-plugin-catalog-card__description">
-                    {t(presentation?.description ?? "pluginCatalog.externalDescription")}
+                </span>
+                <span className="ops-plugin-catalog-card__description">
+                  {t(presentation?.description ?? "pluginCatalog.externalDescription")}
+                </span>
+                <span className="ops-plugin-catalog-card__footer">
+                  <IqujiBadge tone="neutral">
+                    {pkg.choice
+                      ? `${t(
+                          pkg.choice === "removed"
+                            ? "pluginWorkspace.removed"
+                            : "pluginWorkspace.disabled",
+                        )} · `
+                      : null}
+                    {pkg.builtin ? t("plugins.builtin") : t("pluginCatalog.external")}
+                  </IqujiBadge>
+                  <span>
+                    {pkg.manifest.version}
+                    {otherVersions.length ? ` +${otherVersions.length}` : ""}
                   </span>
-                  <span className="ops-plugin-catalog-card__footer">
-                    <IqujiBadge tone="neutral">
-                      {pkg.builtin ? t("plugins.builtin") : t("pluginCatalog.external")}
-                    </IqujiBadge>
-                    <span>
-                      {pkg.manifest.version}
-                      {otherVersions.length ? ` +${otherVersions.length}` : ""}
-                    </span>
-                    <span>
-                      {t("pluginCatalog.instances", {
-                        count: (instances.data?.items ?? []).filter(
-                          (item) => item.pluginId === pkg.manifest.id,
-                        ).length,
-                      })}
-                    </span>
+                  <span>
+                    {t("pluginCatalog.instances", {
+                      count: [pkg, ...otherVersions].reduce(
+                        (count, version) =>
+                          count + (version.removalImpact?.instances ?? usage(version.id)),
+                        0,
+                      ),
+                    })}
                   </span>
-                </IqujiButton>
+                </span>
               </article>
             );
           })}
@@ -263,81 +297,107 @@ export function PluginSettings() {
         <IqujiEmptyState title={t("pluginCatalog.empty")} body={t("pluginCatalog.emptyBody")} />
       )}
       <InspectorDrawer
+        className="ops-package-detail"
+        actionBarLayout="full"
         open={Boolean(selected)}
-        title={selected ? displayName(selected) : t("pluginCatalog.details")}
-        onClose={() => setSelectedId("")}
-        description={selected?.manifest.id}
-        footer={
-          selected && !selected.builtin ? (
-            <IqujiButton
-              variant="danger"
-              data-ops-guide-action="plugin.remove-package"
-              data-ops-guide-package={selected.id}
-              disabled={instances.isPending || instances.isError || usage(selected.id) > 0}
-              onClick={() => {
-                operation.reset();
-                setPending(selected);
-              }}
-            >
-              {t("plugins.removePackage")}
-            </IqujiButton>
-          ) : null
+        title={
+          selected ? (
+            <PluginPackageHeading pkg={selected} name={displayName(selected)} />
+          ) : (
+            t("pluginCatalog.details")
+          )
         }
-      >
-        {selected ? (
-          <div className="ops-stack">
+        headerMeta={
+          selected ? (
             <IqujiSelect
               aria-label={t("pluginCatalog.versions")}
               value={selected.id}
               options={versions.map((pkg) => ({ label: pkg.manifest.version, value: pkg.id }))}
               onValueChange={(value) => setVersionId(value ?? "")}
             />
-            <dl className="ops-plugin-facts">
-              <dt>{t("pluginCatalog.protocol")}</dt>
-              <dd>{selected.manifest.protocolVersion}</dd>
-              <dt>{t("pluginCatalog.digest")}</dt>
-              <dd>
-                <code>{selected.digest || "—"}</code>
-              </dd>
-            </dl>
-            {(
-              [
-                ["pluginCatalog.capabilities", selected.manifest.capabilities],
-                ["pluginCatalog.permissions", selected.manifest.permissions],
-                [
-                  "pluginCatalog.dependencies",
-                  selected.manifest.dependencies.map((item) => `${item.id} ${item.version}`),
-                ],
-              ] as const
-            ).map(([label, values]) => (
-              <section className="ops-plugin-detail-section" key={label}>
-                <h3>{t(label)}</h3>
-                <div className="ops-plugin-token-list">
-                  {values.length ? (
-                    values.map((value) => (
-                      <IqujiBadge key={value} tone="neutral">
-                        {value}
-                      </IqujiBadge>
-                    ))
-                  ) : (
-                    <span className="ops-muted">{t("plugins.none")}</span>
+          ) : null
+        }
+        onClose={() => setSelectedId("")}
+        footer={
+          selected ? (
+            <div className="ops-package-footer">
+              <PluginPackageSummary pkg={selected} />
+              <div className="ops-package-footer__actions">
+                <IqujiButton
+                  variant="secondary"
+                  iconStart={
+                    <IqujiIcon decorative name={selected.choice ? "play" : "square"} size={14} />
+                  }
+                  data-ops-guide-action={
+                    selected.choice ? "plugin.enable-package" : "plugin.disable-package"
+                  }
+                  data-ops-guide-choice={selected.id}
+                  disabled={
+                    catalog.isError ||
+                    operation.isPending ||
+                    instances.isPending ||
+                    instances.isError ||
+                    (!selected.choice &&
+                      (selected.removalImpact
+                        ? !selected.removalImpact.canDisable
+                        : instances.data?.items.some(
+                            (item) => item.packageId === selected.id && item.status !== "stopped",
+                          )))
+                  }
+                  onClick={() => {
+                    operation.reset();
+                    setChoice(selected.choice ? "enable" : "disable");
+                    setPending(selected);
+                  }}
+                >
+                  {t(
+                    selected.choice
+                      ? "automation.label.plugin_enable_package"
+                      : "automation.label.plugin_disable_package",
                   )}
-                </div>
-              </section>
-            ))}
-            {usage(selected.id) ? (
-              <p className="ops-muted">{t("pluginCatalog.inUse", { count: usage(selected.id) })}</p>
-            ) : null}
-          </div>
-        ) : null}
+                </IqujiButton>
+                {selected.choice !== "removed" && (
+                  <IqujiButton
+                    variant="danger"
+                    iconStart={<IqujiIcon decorative name="trash" size={14} />}
+                    data-ops-guide-action="plugin.remove-package"
+                    data-ops-guide-package={selected.id}
+                    disabled={
+                      catalog.isError ||
+                      operation.isPending ||
+                      instances.isPending ||
+                      instances.isError ||
+                      (selected.removalImpact
+                        ? !selected.removalImpact.canRemove
+                        : usage(selected.id) > 0)
+                    }
+                    onClick={() => {
+                      operation.reset();
+                      setChoice("remove");
+                      setPending(selected);
+                    }}
+                  >
+                    {t("plugins.removePackage")}
+                  </IqujiButton>
+                )}
+              </div>
+            </div>
+          ) : null
+        }
+      >
+        {selected ? <PluginPackageDetail pkg={selected} usage={usage(selected.id)} /> : null}
       </InspectorDrawer>
       <IqujiConfirmDialog
         open={pending !== null}
-        title={pending === "import" ? t("plugins.import") : t("plugins.removePackage")}
+        title={pending === "import" ? t("plugins.import") : choiceLabel}
         description={t(
           pending === "import"
             ? "pluginCatalog.importDescription"
-            : "pluginCatalog.removeDescription",
+            : choice === "enable"
+              ? "automation.effect.plugin_enable_package"
+              : choice === "disable"
+                ? "automation.effect.plugin_disable_package"
+                : "pluginCatalog.removeDescription",
         )}
         confirmLabel={t("common.confirm")}
         cancelLabel={t("common.cancel")}

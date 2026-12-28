@@ -6,6 +6,7 @@ import { pluginDisplayName } from "@/features/plugins/plugin-display-name";
 import type { ApplicationTemplate } from "@/features/projects/api";
 import { errorMessage } from "@/shared/api/client";
 import { useI18n } from "@/shared/i18n";
+import { RecordSnippet } from "@/shared/ui/record-snippet";
 import { RequestErrorNotice } from "@/shared/ui/request-error-notice";
 import { ExistingTemplatePlugin, TemplatePluginBindingEditor } from "./TemplatePluginBindingEditor";
 import {
@@ -33,6 +34,10 @@ export function TemplatePluginBindings({
   onValidity: (valid: boolean) => void;
 }) {
   const { t } = useI18n();
+  const serverLabel = (id: string) =>
+    servers.find((server) => server.id === id)?.name || (
+      <RecordSnippet inline value={id} label={t("servers.title")} />
+    );
   const catalog = useQuery({
     queryKey: [...pluginQueryKey, "packages"],
     queryFn: fetchPluginPackages,
@@ -43,6 +48,26 @@ export function TemplatePluginBindings({
   });
   const [invalid, setInvalid] = useState<Record<string, boolean>>({});
   const resolution = resolveTemplatePlugins(template, roles, catalog.data?.items ?? []);
+  const runtime = resolution.items.filter(
+    (item) =>
+      item.origin === "direct" &&
+      item.serverId === roles.runtime &&
+      item.pkg.manifest.capabilities.includes("application-deployment") &&
+      template.plugins?.some(
+        (p) =>
+          p.pluginId === item.pluginId &&
+          p.role === "runtime" &&
+          (item.pkg.builtin || Boolean(p.action && p.action === item.pkg.manifest.templateAction)),
+      ),
+  );
+  const needsBuild =
+    (template.config.sourceConfig as { provider?: string } | undefined)?.provider === "git";
+  const missingProvider =
+    runtime.length !== 1 ||
+    (needsBuild &&
+      !resolution.items.some(
+        (item) => item.requiresBuild && item.pkg.manifest.capabilities.includes("jenkins-build"),
+      ));
   const entries = resolution.items.map((dependency) => {
     const existing = instances.data?.items.find(
       (instance) =>
@@ -58,11 +83,24 @@ export function TemplatePluginBindings({
   const loaded = catalog.isSuccess && instances.isSuccess;
   const valid =
     loaded &&
+    !missingProvider &&
     !resolution.issues.length &&
     !resolution.missingRoles.length &&
-    entries.every(
-      ({ editorKey, existing, conflict }) => !conflict && (existing || !invalid[editorKey]),
-    );
+    entries.every(({ editorKey, existing, conflict, dependency }) => {
+      if (conflict) return false;
+      if (existing) return true;
+      if (invalid[editorKey]) return false;
+      if (
+        dependency.pkg.builtin &&
+        dependency.pkg.manifest.capabilities.includes("certificate-http01")
+      ) {
+        const selected = templatePluginInitialBinding(dependency, value).config as
+          | Record<string, unknown>
+          | undefined;
+        return Boolean(selected?.certificateAccountId);
+      }
+      return true;
+    });
   useEffect(() => onValidity(Boolean(valid)), [valid, onValidity]);
   // 只提交当前依赖图的新实例绑定，避免覆盖已有实例或携带换服务器前的旧绑定。
   useEffect(() => {
@@ -98,6 +136,15 @@ export function TemplatePluginBindings({
           </IqujiButton>
         </IqujiAlert>
       ) : null}
+      {loaded &&
+        !resolution.missingRoles.length &&
+        !resolution.issues.length &&
+        missingProvider && (
+          <IqujiAlert
+            tone="danger"
+            title={t("operations.error.APPLICATION_TEMPLATE_PROVIDER_REQUIRED")}
+          />
+        )}
       {resolution.missingRoles.length ? (
         <p className="ops-muted">{t("templateInstall.assignRolesFirst")}</p>
       ) : null}
@@ -108,9 +155,9 @@ export function TemplatePluginBindings({
             tone="danger"
             title={t("templateInstall.dependencyConflict")}
           >
-            {issue.pluginId} ·{" "}
-            {servers.find((server) => server.id === issue.serverId)?.name ?? issue.serverId}:{" "}
-            {errorMessage(new Error(issue.code), t)}
+            <RecordSnippet inline value={issue.pluginId} label={t("pluginCatalog.identity")} />
+            {" · "}
+            {serverLabel(issue.serverId)}: {errorMessage(new Error(issue.code), t)}
           </IqujiAlert>
         ))}
       {loaded && (
@@ -121,9 +168,7 @@ export function TemplatePluginBindings({
                 <div>
                   <strong>{pluginDisplayName(dependency.pkg.manifest, t)}</strong>
                   <p className="ops-muted">
-                    {servers.find((server) => server.id === dependency.serverId)?.name ??
-                      dependency.serverId}{" "}
-                    · {dependency.version}
+                    {serverLabel(dependency.serverId)} · {dependency.version}
                   </p>
                 </div>
                 <IqujiBadge tone={existing ? "neutral" : "info"}>

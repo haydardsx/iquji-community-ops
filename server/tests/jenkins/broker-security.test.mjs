@@ -85,7 +85,8 @@ test('部署参数固定节点及归属，direct-load不解析外部仓库', () 
   assert.ok(args.includes('--no-resolve-image'));
   assert.ok(args.includes('node.id==node_one'));
   assert.ok(args.includes('iquops.application-id=app_demo'));
-  assert.ok(args.includes('traefik.enable=true'));
+  assert.ok(args.includes('iquops.network=iquops-public'));
+  assert.ok(!args.some(value => value.startsWith('traefik.')));
   assert.equal(args.some(value => value.startsWith('iquops.access-weight=')), false);
   assert.ok(args.includes('VALUE=' + service.environment.VALUE));
   assert.equal(quote("a'b"), "'a'\\''b'");
@@ -104,15 +105,16 @@ test('更新已有服务只在节点变化时调整约束且先加后删', () =>
   assert.equal(unchanged.includes('--constraint-add'), false);
   assert.equal(unchanged.includes('--constraint-rm'), false);
 });
-test('更新服务时清除历史流量权重标签，入口独立维护比例', () => {
+test('更新服务仅清除已取消声明的端口标签', () => {
   const materials = { applicationId: 'app_demo', network: 'iquops-public', networkId: 'network_demo', containerPort: 3000 };
   const service = { serviceName: 'demo-one', slotKey: 'one', nodeId: 'node_one', replicas: 1, publishedPort: 0, environment: {} };
-  const existing = { Spec: { Labels: { 'iquops.access-weight': '0' }, TaskTemplate: { ContainerSpec: {}, Placement: {}, Networks: [{ Target: 'network_demo' }] } } };
+  const existing = { Spec: { Labels: { 'iquops.port.removed': '0' }, TaskTemplate: { ContainerSpec: {}, Placement: {}, Networks: [{ Target: 'network_demo' }] } } };
   const args = serviceArgs(materials, service, { image: 'iquops/demo:run_two' }, existing);
-  assert.ok(args.includes('traefik.enable=true'));
-  assert.equal(args[args.indexOf('--label-rm') + 1], 'iquops.access-weight');
+  assert.ok(args.includes('iquops.network=iquops-public'));
+  assert.ok(!args.some(value => value.startsWith('traefik.')));
+  assert.equal(args[args.indexOf('--label-rm') + 1], 'iquops.port.removed');
 });
-test('健康检查固定使用网关已验证的镜像摘要', () => {
+test('健康检查使用固定的探针镜像摘要', () => {
   assert.equal(healthProbeImage, 'curlimages/curl@sha256:3fb7e13e5d179a845c97d78204f3f1064d1907037f26a3ebf91710571151fd93');
   assert.ok(!healthProbeImage.includes('8.12.1'));
 });

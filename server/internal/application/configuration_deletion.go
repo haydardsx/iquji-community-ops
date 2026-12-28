@@ -42,11 +42,6 @@ func validateConfigurationDeletion(state domain.State, collection, id string) er
 		len(filterObjectsBy(state.ApplicationInstances, "applicationId", id)) > 0 {
 		return errors.New("APPLICATION_RUNTIME_UNINSTALL_REQUIRED")
 	}
-	for _, route := range filterObjectsBy(state.Routes, "applicationId", id) {
-		if len(objectMapFromAny(route["lastApplied"])) > 0 || len(objectMapFromAny(route["pendingRemote"])) > 0 {
-			return errors.New("APPLICATION_ROUTE_REVOKE_REQUIRED")
-		}
-	}
 	return nil
 }
 
@@ -61,7 +56,6 @@ func cleanupDeletedConfiguration(state *domain.State, collection, id string) {
 		return
 	}
 	state.ApplicationDeploymentConfigs = withoutApplicationObjects(state.ApplicationDeploymentConfigs, id)
-	state.Routes = withoutApplicationObjects(state.Routes, id)
 	state.RuntimeLogStreams = withoutApplicationObjects(state.RuntimeLogStreams, id)
 	for _, project := range state.Projects {
 		project["applicationIds"] = withoutString(objectStringSlice(project["applicationIds"]), id)
@@ -74,23 +68,6 @@ func cleanupDeletedConfiguration(state *domain.State, collection, id string) {
 		plans = append(plans, plan)
 	}
 	state.ReleasePlans = plans
-}
-
-// cleanupOrphanApplicationConfigurations 清理应用记录已经删除后遗留的部署配置。
-// 这类配置没有可操作的应用入口，却仍会阻止服务器安全删除；只删除明确
-// 找不到对应应用的配置，不触碰仍存在应用的部署材料。
-func cleanupOrphanApplicationConfigurations(state *domain.State) {
-	valid := make(map[string]struct{}, len(state.Applications))
-	for _, application := range state.Applications {
-		valid[stringValue(application["id"])] = struct{}{}
-	}
-	kept := make([]domain.Object, 0, len(state.ApplicationDeploymentConfigs))
-	for _, config := range state.ApplicationDeploymentConfigs {
-		if _, ok := valid[stringValue(config["applicationId"])]; ok {
-			kept = append(kept, config)
-		}
-	}
-	state.ApplicationDeploymentConfigs = kept
 }
 
 func withoutApplicationObjects(items []domain.Object, applicationID string) []domain.Object {

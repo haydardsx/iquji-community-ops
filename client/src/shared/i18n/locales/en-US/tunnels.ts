@@ -3,6 +3,16 @@ export const enUSTunnels = {
   "tunnels.title": "Tunnels",
   "tunnels.searchPlaceholder": "Search tunnel name, protocol, or port",
   "tunnels.newTunnel": "New Tunnel",
+  "tunnels.serverTunnels": "Tunnels",
+  "tunnels.instanceTitle": "FRPS container instance",
+  "tunnels.instanceDescription": "A standalone tunneling entry running on this server.",
+  "tunnels.instanceMissing": "Not installed",
+  "tunnels.instanceInstallHint":
+    "Install FRPS to create tunnels. The container stays on standby when a tunnel stops.",
+  "tunnels.installInstance": "Install FRPS instance",
+  "tunnels.serverEmptyTitle": "No tunnels on this server",
+  "tunnels.noServerTitle": "No servers",
+  "tunnels.noServerBody": "Add a server to install an FRPS instance and manage tunnels here.",
   "tunnels.emptyTitle": "No tunnels",
   "tunnels.emptyBody": "Click the plus button above the list to create a new FRP tunnel.",
   "tunnels.deleteTitle": "Delete Tunnel?",
@@ -23,8 +33,7 @@ export const enUSTunnels = {
   "tunnels.remotePort": "Public Port",
   "tunnels.deleteActionLabel": "Delete tunnel {name}",
   "tunnels.emptySelectionTitle": "Select a tunnel",
-  "tunnels.emptySelectionBody":
-    "Select a tunnel from the left list to view runtime status and mappings.",
+  "tunnels.emptySelectionBody": "Select a tunnel above to view runtime status and mappings.",
   "tunnels.configTitle": "Basic Configuration",
   "tunnels.configDesc": "Bidirectional forwarding rules between local port and target public port.",
   "tunnels.probeTitle": "Connectivity & Tunnel Diagnostics",
@@ -150,7 +159,7 @@ export const enUSTunnels = {
   "tunnels.runningLockNotice":
     "Configuration cannot be edited or deleted while running. Please stop the tunnel first.",
   "tunnels.cleanupRequiredNotice":
-    "Remote forwarding could not be removed. Retry Stop; if it fails again, view the logs under Servers & Instances in the tunneling plugin.",
+    "Remote forwarding could not be removed. Try stopping again, then check the tunnel run history if it still fails.",
   "tunnels.statusLoadFailed": "Failed to load tunnel status",
   "tunnels.tunnelView": "Tunnel View",
   "tunnels.tabOverviewLabel": "Overview",
@@ -175,9 +184,10 @@ export const enUSTunnels = {
   "tunnels.serverPluginMissing": "Tunneling plugin not installed",
   "tunnels.serverPluginUnavailable": "Tunneling plugin unavailable",
   "tunnels.serverPluginUnknown": "Tunneling plugin not verified",
-  "tunnels.serverPluginInUse": "A tunnel is already running",
+  "tunnels.serverPluginInUse":
+    "Only one tunnel can be active per server. Stop the current tunnel first.",
   "tunnels.serverPluginCheckHint":
-    "Check the connection and instance under Servers & Instances in the tunneling plugin.",
+    "Check the FRPS instance and tunnel status on this server or select another server.",
   "tunnels.fieldFrpsPort": "Control Port",
   "tunnels.sectionMappings": "Port Mappings ({count})",
   "tunnels.typeLocalService": "Local Service",
@@ -251,7 +261,7 @@ export const enUSTunnels = {
   "tunnels.previousStep": "Back",
   "tunnels.nextStep": "Continue",
   "tunnels.runtimeDependency": "Shared environment",
-  "tunnels.reuseContainer": "Reuse existing container environment",
+  "tunnels.reuseContainer": "Use the installed Docker runtime",
   "tunnels.prepareInstance": "Install tunnel instance",
   "tunnels.reuseInstance": "Reuse installed tunnel instance",
   "tunnels.confirmPrepare":
@@ -269,5 +279,4 @@ export const enUSTunnels = {
   "tunnels.configureGateway": "Configure gateway",
   "tunnels.prepareAvailable": "Instance can be installed during creation",
   "tunnels.gatewayServer": "Ingress gateway",
-  "tunnels.gatewayDifferentCluster": "Different cluster",
 };

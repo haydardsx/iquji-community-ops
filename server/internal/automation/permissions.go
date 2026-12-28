@@ -13,7 +13,7 @@ const (
 	GuideCommand = "action_guide"
 )
 
-// Permission 按权限模式限定命令的目标，显式空列表表示该模式覆盖全部目标。
+// Permission 按权限模式限定命令的目标。只有未要求精确范围的命令可用空列表表示所有目标。
 type Permission struct {
 	Command string   `json:"command"`
 	Targets []string `json:"targets"`
@@ -51,9 +51,13 @@ func (c Client) Permits(call Call) bool {
 			}
 		}
 	}
+	cmd, ok := Lookup(action)
+	if !ok {
+		return false
+	}
 	for _, p := range c.Permissions {
 		if p.Command == action && (p.Mode == ModeDirect || guide && p.Mode == ModeGuide) &&
-			(len(p.Targets) == 0 || slices.Contains(p.Targets, call.Args["target"])) {
+			(len(p.Targets) == 0 && !cmd.ExactTarget || slices.Contains(p.Targets, call.Args["target"])) {
 			return true
 		}
 	}
@@ -91,7 +95,7 @@ func makeClient(id, name string, permissions []Permission, rules []Rule) (Client
 		if p.Mode != ModeDirect && !(p.Mode == ModeGuide && cmd.Guide) {
 			return Client{}, errInvalidGrant
 		}
-		if p.Targets == nil || len(p.Targets) > contract.Limits.MaxTargetsPerCommand || len(p.Targets) > 0 && !slices.Contains(cmd.Fields, "target") {
+		if cmd.ExactTarget && len(p.Targets) == 0 || p.Targets == nil || len(p.Targets) > contract.Limits.MaxTargetsPerCommand || len(p.Targets) > 0 && !slices.Contains(cmd.Fields, "target") {
 			return Client{}, errInvalidGrant
 		}
 		seen[key] = true

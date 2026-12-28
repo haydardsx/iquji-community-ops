@@ -7,18 +7,20 @@ import {
   IqujiSelect,
   IqujiTooltip,
 } from "@iquji-community/web-component";
-import { IqujiIcon } from "@iquji-community/web-icons";
 import { useMemo, useState } from "react";
 import { useI18n } from "@/shared/i18n";
+import { OpsIcon as IqujiIcon } from "@/shared/ui/ops-icon";
 import {
   type Command,
   changePermissionLevel,
   describeScopeSummary,
+  exactPluginTarget,
   type Level,
   type PolicyDraft,
   permissionLevel,
 } from "./automation-permissions";
 import { McpScopeDialog } from "./McpScopeDialog";
+import "./mcp-client-permissions.css";
 
 export interface AutomationPermissionsProps {
   commands: Command[];
@@ -53,11 +55,9 @@ export function AutomationPermissions({
 
       const scopes = draft[cmd.name] ?? {};
       const level = permissionLevel(scopes);
-      if (statusFilter === "granted" && level === "disabled") return false;
-      if (statusFilter === "disabled" && level !== "disabled") return false;
-      if (statusFilter === "guide" && (!cmd.guide || level !== "guide")) return false;
-      if (statusFilter === "direct" && (!cmd.guide || !scopes.direct)) return false;
-      if (statusFilter === "mixed" && level !== "mixed") return false;
+      if (statusFilter === "allowed" && level === "disabled") return false;
+      if (statusFilter === "denied" && level !== "disabled") return false;
+      if (statusFilter === "direct" && !scopes.direct) return false;
 
       if (q) {
         const title = t(`automation.label.${cmd.name}`).toLowerCase();
@@ -78,7 +78,10 @@ export function AutomationPermissions({
   const handleLevelChange = (cmd: Command, next: Level) => {
     const updated = changePermissionLevel(draft, cmd.name, next);
     setDraft(updated);
-    if (next === "mixed" && cmd.fields?.includes("target")) {
+    if (
+      (next === "mixed" || (next !== "disabled" && exactPluginTarget(cmd.name))) &&
+      cmd.fields?.includes("target")
+    ) {
       setScopeCommand(cmd);
     }
   };
@@ -86,17 +89,23 @@ export function AutomationPermissions({
   return (
     <div className="ops-mcp-permissions">
       <div className="ops-mcp-toolbar">
-        <div className="ops-mcp-toolbar__search">
+        <label className="ops-mcp-toolbar__search" htmlFor="ops-mcp-tool-search">
+          <span aria-hidden="true" className="ops-mcp-search-icon">
+            <IqujiIcon decorative name="search" size={15} />
+          </span>
           <IqujiInput
+            className="ops-mcp-search-input"
             aria-label={t("automation.searchPlaceholder")}
+            id="ops-mcp-tool-search"
             onChange={(e) => setSearchQuery(e.currentTarget.value)}
             placeholder={t("automation.searchPlaceholder")}
             value={searchQuery}
           />
-        </div>
+        </label>
         <div className="ops-mcp-toolbar__filters">
           <IqujiSelect
             aria-label={t("automation.filterAllGroups")}
+            className="ops-mcp-filter-select"
             compact
             onValueChange={(v) => setGroupFilter(v ?? "all")}
             options={[
@@ -110,15 +119,14 @@ export function AutomationPermissions({
           />
           <IqujiSelect
             aria-label={t("automation.filterAllLevels")}
+            className="ops-mcp-filter-select"
             compact
             onValueChange={(v) => setStatusFilter(v ?? "all")}
             options={[
               { value: "all", label: t("automation.filterAllLevels") },
-              { value: "granted", label: t("automation.filterGranted") },
+              { value: "allowed", label: t("automation.filterAllowed") },
               { value: "direct", label: t("automation.filterDirect") },
-              { value: "guide", label: t("automation.filterGuide") },
-              { value: "mixed", label: t("automation.filterMixed") },
-              { value: "disabled", label: t("automation.filterDisabled") },
+              { value: "denied", label: t("automation.filterDenied") },
             ]}
             value={statusFilter}
           />
@@ -150,11 +158,28 @@ export function AutomationPermissions({
             return (
               <section className="ops-mcp-group" key={group}>
                 <header className="ops-mcp-group__header">
-                  <span>{t(`automation.group.${group}`)}</span>
-                  <span className="ops-mcp-group__count">{groupCmds.length}</span>
+                  <span className="ops-mcp-group__name">
+                    <span aria-hidden="true" className="ops-mcp-group__dot" />
+                    <span>{t(`automation.group.${group}`)}</span>
+                    <span className="ops-mcp-group__code">
+                      {t(`automation.groupCode.${group}`)}
+                    </span>
+                  </span>
+                  <span className="ops-mcp-group__count">
+                    {
+                      editable.filter(
+                        (cmd) =>
+                          cmd.group === group &&
+                          permissionLevel(draft[cmd.name] ?? {}) !== "disabled",
+                      ).length
+                    }
+                    {" / "}
+                    {editable.filter((cmd) => cmd.group === group).length}{" "}
+                    {t("automation.groupItemsSuffix")}
+                  </span>
                 </header>
 
-                <div className="ops-flat-list">
+                <div className="ops-mcp-tool-grid">
                   {groupCmds.map((cmd) => {
                     const scopes = draft[cmd.name] ?? {};
                     const level = permissionLevel(scopes);
@@ -164,81 +189,82 @@ export function AutomationPermissions({
 
                     const levelOptions = cmd.guide
                       ? [
-                          { value: "disabled", label: t("automation.denied") },
+                          { value: "disabled", label: t("automation.filterDenied") },
                           { value: "guide", label: t("automation.guideOnly") },
-                          { value: "direct", label: t("automation.directAction") },
+                          { value: "direct", label: t("automation.enabled") },
                           ...(hasTargets
                             ? [{ value: "mixed", label: t("automation.mixedModes") }]
                             : []),
                         ]
                       : [
-                          { value: "disabled", label: t("automation.denied") },
+                          { value: "disabled", label: t("automation.filterDenied") },
                           { value: "direct", label: t("automation.enabled") },
                         ];
 
                     return (
-                      <div className="ops-mcp-row" key={cmd.name}>
+                      <article className="ops-mcp-row" key={cmd.name}>
                         <div className="ops-mcp-row__info">
-                          <span className="ops-mcp-row__title">
-                            {t(`automation.label.${cmd.name}`)}
-                          </span>
-                          <code className="ops-mcp-row__code">{cmd.name}</code>
-                          {cmd.confirm ? (
-                            <IqujiBadge tone="warning">
-                              {t("automation.requiresConfirmBadge")}
-                            </IqujiBadge>
-                          ) : null}
-                          {hasTargets && scopeMeta ? (
-                            <IqujiBadge tone={scopeMeta.invalid ? "warning" : "neutral"}>
-                              {scopeMeta.label}
-                            </IqujiBadge>
-                          ) : null}
-                          <IqujiTooltip content={t(`automation.effect.${cmd.name}`)}>
-                            <IqujiIconButton
-                              compact
-                              icon={<IqujiIcon decorative name="circle-info" size={14} />}
-                              label={t(`automation.effect.${cmd.name}`)}
-                              variant="ghost"
-                            />
-                          </IqujiTooltip>
-                        </div>
-
-                        <div className="ops-mcp-row__controls">
-                          {hasTargets && isActive ? (
-                            <IqujiButton
-                              compact
-                              disabled={disabled}
-                              iconStart={
-                                <IqujiIcon decorative name="sliders-horizontal" size={13} />
-                              }
-                              onClick={() => setScopeCommand(cmd)}
-                              variant="secondary"
-                            >
-                              {t("automation.scopeBtn")}
-                            </IqujiButton>
-                          ) : null}
-
-                          <div className="ops-mcp-row__select">
-                            <IqujiSelect
-                              aria-label={t(`automation.label.${cmd.name}`)}
-                              compact
-                              disabled={disabled}
-                              onValueChange={(v) => {
-                                if (
-                                  v === "disabled" ||
-                                  v === "guide" ||
-                                  v === "direct" ||
-                                  v === "mixed"
-                                ) {
-                                  handleLevelChange(cmd, v);
-                                }
-                              }}
-                              options={levelOptions}
-                              value={level}
-                            />
+                          <div className="ops-mcp-row__title-line">
+                            <span className="ops-mcp-row__title">
+                              {t(`automation.label.${cmd.name}`)}
+                            </span>
+                            <IqujiTooltip content={t(`automation.effect.${cmd.name}`)}>
+                              <IqujiIconButton
+                                className="ops-mcp-info-button"
+                                compact
+                                icon={<IqujiIcon decorative name="circle-info" size={14} />}
+                                label={t(`automation.effect.${cmd.name}`)}
+                                variant="ghost"
+                              />
+                            </IqujiTooltip>
                           </div>
+                          <code className="ops-mcp-row__code">{cmd.name}</code>
+                          {hasTargets && scopeMeta ? (
+                            <div className="ops-mcp-scope-row">
+                              <IqujiBadge
+                                className="ops-mcp-scope-pill"
+                                tone={scopeMeta.invalid ? "warning" : "neutral"}
+                              >
+                                {scopeMeta.label}
+                              </IqujiBadge>
+                              <IqujiButton
+                                className="ops-mcp-scope-button"
+                                compact
+                                disabled={disabled}
+                                iconStart={
+                                  <IqujiIcon decorative name="sliders-horizontal" size={11} />
+                                }
+                                onClick={() => setScopeCommand(cmd)}
+                                variant="secondary"
+                              >
+                                {t("automation.scopeBtn")}
+                              </IqujiButton>
+                            </div>
+                          ) : null}
                         </div>
-                      </div>
+
+                        <div className="ops-mcp-row__bottom">
+                          <IqujiSelect
+                            aria-label={t(`automation.label.${cmd.name}`)}
+                            className={`ops-mcp-status-select ops-mcp-status-select--${level}`}
+                            compact
+                            disabled={disabled}
+                            iconStart={<span className="ops-mcp-status-dot" />}
+                            onValueChange={(v) => {
+                              if (
+                                v === "disabled" ||
+                                v === "guide" ||
+                                v === "direct" ||
+                                v === "mixed"
+                              ) {
+                                handleLevelChange(cmd, v);
+                              }
+                            }}
+                            options={levelOptions}
+                            value={level}
+                          />
+                        </div>
+                      </article>
                     );
                   })}
                 </div>

@@ -5,6 +5,47 @@ import { opsCatalogs } from "@/shared/i18n";
 import { ApiError, errorMessage, operationErrorMessage } from "./client";
 
 describe("结构化操作阻断原因", () => {
+  it("保存部署方案时按当前语言提示单机限制和调整位置", () => {
+    const english = createIqujiTranslator(opsCatalogs["en-US"]);
+    for (const [code, zh, en] of [
+      ["APPLICATION_DOCKER_SINGLE_SERVER_REQUIRED", "同一台目标服务器", "same target server"],
+      ["APPLICATION_DEPLOYMENT_NODE_REQUIRED", "服务配置", "In Services"],
+      ["APPLICATION_SERVICE_CONFIG_INVALID", "服务配置", "In Services"],
+      ["APPLICATION_RUNTIME_UNINSTALL_REQUIRED", "卸载", "Uninstall"],
+      ["APPLICATION_RUNTIME_KIND_INVALID", "部署方案", "Deployment plan"],
+      ["APPLICATION_SOURCE_KIND_INVALID", "应用来源", "application source"],
+      ["APPLICATION_GENERATION_PENDING", "实际运行状态", "Actual Runtime State"],
+      ["APPLICATION_GENERATION_CLEANUP_REQUIRED", "旧版本", "previous version"],
+    ]) {
+      const error = new ApiError({ status: 400, body: { errorCode: code }, fallbackMessage: code });
+      expect(errorMessage(error)).toContain(zh);
+      expect(errorMessage(error, english)).toContain(en);
+    }
+  });
+
+  it("发布预检和历史阻断码沿用服务配置提示，合并重复检查并保留服务器名", () => {
+    const english = createIqujiTranslator(opsCatalogs["en-US"]);
+    const blocked = "RELEASE_PLAN_PREVIEW_BLOCKED";
+    const code = "APPLICATION_DOCKER_SINGLE_SERVER_REQUIRED";
+    const check = { code, target: { kind: "server", id: "srv_app", name: "node-a" } };
+    const details = { checks: [check, check] };
+    expect(operationErrorMessage(blocked, details)).toBe(
+      `服务器「node-a」：${operationErrorMessage(code)}`,
+    );
+    expect(operationErrorMessage(blocked, details, english)).toContain("Server “node-a”");
+    expect(operationErrorMessage(blocked, { blockers: [code] }, english)).toBe(
+      operationErrorMessage(code, undefined, english),
+    );
+    expect(operationErrorMessage(`${blocked}:${code}`)).toBe(operationErrorMessage(code));
+    const missing = {
+      code: "APPLICATION_DEPLOYMENT_NODE_REQUIRED",
+      target: { kind: "application", name: "应用" },
+    };
+    expect(operationErrorMessage(blocked, { checks: [missing] })).toBe(
+      operationErrorMessage(missing.code),
+    );
+  });
+
   it("用当前语言说明旧部署的版本与网关路由冲突", () => {
     const english = createIqujiTranslator(opsCatalogs["en-US"]);
     for (const [code, zh, en] of [
@@ -86,18 +127,18 @@ describe("结构化操作阻断原因", () => {
       new ApiError({
         status: 409,
         body: {
-          errorCode: "SWARM_UNINSTALL_BLOCKED_TUNNEL",
+          errorCode: "SWARM_UNINSTALL_BLOCKED_APPLICATION_RUNTIME",
           details: {
             impact: {
-              reasons: [{ code: "SERVER_HAS_ACTIVE_TUNNEL_RUN", resourceName: "网关服务器" }],
+              reasons: [{ code: "SERVER_HAS_APPLICATION_INSTANCE", resourceName: "示例商城" }],
             },
           },
         },
         fallbackMessage: "failed",
       }),
     );
-    expect(message).toContain("网关服务器");
-    expect(message).toContain("内网穿透");
+    expect(message).toContain("示例商城");
+    expect(message).toContain("应用实例");
   });
 
   it("兼容已落库的复合发布阻断码", () => {
@@ -218,6 +259,7 @@ describe("结构化操作阻断原因", () => {
       expect(operationErrorMessage(code)).not.toBe(code);
     }
     expect(operationErrorMessage("BACKUP_PASSPHRASE_NOT_ALLOWED")).toContain("明文备份");
+    expect(operationErrorMessage("APPLICATION_MIGRATION_CONFLICT")).toContain("归属");
     expect(operationErrorMessage("RESTORE_CONFLICTS_PRESENT")).toContain("冲突");
     expect(operationErrorMessage("DATA_MAINTENANCE_ACTIVE_TASK")).toContain("操作任务");
   });

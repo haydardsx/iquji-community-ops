@@ -104,6 +104,7 @@ describe("首页日志圆点引导", () => {
   });
 
   it("服务器监控表仅在自有任务所在行展示活动点", () => {
+    const agentVersion = "1.2.0-preview.20260101.1+abcdef";
     const markup = renderActivity(
       <MonitoringServersTable
         isLoading={false}
@@ -114,6 +115,7 @@ describe("首页日志圆点引导", () => {
             serverId: "server_example",
             serverName: "示例服务器",
             agentStatus: "online",
+            agentVersion,
             alerts: [],
           },
         ]}
@@ -121,5 +123,7 @@ describe("首页日志圆点引导", () => {
       [serverOperation],
     );
     expect(markup.match(/aria-label="1 项操作正在排队或执行/g)).toHaveLength(1);
+    expect(markup).toContain(`role="tooltip">${agentVersion}<`);
+    expect(markup).toContain('aria-label="复制版本"');
   });
 });

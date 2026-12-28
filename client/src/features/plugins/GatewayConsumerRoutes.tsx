@@ -5,17 +5,13 @@ import {
   IqujiLoadingState,
   IqujiPopover,
 } from "@iquji-community/web-component";
-import {
-  IqujiDataTable,
-  type IqujiDataTableColumn,
-} from "@iquji-community/web-component/data-table";
-import { IqujiIcon } from "@iquji-community/web-icons";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useMemo } from "react";
 import { workspacePages } from "@/contracts/pages";
 import { errorMessage } from "@/shared/api/client";
 import { type OpsMessageKey, useI18n } from "@/shared/i18n";
+import { OpsIcon as IqujiIcon } from "@/shared/ui/ops-icon";
+import { RecordSnippet } from "@/shared/ui/record-snippet";
 import { RequestErrorNotice } from "@/shared/ui/request-error-notice";
 import { fetchGatewayHealth } from "./api";
 import {
@@ -48,63 +44,12 @@ export function GatewayConsumerRoutes({ serverId }: { serverId: string }) {
     refetchInterval: 10000,
   });
   const routes = gatewayConsumerRoutes(query.data);
-  const columns = useMemo<IqujiDataTableColumn<GatewayRoute>[]>(
-    () => [
-      {
-        id: "consumer",
-        header: t("gatewayConsumers.source"),
-        cell: ({ row: { original: route } }) => (
-          <div className="ops-gateway-consumer-copy">
-            <strong>
-              {t(
-                route.consumer
-                  ? (pluginNames[route.consumer.pluginId] ?? "gatewayConsumers.externalPlugin")
-                  : "gatewayConsumers.unrecognized",
-              )}
-            </strong>
-            {route.consumer ? (
-              <small>
-                {t(purposeNames[route.consumer.kind] ?? "gatewayConsumers.pluginRoute")}
-                {route.consumer.resourceName ? ` · ${route.consumer.resourceName}` : ""}
-              </small>
-            ) : null}
-          </div>
-        ),
-      },
-      {
-        id: "rules",
-        header: t("gatewayConsumers.rules"),
-        cell: ({ row: { original: route } }) => (
-          <div className="ops-gateway-consumer-copy">
-            <span>
-              {route.domains
-                .map((domain) => `${domain.tls ? "https" : "http"}://${domain.name}`)
-                .join(" · ") || "—"}
-            </span>
-            <small>{route.rules.map((rule) => rule.path).join(" · ") || "—"}</small>
-          </div>
-        ),
-      },
-      {
-        id: "status",
-        header: t("gatewayConsumers.status"),
-        cell: ({ row: { original } }) => {
-          const status = gatewayConsumerRouteState(original);
-          return <IqujiBadge tone={status.tone}>{t(status.key)}</IqujiBadge>;
-        },
-      },
-      {
-        id: "actions",
-        header: "",
-        size: 40,
-        cell: GatewayConsumerActionCell,
-      },
-    ],
-    [t],
-  );
   return (
-    <section className="ops-gateway-consumers">
-      <header>
+    <section
+      className="ops-gateway-routes ops-gateway-consumers"
+      aria-label={t("gatewayConsumers.title")}
+    >
+      <header className="ops-gateway-routes__header">
         <h2>{t("gatewayConsumers.title")}</h2>
         {query.isSuccess ? <span>{routes.length}</span> : null}
       </header>
@@ -119,12 +64,11 @@ export function GatewayConsumerRoutes({ serverId }: { serverId: string }) {
           </IqujiButton>
         </div>
       ) : routes.length ? (
-        <IqujiDataTable
-          label={t("gatewayConsumers.title")}
-          columns={columns}
-          data={routes}
-          rowKey={(route) => `${route.applicationId}:${route.id}`}
-        />
+        <div className="ops-gateway-routes__list">
+          {routes.map((route) => (
+            <GatewayConsumerCard route={route} key={`${route.applicationId}:${route.id}`} />
+          ))}
+        </div>
       ) : (
         <p className="ops-gateway-consumers__empty">{t("gatewayConsumers.empty")}</p>
       )}
@@ -132,12 +76,48 @@ export function GatewayConsumerRoutes({ serverId }: { serverId: string }) {
   );
 }
 
-/** 保持动作单元格身份稳定，后台探测刷新时不关闭正在查看的技术信息。 */
-function GatewayConsumerActionCell({
-  row: { original: route },
-}: {
-  row: { original: GatewayRoute };
-}) {
+function GatewayConsumerCard({ route }: { route: GatewayRoute }) {
+  const { t } = useI18n();
+  const { consumer } = route;
+  const status = gatewayConsumerRouteState(route);
+  return (
+    <article className="ops-gateway-route-card">
+      <header className="ops-gateway-route-card__header">
+        <div className="ops-gateway-consumer-source" title={t("gatewayConsumers.source")}>
+          <h3>
+            {t(
+              consumer
+                ? (pluginNames[consumer.pluginId] ?? "gatewayConsumers.externalPlugin")
+                : "gatewayConsumers.unrecognized",
+            )}
+          </h3>
+          <span>
+            {t((consumer && purposeNames[consumer.kind]) ?? "gatewayConsumers.pluginRoute")}
+            {consumer?.resourceName ? ` · ${consumer.resourceName}` : ""}
+          </span>
+        </div>
+        <div className="ops-gateway-route-card__actions">
+          <IqujiBadge tone={status.tone}>{t(status.key)}</IqujiBadge>
+          <GatewayConsumerAction route={route} />
+        </div>
+      </header>
+      <div className="ops-gateway-route-card__body">
+        <span className="ops-gateway-consumer-label">{t("gatewayConsumers.rules")}</span>
+        <div className="ops-gateway-route-card__map">
+          <span>
+            {route.domains
+              .map((domain) => `${domain.tls ? "https" : "http"}://${domain.name}`)
+              .join(" · ") || "—"}
+          </span>
+          <code>{route.rules.map((rule) => rule.path).join(" · ") || "—"}</code>
+        </div>
+      </div>
+    </article>
+  );
+}
+
+/** 后台探测刷新时，保留用户已打开的技术信息。 */
+function GatewayConsumerAction({ route }: { route: GatewayRoute }) {
   const { t } = useI18n();
   const navigate = useNavigate();
   const location = gatewayConsumerLocation(route.consumer);
@@ -165,27 +145,35 @@ function GatewayConsumerActionCell({
         <div>
           <dt>{t("gatewayConsumers.routeId")}</dt>
           <dd>
-            <code>{route.id}</code>
+            <RecordSnippet inline value={route.id} label={t("gatewayConsumers.routeId")} />
           </dd>
         </div>
         <div>
           <dt>{t("gatewayConsumers.ownerId")}</dt>
           <dd>
-            <code>{route.applicationId}</code>
+            <RecordSnippet
+              inline
+              value={route.applicationId}
+              label={t("gatewayConsumers.ownerId")}
+            />
           </dd>
         </div>
         {route.consumer ? (
           <div>
             <dt>{t("gatewayConsumers.pluginId")}</dt>
             <dd>
-              <code>{route.consumer.pluginId}</code>
+              <RecordSnippet
+                inline
+                value={route.consumer.pluginId}
+                label={t("gatewayConsumers.pluginId")}
+              />
             </dd>
           </div>
         ) : null}
         <div>
           <dt>{t("slb.revision")}</dt>
           <dd>
-            <code>{route.revision}</code>
+            <RecordSnippet inline value={route.revision} label={t("slb.revision")} />
           </dd>
         </div>
       </dl>

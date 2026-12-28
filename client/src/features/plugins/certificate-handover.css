@@ -10,7 +10,7 @@
   gap: var(--iquji-space-2, 8px);
   padding: var(--iquji-space-3, 12px);
   border: 1px solid var(--iquji-color-border);
-  border-radius: var(--iquji-radius-md, 8px);
+  border-radius: var(--iquji-radius-panel);
   overflow-wrap: anywhere;
 }
 .ops-certificate-handover__list dl {

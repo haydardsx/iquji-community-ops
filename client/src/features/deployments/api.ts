@@ -17,3 +17,8 @@ export const updateDeployment = (id: string, input: { name: string }) =>
   fetchJson<Deployment>(`deployments/${encodeURIComponent(id)}`, { method: "PUT", body: input });
 export const deleteDeployment = (id: string) =>
   fetchJson<{ ok: boolean }>(`deployments/${encodeURIComponent(id)}`, { method: "DELETE" });
+
+export const fetchWorkspace = (projectId: string) =>
+  fetchJson<ProjectWorkspace>(
+    `deployments/project-workspace?projectId=${encodeURIComponent(projectId)}`,
+  );

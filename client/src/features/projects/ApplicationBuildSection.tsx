@@ -1,23 +1,21 @@
 import {
   IqujiBadge,
   IqujiButton,
-  IqujiDiagnosticBanner,
+  IqujiIconButton,
   IqujiLoadingState,
-  IqujiPanel,
-  IqujiTag,
 } from "@iquji-community/web-component";
 import { IqujiConfirmDialog } from "@iquji-community/web-component/patterns";
-import { IqujiIcon, type IqujiIconName } from "@iquji-community/web-icons";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
+import type { ApplicationSourceConfig } from "@/contracts/types";
 import { errorMessage, operationErrorMessage } from "@/shared/api/client";
 import { useI18n } from "@/shared/i18n";
 import { OperationActivityDot } from "@/shared/operations/activity";
 import { useOperationTracker } from "@/shared/operations/operation-tracker";
 import { useConfirmedOperation } from "@/shared/operations/use-confirmed-operation";
-import { FieldHelp } from "@/shared/ui/field-help";
 import { InspectorDrawer } from "@/shared/ui/inspector-drawer";
 import { useOpenOperationLog } from "@/shared/ui/operation-log-drawer";
+import { OpsIcon as IqujiIcon, type IqujiIconName } from "@/shared/ui/ops-icon";
 import { RecordSnippet } from "@/shared/ui/record-snippet";
 import { RequestErrorNotice } from "@/shared/ui/request-error-notice";
 import { useOperationError } from "@/shared/ui/use-operation-feedback";
@@ -64,32 +62,39 @@ function technicalErrorCode(value?: string) {
   return code && /^[A-Z][A-Z0-9_]+$/.test(code) ? code : undefined;
 }
 
-function buildResultMessage(run: ApplicationBuild, state: ReturnType<typeof buildState>) {
-  const result = run.errorCode ?? run.summary;
-  return result?.trim() ? operationErrorMessage(result) : state.description;
-}
-
 export function ApplicationBuildSection({
-  action = "request_jenkins_release",
+  provider = "git",
   applicationId,
   dirty,
   configured,
+  checking = false,
   visible,
+  plan,
+  editPlan,
+  gatewayAction,
+  children,
+  missing,
   onChanged,
 }: {
-  action?: "request_jenkins_release" | "deploy_application";
+  provider?: ApplicationSourceConfig["provider"] | "package";
   applicationId: string;
   dirty: boolean;
   configured: boolean;
+  checking?: boolean;
   visible: boolean;
+  plan?: ReactNode;
+  editPlan?: ReactNode;
+  gatewayAction?: ReactNode;
+  children?: ReactNode;
+  missing?: string;
   onChanged: () => void;
 }) {
   const { t, locale } = useI18n();
-  const containerSource = action === "deploy_application";
+  const containerSource = provider !== "git";
+  const action = containerSource ? "deploy_application" : "request_jenkins_release";
   const historyLabel = t(containerSource ? "projects.releaseRecords" : "projects.buildRecords");
-  const submitLabel = t(
-    action === "deploy_application" ? "projects.deployApplication" : "projects.buildAndDeploy",
-  );
+  const submitLabel = t(containerSource ? "projects.deployApplication" : "projects.buildAndDeploy");
+  const sectionTitle = t("projects.buildSectionTitle");
   const [historyOpen, setHistoryOpen] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [cancel, setCancel] = useState<ApplicationBuild | null>(null);
@@ -116,7 +121,11 @@ export function ApplicationBuildSection({
     },
   });
   useOperationError(cancellation.error, t("projects.cancelBuildFailed"));
+  const retry = !!operation.operationId;
+  const ready =
+    !dirty && !active && !checking && configured && !builds.isLoading && !builds.isError;
   const submit = async () => {
+    if (!retry && !ready) return;
     try {
       await operation.submit({
         action,
@@ -137,116 +146,81 @@ export function ApplicationBuildSection({
     void builds.refetch();
   };
   const buildCount = builds.data?.items.length ?? 0;
-  const activeState = active ? buildState(active, t) : null;
+  const incomplete = !dirty && !active && !checking && !configured;
+  const releaseLabel = retry
+    ? t("projects.retryBuildConfirm")
+    : ready
+      ? `${t("projects.readyToBuildTitle")} · ${submitLabel}`
+      : submitLabel;
   return (
-    <IqujiPanel
-      className="ops-build-panel"
-      header={
-        <div className="ops-panel-header">
-          <div className="ops-panel-header__copy">
-            <h3 className="ops-panel-header__title ops-label-with-help">
-              <IqujiIcon decorative name="rocket" size={16} />
-              <span>{containerSource ? submitLabel : t("projects.buildSectionTitle")}</span>
-              <FieldHelp
-                label={containerSource ? submitLabel : t("projects.buildSectionTitle")}
-                help={t("projects.buildSectionDesc")}
-              />
-            </h3>
-          </div>
-          <div className="ops-build-panel__actions">
-            <IqujiButton
-              compact
-              variant="secondary"
-              iconStart={<IqujiIcon decorative name="clock" size={14} />}
-              onClick={openHistory}
-            >
-              <span className="ops-build-panel__records-label">
-                <span>{historyLabel}</span>
-                <OperationActivityDot
-                  scopes={[
-                    { applicationId, action: "deploy_application" },
-                    { applicationId, action: "request_jenkins_release" },
-                  ]}
-                  interactive={false}
-                />
-                {buildCount > 0 ? (
-                  <span className="ops-build-panel__count">{buildCount}</span>
-                ) : null}
-              </span>
-            </IqujiButton>
-            <IqujiButton
-              compact
-              variant="primary"
-              disabled={operation.isPending || (!operation.operationId && (dirty || !configured))}
-              data-ops-guide-action="application_release"
-              onClick={() => setConfirm(true)}
-            >
-              {operation.operationId ? t("projects.retryBuildConfirm") : submitLabel}
-            </IqujiButton>
-          </div>
-        </div>
-      }
+    <section
+      className="ops-build-section"
+      aria-label={sectionTitle}
+      aria-description={t("projects.buildSectionDesc")}
     >
-      <div className="ops-build-panel__body">
-        {active && activeState ? (
-          <IqujiDiagnosticBanner
-            tone="info"
-            title={
-              <span className="ops-overview-inline-meta">
-                <span>{activeState.phase}</span>
-                <IqujiBadge tone={stateTone(active.status)}>
-                  {stateLabel(active.status, t)}
-                </IqujiBadge>
+      <header className="ops-build-section__header">
+        {plan}
+        <div className="ops-build-section__actions">
+          {editPlan}
+          <span className="ops-build-section__history">
+            <IqujiIconButton
+              label={buildCount ? `${historyLabel} (${buildCount})` : historyLabel}
+              icon={<IqujiIcon decorative name="clock" size={14} strokeWidth={1.75} />}
+              onClick={openHistory}
+            />
+            {buildCount > 0 && (
+              <span className="ops-build-section__count" aria-hidden="true">
+                {buildCount}
               </span>
+            )}
+            <span className="ops-build-section__activity">
+              <OperationActivityDot
+                scopes={[
+                  { applicationId, action: "deploy_application" },
+                  { applicationId, action: "request_jenkins_release" },
+                ]}
+                interactive={false}
+              />
+            </span>
+          </span>
+          {children}
+          <IqujiIconButton
+            label={releaseLabel}
+            icon={
+              <IqujiIcon
+                decorative
+                name={retry ? "rotate-ccw" : "arrow-up"}
+                size={14}
+                strokeWidth={1.9}
+              />
             }
-            description={t("operations.activeBuildQueue")}
+            variant="primary"
+            loading={operation.isPending}
+            disabled={!retry && !ready}
+            data-ops-guide-action="application_release"
+            onClick={() => setConfirm(true)}
           />
-        ) : null}
-
-        {dirty ? (
-          <IqujiDiagnosticBanner
-            tone="warning"
-            title={t("projects.saveFirstTitle")}
-            description={t("projects.saveFirstPrompt")}
-          />
-        ) : null}
-
-        {!dirty && !active && !configured ? (
-          <IqujiDiagnosticBanner
-            tone="neutral"
-            title={t("projects.incompleteConfigTitle")}
-            description={t("projects.incompleteConfigPrompt")}
-          />
-        ) : null}
-
-        {!dirty && !active && configured ? (
-          <IqujiDiagnosticBanner
-            tone="success"
-            title={t("projects.readyToBuildTitle")}
-            description={t("projects.readyToBuildPrompt")}
-            action={
-              <div className="ops-overview-inline-meta">
-                <IqujiTag
-                  size="sm"
-                  iconStart={
-                    <IqujiIcon decorative name={containerSource ? "container" : "code"} size={12} />
-                  }
-                  tone="neutral"
-                >
-                  {containerSource ? t("projects.imageSource") : t("projects.sourceGit")}
-                </IqujiTag>
-                <IqujiTag
-                  size="sm"
-                  iconStart={<IqujiIcon decorative name="server" size={12} />}
-                  tone="neutral"
-                >
-                  {t("projects.targetCluster")}
-                </IqujiTag>
-              </div>
-            }
-          />
-        ) : null}
-      </div>
+          {gatewayAction}
+        </div>
+      </header>
+      {(dirty || active || incomplete || builds.isError || retry) && (
+        <div className="ops-build-section__status" role="status">
+          {dirty && <span>{t("projects.saveFirstTitle")}</span>}
+          {active && (
+            <>
+              <span>
+                {t("deploymentConfig.activeRelease")} · {buildState(active, t).phase}
+              </span>
+              <IqujiBadge tone={stateTone(active.status)}>
+                {stateLabel(active.status, t)}
+              </IqujiBadge>
+            </>
+          )}
+          {incomplete && <span>{missing ?? t("projects.incompleteConfigTitle")}</span>}
+          {builds.isError && <span>{t("projects.readRecordsFailed")}</span>}
+          {retry && <span>{releaseLabel}</span>}
+        </div>
+      )}
       <InspectorDrawer
         open={historyOpen}
         onClose={() => setHistoryOpen(false)}
@@ -275,7 +249,7 @@ export function ApplicationBuildSection({
         {builds.error ? (
           <RequestErrorNotice
             title={t("projects.readRecordsFailed")}
-            message={errorMessage(builds.error)}
+            message={errorMessage(builds.error, t)}
           />
         ) : null}
         {builds.data?.items.length === 0 ? (
@@ -321,7 +295,9 @@ export function ApplicationBuildSection({
               statusIcon = "loader";
             }
 
-            const resultMsg = buildResultMessage(run, state);
+            const resultMsg = result?.trim()
+              ? operationErrorMessage(result, undefined, t)
+              : state.description;
 
             return (
               <article className="ops-build-card" key={run.id} data-status={run.status}>
@@ -383,9 +359,22 @@ export function ApplicationBuildSection({
                         {t("projects.pullMirror")} · {t(`projects.mirrorRole.${mirror.role}`)}
                       </span>
                       <div className="ops-build-card__meta-value">
-                        {mirror.serverId} · {t(`projects.mirrorOrigin.${mirror.origin}`)} ·{" "}
-                        {mirror.addresses.join(", ") ||
-                          t(mirror.probed ? "projects.mirrorDefault" : "projects.mirrorUnprobed")}
+                        <RecordSnippet
+                          inline
+                          value={mirror.serverId}
+                          label={t("projects.artifactNode")}
+                        />
+                        <span>{t(`projects.mirrorOrigin.${mirror.origin}`)}</span>
+                        {mirror.addresses.length
+                          ? mirror.addresses.map((address) => (
+                              <RecordSnippet
+                                inline
+                                key={address}
+                                value={address}
+                                label={t("projects.pullMirror")}
+                              />
+                            ))
+                          : t(mirror.probed ? "projects.mirrorDefault" : "projects.mirrorUnprobed")}
                       </div>
                     </div>
                   ))}
@@ -516,6 +505,6 @@ export function ApplicationBuildSection({
       {artifact ? (
         <BuildArtifactDrawer artifact={artifact} onClose={() => setArtifact(null)} />
       ) : null}
-    </IqujiPanel>
+    </section>
   );
 }

@@ -1,6 +1,6 @@
 import { IqujiBadge, IqujiButton } from "@iquji-community/web-component";
-import { IqujiIcon, type IqujiIconName } from "@iquji-community/web-icons";
 import type { ReactNode } from "react";
+import { OpsIcon as IqujiIcon, type IqujiIconName } from "@/shared/ui/ops-icon";
 
 export function SelectionCard({
   active = false,
@@ -32,6 +32,7 @@ export function SelectionCard({
       <IqujiButton
         className="ops-selection-card"
         data-active={active || undefined}
+        aria-current={active ? "page" : undefined}
         disabled={disabled}
         onClick={onClick}
         variant="ghost"

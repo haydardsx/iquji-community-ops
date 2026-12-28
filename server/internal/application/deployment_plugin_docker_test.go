@@ -26,7 +26,7 @@ func (e *deploymentDockerExecutor) InstallDockerEngine(_ context.Context, in Ser
 	return domain.Object{"metrics": domain.Object{"docker": true}}, nil
 }
 
-func TestDeploymentInstancePreparesOnlyMissingDockerAndVerifies(t *testing.T) {
+func TestDeploymentInstanceNeverInstallsDocker(t *testing.T) {
 	for _, scenario := range []string{"missing", "existing", "unavailable", "query", "start", "verify-failed"} {
 		t.Run(scenario, func(t *testing.T) {
 			r, store, ctx := newFrpRuntime(t)
@@ -51,16 +51,17 @@ func TestDeploymentInstancePreparesOnlyMissingDockerAndVerifies(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			actual, err := r.prepareSharedDocker(ctx, task, input, metrics)
-			if scenario == "missing" || scenario == "existing" {
-				if err != nil || actual["docker"] != true {
-					t.Fatal("Docker 未核验就绪", actual, err)
-				}
-			} else if err == nil {
-				t.Fatal("失联或只读操作不应修复 Docker")
+			e.probeResult = domain.Object{"metrics": metrics}
+			manifest, _ := pluginManifest(pluginPackage(domain.State{}, "iquops-deploy@1.0.0"))
+			err = r.preparePluginEnvironment(ctx, task, input, manifest)
+			if scenario == "existing" && err != nil {
+				t.Fatal(err)
 			}
-			if (e.installs == 1) != (scenario == "missing" || scenario == "verify-failed") {
-				t.Fatal("错误安装已有环境", e.installs)
+			if (scenario == "missing" || scenario == "unavailable") && err == nil {
+				t.Fatal("缺少环境未阻断")
+			}
+			if e.installs != 0 {
+				t.Fatal("插件隐式安装 Docker")
 			}
 		})
 	}

@@ -28,7 +28,7 @@ import (
 
 // SSH 使用真实传输；Docker 命令回读和证书安装由受控夹具提供。
 // 证书插件及 Host/SNI/指纹探针均走实际实现，不执行旧 resolver 维护操作。
-func TestCertificateAdoptionThroughConfirmedWorkerSSH(t *testing.T) {
+func TestCertificateRequestThroughConfirmedWorkerSSH(t *testing.T) {
 	runtime, store, ctx := newTaskTestRuntime(t)
 	material, fingerprint, expiresAt, tlsAddress := certificateAdoptionTLSEndpoint(t)
 	binder := &certificateAdoptionBinder{t: t, expected: material}
@@ -45,29 +45,38 @@ func TestCertificateAdoptionThroughConfirmedWorkerSSH(t *testing.T) {
 	if strings.Contains(configured, `"error"`) {
 		t.Fatal("配置证书插件失败", configured)
 	}
-	legacyState, _ := json.Marshal(domain.Object{"legacy": domain.Object{"Certificates": []domain.Object{{
-		"domain": domain.Object{"main": "app.example.test"}, "certificate": base64.StdEncoding.EncodeToString(material.CertificatePEM), "key": base64.StdEncoding.EncodeToString(material.KeyPEM),
-	}}}})
-	var resolverEnabled atomic.Bool
-	resolverEnabled.Store(true)
-	var reads, adoptions, requests atomic.Int32
+	// 在远端测试实例预置有效的签发结果，不连接公开 CA。
+	prepared, _ := json.Marshal(domain.Object{"jsonrpc": "2.0", "id": "fixture", "method": "certificate.adopt", "params": domain.Object{
+		"request":        domain.Object{"id": "cert-owned", "ownerId": "plugin-cert", "domains": []string{"app.example.test"}, "gatewayIds": []string{"server-cert"}, "challengeType": "http-01"},
+		"certificatePEM": string(material.CertificatePEM), "keyPEM": string(material.KeyPEM),
+	}})
+	if result := certificateAdoptionRPC(daemon, bytes.NewReader(prepared)); strings.Contains(result, `"error"`) {
+		t.Fatal("准备测试证书失败", result)
+	}
+	var unavailable atomic.Bool
+	unavailable.Store(true)
+	var requests atomic.Int32
 	_, server, sshKey := runtimeProbeSSHWithInput(t, func(command string, input io.Reader) (string, uint32) {
 		switch {
-		case strings.HasPrefix(command, "docker service inspect --format '{{json .Spec.Labels}}'"):
-			return `{"iquops.owner":"iquops","iquops.plugin-instance":"plugin-cert","iquops.plugin-id":"iquops-cert"}`, 0
-		case command == "docker service inspect "+shellQuote(runtime.Config.TraefikService):
-			args := []string{"--providers.file.directory=/opt/iquops/traefik/dynamic"}
-			if resolverEnabled.Load() {
-				args = append(args, "--certificatesresolvers.legacy.acme.httpchallenge=true")
+		case strings.HasPrefix(command, "curl -q --silent --show-error --noproxy '*'"):
+			data, readErr := io.ReadAll(input)
+			if readErr != nil {
+				return "", 1
 			}
-			result, _ := json.Marshal([]domain.Object{{"Spec": domain.Object{
-				"Labels":       domain.Object{"iquops.owner": "iquops", "iquops.component": "traefik_gateway"},
-				"TaskTemplate": domain.Object{"ContainerSpec": domain.Object{"Args": args}},
-			}}})
-			return string(result), 0
-		case strings.HasPrefix(command, "if test -f "+shellQuote(traefikRemoteRoot+"/acme/acme.json")):
-			reads.Add(1)
-			return string(legacyState), 0
+			var rpc struct {
+				ID     json.RawMessage `json:"id"`
+				Method string          `json:"method"`
+			}
+			if json.Unmarshal(data, &rpc) != nil || rpc.Method != "gateway.status" {
+				return "", 1
+			}
+			if unavailable.Load() {
+				return "", 1
+			}
+			response, _ := json.Marshal(domain.Object{"jsonrpc": "2.0", "id": rpc.ID, "result": domain.Object{"driver": "traefik", "applications": domain.Object{}, "routes": domain.Object{}, "targets": domain.Object{}, "lastError": ""}})
+			return string(response) + "\n200", 0
+		case strings.HasPrefix(command, "docker container inspect --format '{{json .Config.Labels}}'"):
+			return `{"iquops.owner":"iquops","iquops.plugin-instance":"plugin-cert","iquops.plugin-id":"iquops-cert"}`, 0
 		case strings.HasPrefix(command, "curl --fail --silent --show-error --max-time 10 --unix-socket "):
 			data, readErr := io.ReadAll(input)
 			if readErr != nil {
@@ -78,25 +87,29 @@ func TestCertificateAdoptionThroughConfirmedWorkerSSH(t *testing.T) {
 				return "", 1
 			}
 			if rpc.Method == "certificate.adopt" {
-				adoptions.Add(1)
+				t.Error("签发时不得尝试导入旧证书")
+				return "", 1
 			}
 			if rpc.Method == "certificate.request" {
 				requests.Add(1)
 			}
 			return certificateAdoptionRPC(daemon, bytes.NewReader(data)), 0
 		default:
-			t.Error("接管不得执行额外远端变更", command)
+			t.Error("签发不得读取历史证书或执行额外远端变更", command)
 			return "", 1
 		}
 	})
 	server["id"], server["secretAssetIds"] = "server-cert", []string{"ssh-asset"}
+	gateway := domain.Object{"id": "gateway-cert", "pluginId": "iquops-tinyslb", "serverId": "server-cert", "packageId": "iquops-tinyslb@1.0.0", "version": "1.0.0", "status": "running", "health": domain.Object{"status": "healthy"}, "config": domain.Object{"driver": "traefik"}}
+	server["tinyslbSocket"] = pluginRemoteRoot(gateway) + "/rpc/plugin.sock"
 	if err = store.MutateStateWithSecretMaterials(ctx, map[string]string{"ssh-material": sshKey}, func(state *domain.State) error {
 		state.Servers = []domain.Object{server}
 		state.SecretAssets = []domain.Object{{"id": "ssh-asset", "assetType": "ssh_key", "purpose": "deployment_server", "secretRef": "ssh-material"}}
-		state.PluginInstances = []domain.Object{{"id": "plugin-cert", "pluginId": "iquops-cert", "serverId": "server-cert", "packageId": "iquops-cert@1.0.0", "version": "1.0.0", "status": "running", "permissions": []string{"certificate-request"}, "config": domain.Object{"provider": "letsencrypt", "termsAccepted": true}}}
+		state.PluginInstances = []domain.Object{{"id": "plugin-cert", "pluginId": "iquops-cert", "serverId": "server-cert", "packageId": "iquops-cert@1.0.0", "version": "1.0.0", "status": "running", "permissions": []string{"certificate-request"}, "config": domain.Object{"provider": "letsencrypt", "termsAccepted": true}}, gateway}
+		state.Domains = []domain.Object{{"id": "domain", "name": "app.example.test", "serverIds": []string{"server-cert"}}}
 		state.Resolvers = []domain.Object{{"id": "resolver", "ingressId": "ingress"}}
 		state.Ingresses = []domain.Object{{"id": "ingress", "serverIds": []string{"server-cert"}}}
-		state.Certificates = []domain.Object{{"id": "cert-owned", "issuer": "lets_encrypt", "challengeType": "http-01", "status": "valid", "expiresAt": expiresAt, "resolverId": "resolver", "domains": []string{"app.example.test"}, "signingPluginInstanceId": "plugin-cert"}}
+		state.Certificates = []domain.Object{{"id": "cert-owned", "issuer": "acme", "challengeType": "http-01", "status": "pending", "resolverId": "resolver", "domains": []string{"app.example.test"}, "signingPluginInstanceId": "plugin-cert"}}
 		return nil
 	}); err != nil {
 		t.Fatal(err)
@@ -105,7 +118,7 @@ func TestCertificateAdoptionThroughConfirmedWorkerSSH(t *testing.T) {
 		t.Helper()
 		task, createErr := runtime.RequestPluginOperation(ctx, "server-cert", PluginOperationInput{Action: "invoke_plugin_action", InstanceID: "plugin-cert", PluginAction: "request", Arguments: domain.Object{"certificateId": "cert-owned"}})
 		if createErr != nil || task.Status != "pending_confirmation" {
-			t.Fatal("接管须走确认管线", createErr)
+			t.Fatal("签发须走确认管线", createErr)
 		}
 		if _, confirmErr := runtime.ConfirmTask(ctx, task.ID); confirmErr != nil {
 			t.Fatal(confirmErr)
@@ -126,32 +139,29 @@ func TestCertificateAdoptionThroughConfirmedWorkerSSH(t *testing.T) {
 		return domain.OperationRun{}
 	}
 	blocked := run()
-	if blocked.Status != "failed" || blocked.ErrorCode != "CERTIFICATE_OLD_OWNER_MAINTENANCE_REQUIRED" {
-		t.Fatal("旧负责人启用时必须拒绝接管", blocked.Status, blocked.ErrorCode)
+	if blocked.Status != "failed" || blocked.ErrorCode != "CERTIFICATE_GATEWAY_UNAVAILABLE" || requests.Load() != 0 {
+		t.Fatal("确认后网关失联必须阻止签发", blocked.Status, blocked.ErrorCode, requests.Load())
 	}
-	if reads.Load() != 0 || adoptions.Load() != 0 || binder.binds.Load() != 0 {
-		t.Fatal("旧负责人启用时不应读取或分发私钥")
-	}
-	resolverEnabled.Store(false)
+	unavailable.Store(false)
 	completed := run()
-	if completed.Status != "succeeded" || reads.Load() != 1 || adoptions.Load() != 1 || requests.Load() != 1 || binder.binds.Load() != 1 {
-		t.Fatal("关闭旧负责人后接管未完整完成", completed.Status, completed.ErrorCode, reads.Load(), adoptions.Load(), requests.Load(), binder.binds.Load())
+	if completed.Status != "succeeded" || requests.Load() != 1 || binder.binds.Load() != 1 {
+		t.Fatal("签发未完成", completed.Status, completed.ErrorCode, requests.Load(), binder.binds.Load())
 	}
 	state, err := store.LoadState(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	certificate := findObject(state.Certificates, "cert-owned")
-	if certificate["signingOwnerId"] != "plugin-cert" || certificate["fingerprint"] != fingerprint || certificate["status"] != "valid" || certificate["caProvider"] != "letsencrypt" {
+	if certificate["signingOwnerId"] != "plugin-cert" || certificate["fingerprint"] != fingerprint || certificate["status"] != "valid" || certificate["caProvider"] != "letsencrypt" || certificate["expiresAt"] != expiresAt {
 		t.Fatal("证书事实未与实际入口一致", certificate)
 	}
 	stateJSON, _ := json.Marshal(state)
 	if bytes.Contains(stateJSON, []byte("PRIVATE KEY")) || bytes.Contains(stateJSON, material.CertificatePEM) || bytes.Contains(stateJSON, []byte(base64.StdEncoding.EncodeToString(material.KeyPEM))) {
 		t.Fatal("证书材料不得进入资产、任务或 OperationRun")
 	}
-	// 再次确认仅读取同一负责人事实，不重复读取和接管旧文件。
-	if retried := run(); retried.Status != "succeeded" || reads.Load() != 1 || adoptions.Load() != 1 || binder.binds.Load() != 1 {
-		t.Fatal("接管后重试必须幂等", retried.Status, retried.ErrorCode)
+	// 重试仍由同一实例签发。
+	if retried := run(); retried.Status != "succeeded" || requests.Load() != 2 || binder.binds.Load() != 1 {
+		t.Fatal("签发重试必须幂等", retried.Status, retried.ErrorCode)
 	}
 }
 

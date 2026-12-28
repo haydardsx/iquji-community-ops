@@ -133,7 +133,7 @@ func dataMaintenancePreview(action domain.DataMaintenanceAction, state domain.St
 		"applicationDeploymentConfigs": len(state.ApplicationDeploymentConfigs),
 		"applicationTemplates":         len(state.ApplicationTemplates),
 		"applicationInstances":         len(state.ApplicationInstances),
-		"routes":                       len(state.Routes),
+		"gatewayRoutes":                len(state.GatewayRoutes),
 		"servers":                      len(state.Servers),
 		"serverRoles":                  len(state.ServerRoles),
 		"secretAssets":                 len(state.SecretAssets),

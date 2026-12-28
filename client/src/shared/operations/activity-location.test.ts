@@ -78,13 +78,18 @@ describe("活动定位的业务归属", () => {
   it("入口任务进入网关应用，不将路由ID误作部署ID", () => {
     const route = {
       ...operation,
-      targetKind: "route",
+      targetKind: "gateway_route",
       targetId: "route_example",
-      scope: { ...operation.scope, pluginId: "iquops-tinyslb" },
+      scope: {
+        pluginId: "iquops-tinyslb",
+        assetApplicationId: "asset_example",
+        serverIds: ["server_example"],
+      },
     };
     expect(operationActivityLocation(route).search).toMatchObject({
       pluginId: "iquops-tinyslb",
-      deploymentId: "deployment_production",
+      serverId: "server_example",
+      routeId: "route_example",
       section: "applications",
       operationId: operation.id,
     });
@@ -107,6 +112,7 @@ describe("活动定位的业务归属", () => {
       pluginId: "iquops-cert",
       tab: "certificates",
       certificateId: "cert_example",
+      serverId: "server_signer",
     });
     expect(isPluginInfrastructureActivity(certificate)).toBe(false);
   });
@@ -125,7 +131,7 @@ describe("活动定位的业务归属", () => {
     expect(operationActivityLocation(instance).search).toEqual({
       operationId: operation.id,
       pluginId: "iquops-frps",
-      drawer: "install",
+      tab: "tunnels",
       serverId: "server_target",
       instanceId: "removed_instance",
     });
@@ -134,7 +140,7 @@ describe("活动定位的业务归属", () => {
   it.each([
     "install_docker_engine",
     "rebuild_docker_swarm",
-  ])("共享维护 %s 回到服务器，插件基础设施不接管", (action) => {
+  ])("共享维护 %s 回到服务器运行环境管理", (action) => {
     const shared = {
       ...operation,
       action,
@@ -146,7 +152,12 @@ describe("活动定位的业务归属", () => {
     };
     expect(operationActivityLocation(shared)).toEqual({
       to: "/servers",
-      search: { operationId: operation.id, serverId: "server_example" },
+      search: {
+        operationId: operation.id,
+        tab: "runtime",
+        resource: action.includes("swarm") ? "swarm" : "docker",
+        serverId: "server_example",
+      },
     });
     expect(matchesOperationScope(shared, { serverId: "server_example" })).toBe(true);
     expect(isPluginInfrastructureActivity(shared)).toBe(false);

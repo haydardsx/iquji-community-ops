@@ -75,10 +75,35 @@ func TestSwarmConnectionOperationUsesConfirmationAndWorker(t *testing.T) {
 	}
 }
 
+func TestSwarmMaintenanceDoesNotTreatFrpTunnelAsSwarmUser(t *testing.T) {
+	state := domain.EmptyState()
+	state.Servers = []domain.Object{
+		{"id": "frps", "health": domain.Object{"metrics": domain.Object{"swarmClusterId": "cluster"}}},
+		{"id": "swarm_peer", "health": domain.Object{"metrics": domain.Object{"swarmClusterId": "cluster"}}},
+	}
+	for _, action := range []domain.TaskAction{domain.TaskActionInstallFrps, domain.TaskActionUninstallFrps} {
+		task := domain.Task{Action: string(action), TargetKind: "server", TargetID: "frps"}
+		if swarmTaskTouchesServer(state, task, "swarm_peer") {
+			t.Fatalf("%s 不应占用其他集群节点", action)
+		}
+	}
+	for _, action := range []string{
+		string(domain.TaskActionStartFrpTunnel),
+		string(domain.TaskActionStopFrpTunnel),
+		string(domain.TaskActionDeleteFrpTunnel),
+	} {
+		task := domain.Task{Action: action, TargetKind: "frp_tunnel_run", Payload: domain.Object{"serverId": "frps"}}
+		if swarmTaskTouchesServer(state, task, "swarm_peer") {
+			t.Fatalf("%s 错误地把独立 FRPS 运行列为 Swarm 依赖", action)
+		}
+	}
+}
+
 func TestSwarmMaintenanceConflictsWithDeploymentButAllowsIndependentOperations(t *testing.T) {
 	runtime, store, ctx := newFrpRuntime(t)
 	seedFrpServer(t, ctx, store, true)
 	if err := store.MutateState(ctx, func(state *domain.State) error {
+		state.PluginInstances = append(state.PluginInstances, runningDeploymentInstance("srv_gateway", "runtime"))
 		state.Applications = []domain.Object{{"id": "app_example"}}
 		state.ApplicationDeploymentConfigs = []domain.Object{{"applicationId": "app_example", "deploymentManagerServerId": "srv_gateway"}}
 		return nil

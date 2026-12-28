@@ -7,7 +7,6 @@ import {
   IqujiPagination,
   IqujiSelect,
 } from "@iquji-community/web-component";
-import { IqujiIcon, type IqujiIconName } from "@iquji-community/web-icons";
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import type { OperationRun } from "@/contracts/types";
@@ -19,6 +18,7 @@ import {
   type OperationScope,
   operationTone,
 } from "@/shared/operations/log-api";
+import { OpsIcon as IqujiIcon, type IqujiIconName } from "@/shared/ui/ops-icon";
 import { RequestErrorNotice } from "@/shared/ui/request-error-notice";
 import { InspectorDrawer } from "./inspector-drawer";
 import { useOpenOperationLog, useOperationLogOpen } from "./operation-log-drawer";
@@ -200,7 +200,9 @@ export function OperationHistoryButton({
                         </div>
                         <div className="ops-log-card__meta-row">
                           <span className="ops-log-card__target">
-                            {run.targetName || run.targetId}
+                            {run.targetName || (
+                              <RecordSnippet inline value={run.targetId} label="ID" />
+                            )}
                           </span>
                           <span className="ops-log-card__dot" aria-hidden="true">
                             ·

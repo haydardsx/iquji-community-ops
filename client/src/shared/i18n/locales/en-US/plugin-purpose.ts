@@ -36,7 +36,7 @@ export const enUSPluginPurpose = {
   "pluginPurpose.targetMissing": "Target unavailable",
   "pluginPurpose.targetMissingHint":
     "The instance no longer exists or does not belong to this server and plugin. Select another target.",
-  "pluginPurpose.adoptMonitoring": "Manage monitoring Agent",
+  "pluginPurpose.enableMonitoring": "Enable monitoring",
   "pluginPurpose.monitoringSetup":
-    "Use a standalone monitoring Agent. Existing Agent identity and history are retained.",
+    "Ops checks the server and installs an Agent only if one is missing. If an Agent already exists, Ops verifies its identity and takes over monitoring with its settings and history intact.",
 } as const;

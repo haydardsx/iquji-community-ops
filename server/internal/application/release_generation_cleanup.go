@@ -15,9 +15,6 @@ func generationForCleanup(app domain.Object, generationID string) (string, domai
 		if generation["id"] != generationID || generationID == "" {
 			continue
 		}
-		if kind == "pending" && generation["phase"] == "switching" {
-			return "", nil, errors.New("APPLICATION_GENERATION_RECOVERY_REQUIRED")
-		}
 		for _, service := range objectSlice(generation["services"]) {
 			for _, current := range objectSlice(objectMapFromAny(generations["current"])["services"]) {
 				if current["serviceName"] == service["serviceName"] {
@@ -44,14 +41,14 @@ func (r *Runtime) CreateGenerationCleanup(ctx context.Context, appID, generation
 		if err != nil {
 			return err
 		}
-		config := runtimeLocationConfig(app, findObjectBy(state.ApplicationDeploymentConfigs, "applicationId", appID))
+		config := findObjectBy(state.ApplicationDeploymentConfigs, "applicationId", appID)
 		if err := deploymentPluginGuard(*state, config); err != nil {
 			return err
 		}
 		task = newTask(releaseGenerationCleanup, "application", appID, stringValue(app["name"]), domain.Object{
 			"applicationId": appID, "projectId": app["projectId"], "generationId": generationID,
 			"generationRevision": routeRevision(generation), "deploymentManagerServerId": config["deploymentManagerServerId"],
-			"warning": "清理会删除旧代服务，可能中断尚未结束的慢请求和 WebSocket 连接",
+			"warning": "请先确认访问方已改用其他服务。清理将删除所选版本并中断现有连接",
 		})
 		return enqueueTaskRequest(ctx, state, &task)
 	})
@@ -79,7 +76,7 @@ func (r *Runtime) executeGenerationCleanup(ctx context.Context, task domain.Task
 	if len(task.QueueResources) > 0 && !domain.TaskResourceScopeMatches(state, task) {
 		return "", errors.New("TASK_RESOURCE_SCOPE_CHANGED")
 	}
-	config := runtimeLocationConfig(app, findObjectBy(state.ApplicationDeploymentConfigs, "applicationId", task.TargetID))
+	config := findObjectBy(state.ApplicationDeploymentConfigs, "applicationId", task.TargetID)
 	if err := deploymentPluginGuard(state, config); err != nil {
 		return "", err
 	}
@@ -88,43 +85,8 @@ func (r *Runtime) executeGenerationCleanup(ctx context.Context, task domain.Task
 		return "", err
 	}
 	defer peer.client.Close()
-	// 先核验整代归属，再逐项按不可复用的 service ID 删除；中断重试允许服务已不存在。
-	ids := []string{}
-	for _, service := range objectSlice(generation["services"]) {
-		found, err := inspectContainerService(ctx, peer, stringValue(service["serviceName"]), task.TargetID, stringValue(service["slotKey"]))
-		if err != nil {
-			return "", err
-		}
-		if found == nil {
-			continue
-		}
-		labels := objectMapFromAny(objectMapFromAny(found["Spec"])["Labels"])
-		if generation["id"] != "adopted" && labels["iquops.release-plan"] != generation["id"] {
-			return "", errors.New("APPLICATION_GENERATION_OWNERSHIP_MISMATCH")
-		}
-		if expected := stringValue(service["serviceId"]); expected != "" && found["ID"] != expected {
-			return "", errors.New("APPLICATION_GENERATION_OWNERSHIP_MISMATCH")
-		}
-		id := stringValue(found["ID"])
-		if !applicationResourceName.MatchString(id) {
-			return "", errors.New("APPLICATION_SERVICE_ID_INVALID")
-		}
-		ids = append(ids, id)
-	}
-	releaseGateway, err := r.guardGenerationCleanup(ctx, state, app, ids)
-	if err != nil {
+	if err := cleanupGenerationResources(ctx, peer, configuredRuntimeKind(config) == runtimeKindDocker, task.TargetID, generation); err != nil {
 		return "", err
-	}
-	defer releaseGateway()
-	for _, id := range ids {
-		if _, err := peer.call(ctx, "docker service rm "+shellQuote(id), nil, "APPLICATION_GENERATION_CLEANUP_FAILED"); err != nil {
-			return "", err
-		}
-	}
-	for _, id := range ids {
-		if _, err := peer.call(ctx, "if docker service inspect "+shellQuote(id)+" >/dev/null 2>&1; then exit 1; else docker info >/dev/null; fi", nil, "APPLICATION_GENERATION_CLEANUP_READBACK_FAILED"); err != nil {
-			return "", err
-		}
 	}
 	err = r.Store.MutateState(ctx, func(st *domain.State) error {
 		app := findObject(st.Applications, task.TargetID)
@@ -140,5 +102,5 @@ func (r *Runtime) executeGenerationCleanup(ctx context.Context, task domain.Task
 		generations["lastCleanup"] = domain.Object{"generationId": task.Payload["generationId"], "completedAt": domain.Now(), "connectionsMayHaveBeenInterrupted": true}
 		return nil
 	})
-	return "旧代服务已按确认清理；未完成连接可能已中断", err
+	return "已清理所选版本，原有连接可能已中断", err
 }

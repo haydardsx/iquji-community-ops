@@ -102,7 +102,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install --yes libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev pkg-config build-essential dbus-x11 xvfb xauth
+          sudo apt-get install --yes libgtk-4-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev libx11-dev libx11-xcb-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libxfixes-dev libxrandr-dev libxcomposite-dev libxdamage-dev libxext-dev libxi-dev libxrender-dev libxss-dev libxtst-dev libdrm-dev libgbm-dev libasound2-dev libnss3-dev libatk1.0-dev libatk-bridge2.0-dev libcups2-dev libdbus-1-dev pkg-config build-essential cmake ninja-build dbus-x11 xvfb xauth
       - name: Install Rust
         run: |
           rustup toolchain install 1.97.1 --profile minimal --component rust-docs

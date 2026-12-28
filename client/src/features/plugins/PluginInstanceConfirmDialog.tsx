@@ -1,18 +1,16 @@
-import { IqujiButton, IqujiDialog, IqujiSwitch } from "@iquji-community/web-component";
+import { IqujiButton, IqujiSwitch } from "@iquji-community/web-component";
 import { IqujiConfirmDialog } from "@iquji-community/web-component/patterns";
 import type { PluginInstance, PluginOperation, PluginPackage } from "@/contracts/plugins";
 import type { Server } from "@/contracts/types";
 import { pluginDisplayName } from "@/features/plugins/plugin-display-name";
 import { useI18n } from "@/shared/i18n";
+import { FormDialog } from "@/shared/ui/form-dialog";
 import { RequestErrorNotice } from "@/shared/ui/request-error-notice";
 import { CertificateAccountSelect } from "./CertificateAccountSelect";
 import { GatewayDriverConfig } from "./GatewayDriverConfig";
 import { PluginAdvancedConfig } from "./PluginAdvancedConfig";
-import {
-  builtinBasePermissions,
-  permissionLabel,
-  pluginOperationPermissions,
-} from "./plugin-operation-permissions";
+import { isMonitoringEnable } from "./plugin-instance-presentation";
+import { permissionLabel, pluginOperationPermissions } from "./plugin-operation-permissions";
 
 export type PendingPluginOperation = {
   input: PluginOperation;
@@ -57,41 +55,57 @@ export function PluginInstanceConfirmDialog({
 }) {
   const { t } = useI18n();
   const accountRequired =
-    pkg?.manifest.id === "iquops-cert" &&
-    editable &&
-    !JSON.parse(config).certificateAccountId &&
-    !pending?.instance;
+    pkg?.manifest.id === "iquops-cert" && editable && !JSON.parse(config).certificateAccountId;
   const enablingBuild = pending?.intent === "enable-build";
+  const enablingMonitoring = isMonitoringEnable(
+    pending?.instance?.pluginId ?? pkg?.manifest.id,
+    pending?.input.action,
+  );
   const previousPermissions = pending?.instance?.permissions ?? [];
-  const basePermissions = builtinBasePermissions(pkg);
+
   const effectivePermissions = pending
     ? pluginOperationPermissions(pending, permissions, pkg)
     : permissions;
-  const addedBasePermissions = basePermissions.filter(
-    (permission) =>
-      effectivePermissions.includes(permission) && !previousPermissions.includes(permission),
-  );
   const selectablePermissions = (pkg?.manifest.permissions ?? []).filter(
-    (permission) =>
-      !basePermissions.includes(permission) &&
-      (!enablingBuild || !previousPermissions.includes(permission)),
+    (permission) => !enablingBuild || !previousPermissions.includes(permission),
   );
-  const title = enablingBuild
-    ? t("pluginPurpose.enableBuild")
-    : retryInstall
+  const installTitle =
+    pkg?.manifest.id === "iquops-tinyslb"
+      ? "gatewayWorkspace.installInstance"
+      : pkg?.manifest.id === "iquops-frps"
+        ? "tunnels.installInstance"
+        : pkg?.manifest.id === "iquops-cert"
+          ? "certificateWorkspace.installInstance"
+          : "plugins.install_plugin";
+  const enableLabel = enablingMonitoring
+    ? t("pluginPurpose.enableMonitoring")
+    : enablingBuild
+      ? t("pluginPurpose.enableBuild")
+      : undefined;
+  const title =
+    enableLabel ??
+    (retryInstall
       ? t("plugins.retryInstall")
       : pending
-        ? t(`plugins.${pending.input.action}`)
-        : t("plugins.operation");
+        ? t(
+            pending.input.action === "install_plugin"
+              ? installTitle
+              : `plugins.${pending.input.action}`,
+          )
+        : t("plugins.operation"));
   const description = `${pkg ? pluginDisplayName(pkg.manifest, t) : ""} · ${serverList.find((item) => item.id === pending?.serverId)?.name ?? pending?.serverId ?? ""}`;
   const onOpenChange = (nextOpen: boolean) => {
     if (!nextOpen && !isPending) onClose();
   };
   const content = (
     <>
-      {retryInstall ? <p className="ops-muted">{t("plugins.retryInstallHint")}</p> : null}
+      {enablingMonitoring ? (
+        <p>{t("pluginPurpose.monitoringSetup")}</p>
+      ) : retryInstall ? (
+        <p className="ops-muted">{t("plugins.retryInstallHint")}</p>
+      ) : null}
       {enablingBuild ? <p>{t("plugins.enableBuildEffect")}</p> : null}
-      {editable ? (
+      {editable && (!enablingMonitoring || !pkg?.builtin || selectablePermissions.length > 0) ? (
         <fieldset
           className="ops-plugin-instance-config ops-form-stack"
           disabled={isPending || retryInstall}
@@ -99,10 +113,10 @@ export function PluginInstanceConfirmDialog({
           {pkg?.manifest.id === "iquops-cert" ? (
             <CertificateAccountSelect
               config={config}
-              onConfig={onConfig}
-              onBindings={onBindings}
-              legacyConfig={pending?.instance?.config}
-              legacyBindings={pending?.instance?.hostBindings}
+              onSelect={(config, bindings) => {
+                onConfig(config);
+                onBindings(bindings);
+              }}
               disabled={pending?.input.action === "upgrade_plugin"}
             />
           ) : pkg?.manifest.id === "iquops-deploy" ? (
@@ -118,18 +132,9 @@ export function PluginInstanceConfirmDialog({
               onConfig={onConfig}
               onBindings={onBindings}
             />
-          ) : (
+          ) : enablingMonitoring ? null : (
             <p className="ops-muted">{t("pluginRuntime.builtinConfig")}</p>
           )}
-          {addedBasePermissions.length ? (
-            <p className="ops-muted">
-              {t("plugins.basePermissionsIncluded", {
-                permissions: addedBasePermissions
-                  .map((permission) => permissionLabel(permission, t))
-                  .join("、"),
-              })}
-            </p>
-          ) : null}
           {selectablePermissions.length ? (
             <fieldset className="ops-plugin-permissions">
               <legend>
@@ -139,28 +144,29 @@ export function PluginInstanceConfirmDialog({
                 <p className="ops-muted">{t("plugins.externalPermissionReview")}</p>
               ) : null}
               {selectablePermissions.map((permission) => (
-                <IqujiSwitch
-                  key={permission}
-                  className="ops-plugin-permission-switch"
-                  label={permissionLabel(permission, t)}
-                  checked={effectivePermissions.includes(permission)}
-                  disabled={
-                    pending?.input.action === "upgrade_plugin" &&
-                    !previousPermissions.includes(permission)
-                  }
-                  onChange={(event) => {
-                    if (
+                <div key={permission}>
+                  <IqujiSwitch
+                    className="ops-plugin-permission-switch"
+                    label={permissionLabel(permission, t)}
+                    checked={effectivePermissions.includes(permission)}
+                    disabled={
                       pending?.input.action === "upgrade_plugin" &&
                       !previousPermissions.includes(permission)
-                    )
-                      return;
-                    onPermissions((current) =>
-                      event.target.checked
-                        ? [...new Set([...current, permission])]
-                        : current.filter((item) => item !== permission),
-                    );
-                  }}
-                />
+                    }
+                    onChange={(event) => {
+                      if (
+                        pending?.input.action === "upgrade_plugin" &&
+                        !previousPermissions.includes(permission)
+                      )
+                        return;
+                      onPermissions((current) =>
+                        event.target.checked
+                          ? [...new Set([...current, permission])]
+                          : current.filter((item) => item !== permission),
+                      );
+                    }}
+                  />
+                </div>
               ))}
             </fieldset>
           ) : null}
@@ -168,7 +174,7 @@ export function PluginInstanceConfirmDialog({
             <p className="ops-muted">{t("plugins.permissionUpgrade")}</p>
           ) : null}
         </fieldset>
-      ) : (
+      ) : enablingMonitoring ? null : (
         <p>{t("pluginRuntime.confirmEffect")}</p>
       )}
       {failure ? (
@@ -196,7 +202,7 @@ export function PluginInstanceConfirmDialog({
       </IqujiConfirmDialog>
     );
   return (
-    <IqujiDialog
+    <FormDialog
       open={pending !== null}
       title={title}
       description={description}
@@ -222,18 +228,17 @@ export function PluginInstanceConfirmDialog({
             disabled={isPending || accountRequired}
             onClick={onConfirm}
           >
-            {t(
-              enablingBuild
-                ? "pluginPurpose.enableBuild"
-                : pending?.input.action === "configure_plugin"
+            {enableLabel ??
+              t(
+                pending?.input.action === "configure_plugin"
                   ? "common.save"
                   : "pluginPurposeDetail.continue",
-            )}
+              )}
           </IqujiButton>
         </div>
       }
     >
       {content}
-    </IqujiDialog>
+    </FormDialog>
   );
 }

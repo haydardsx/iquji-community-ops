@@ -14,6 +14,57 @@ type runtimeReadinessCheck struct {
 	Details domain.Object
 }
 
+func releaseBundleRevision(config domain.Object) int {
+	if config["readiness"] != nil || generationRelease(config) {
+		return 19
+	}
+	if configuredRuntimeKind(config) == runtimeKindDocker {
+		// 维护发布会复用当前代的容器名称。
+		for _, service := range objectSlice(config["services"]) {
+			if stringValue(service["dockerGeneration"]) != "" {
+				return 19
+			}
+		}
+		return 18
+	}
+	return 17
+}
+
+func buildRuntimeReadiness(state domain.State, serverID, projectID string, config domain.Object, instance domain.Object, plugin runtimeReadinessCheck) []runtimeReadinessCheck {
+	checks := serverCapabilityChecks(state, serverID, "BUILD_SERVER", []runtimeCapabilityRequirement{
+		{Metric: "ssh", Code: "SSH_UNAVAILABLE", Summary: "构建服务器 SSH 不可用"},
+		{Metric: "docker", Code: "DOCKER_UNAVAILABLE", Summary: "构建服务器 Docker 不可用"},
+	})
+	checks = append(checks, serverProjectScopeChecks(state, serverID, projectID, "BUILD_SERVER_NOT_AVAILABLE_TO_PROJECT")...)
+	checks = append(checks, plugin)
+	if !plugin.Passed {
+		return checks
+	}
+	server := findObject(state.Servers, serverID)
+	if serverRuntimeMetrics(server)["jenkins"] != true || deploymentDriverUnavailable(server, instance, "build") {
+		return append(checks, runtimeReadinessCheck{Code: "BUILD_SERVER_JENKINS_UNAVAILABLE", Target: serverResourceRef(server), Summary: "Jenkins 构建器未就绪"})
+	}
+	if stringValue(objectMapFromAny(config["sourceConfig"])["provider"]) == "git" {
+		buildMirror, _ := desiredDockerRegistryMirrorURL(server)
+		managerID := stringValue(config["deploymentManagerServerId"])
+		managerMirror, _ := desiredDockerRegistryMirrorURL(findObject(state.Servers, managerID))
+		if stringValue(objectMapFromAny(config["sourceConfig"])["registryMirrorUrl"]) != "" || buildMirror != "" || managerMirror != "" {
+			checks = append(checks, runtimeReadinessCheck{Code: "JENKINS_MIRROR_BUNDLE_REQUIRED", Target: serverResourceRef(server), Passed: jenkinsRuntimeBundleRevision(server) >= 13, Summary: "覆盖拉取镜像源需要 v13 或更高版本的 Jenkins 运行包"})
+		}
+		if registrySyncConfig(config)["enabled"] == true {
+			checks = append(checks, runtimeReadinessCheck{Code: "JENKINS_REGISTRY_SYNC_BUNDLE_REQUIRED", Target: serverResourceRef(server), Passed: jenkinsRuntimeBundleRevision(server) >= 13, Summary: "同步镜像需要 v13 或更高版本的 Jenkins 运行包"})
+		}
+	}
+	revision := releaseBundleRevision(config)
+	return append(checks, runtimeReadinessCheck{
+		Code:    "JENKINS_APPLICATION_BUNDLE_UPDATE_REQUIRED",
+		Target:  serverResourceRef(server),
+		Passed:  jenkinsRuntimeBundleRevision(server) >= revision,
+		Summary: "请更新构建服务器的 Jenkins 受管运行包后发布",
+		Details: domain.Object{"requiredBundleRevision": revision},
+	})
+}
+
 func deploymentRuntimeReadiness(state domain.State, config domain.Object) []runtimeReadinessCheck {
 	checks := generationReadiness(state, config)
 	buildServerID := stringValue(config["buildServerId"])
@@ -21,41 +72,26 @@ func deploymentRuntimeReadiness(state domain.State, config domain.Object) []runt
 	application := findObject(state.Applications, stringValue(config["applicationId"]))
 	projectID := stringValue(application["projectId"])
 
+	runtimeKind := configuredRuntimeKind(config)
 	if !isContainerSource(objectMapFromAny(config["sourceConfig"])) {
-		checks = append(checks, serverCapabilityChecks(
-			state,
-			buildServerID,
-			"BUILD_SERVER",
-			[]runtimeCapabilityRequirement{
-				{Metric: "ssh", Code: "SSH_UNAVAILABLE", Summary: "build server SSH is unavailable"},
-				{Metric: "docker", Code: "DOCKER_UNAVAILABLE", Summary: "build server Docker is unavailable"},
-				{Metric: "jenkins", Code: "JENKINS_UNAVAILABLE", Summary: "build server Jenkins is unavailable"},
-			},
-		)...)
-		checks = append(checks, serverProjectScopeChecks(state, buildServerID, projectID, "BUILD_SERVER_NOT_AVAILABLE_TO_PROJECT")...)
-		if stringValue(objectMapFromAny(config["sourceConfig"])["provider"]) == "git" {
-			buildServer := findObject(state.Servers, buildServerID)
-			buildMirror, _ := desiredDockerRegistryMirrorURL(buildServer)
-			gatewayMirror, _ := desiredDockerRegistryMirrorURL(findObject(state.Servers, managerID))
-			if stringValue(objectMapFromAny(config["sourceConfig"])["registryMirrorUrl"]) != "" || buildMirror != "" || gatewayMirror != "" {
-				checks = append(checks, runtimeReadinessCheck{Code: "JENKINS_MIRROR_BUNDLE_REQUIRED", Target: serverResourceRef(buildServer), Passed: jenkinsRuntimeBundleRevision(buildServer) >= 13, Summary: "覆盖拉取镜像源需要 v13 或更高版本的 Jenkins 运行包"})
-			}
-			if registrySyncConfig(config)["enabled"] == true {
-				checks = append(checks, runtimeReadinessCheck{Code: "JENKINS_REGISTRY_SYNC_BUNDLE_REQUIRED", Target: serverResourceRef(buildServer), Passed: jenkinsRuntimeBundleRevision(buildServer) >= 13, Summary: "同步镜像需要 v13 或更高版本的 Jenkins 运行包"})
-			}
-			checks = append(checks, runtimeReadinessCheck{
-				Code:    "JENKINS_APPLICATION_BUNDLE_UPDATE_REQUIRED",
-				Target:  domain.Resource("server", buildServerID, "构建服务器"),
-				Passed:  jenkinsRuntimeBundleRevision(buildServer) >= 17,
-				Summary: "请将构建服务器的 Jenkins 受管运行包更新至 v17 或更高版本后发布",
-				Details: domain.Object{"requiredBundleRevision": 17},
-			})
-		}
+		instance, plugin := deploymentInstanceReadiness(state, buildServerID, true)
+		checks = append(checks, buildRuntimeReadiness(state, buildServerID, projectID, config, instance, plugin)...)
 	}
 
-	checks = append(checks, managerRuntimeReadiness(state, managerID, projectID)...)
+	services := objectSlice(config["services"])
+	if managerID == "" && len(services) > 0 && len(serviceServerIDs(config)) == 0 {
+		return append(checks, runtimeReadinessCheck{
+			Code: "APPLICATION_DEPLOYMENT_NODE_REQUIRED", Summary: "请在服务配置中选择部署服务器",
+			Target: domain.Resource("application", stringValue(config["applicationId"]), "应用"),
+		})
+	}
+	if runtimeKind == runtimeKindDocker {
+		checks = append(checks, dockerManagerRuntimeReadiness(state, managerID, projectID)...)
+	} else {
+		checks = append(checks, managerRuntimeReadiness(state, managerID, projectID)...)
+	}
 	manager := findObject(state.Servers, managerID)
-	if err := validateDeploymentLocation(application, config, stringValue(serverRuntimeMetrics(manager)["swarmClusterId"]), false); err != nil {
+	if err := validateDeploymentLocation(application, config, deploymentIdentity(state, config)); err != nil {
 		checks = append(checks, runtimeReadinessCheck{Code: err.Error(), Target: serverResourceRef(manager), Summary: "请核对原部署管理节点和集群，并刷新应用运行状态"})
 	}
 	if _, pinned := config["deploymentClusterId"]; pinned {
@@ -65,27 +101,48 @@ func deploymentRuntimeReadiness(state domain.State, config domain.Object) []runt
 		}
 	}
 
-	services := objectSlice(objectMapFromAny(config["swarmRuntime"])["services"])
 	if len(services) == 0 {
 		checks = append(checks, runtimeReadinessCheck{
-			Code:    "SWARM_SERVICE_REQUIRED",
+			Code:    "APPLICATION_SERVICE_CONFIG_INVALID",
 			Target:  domain.Resource("application", stringValue(config["applicationId"]), "application"),
 			Passed:  false,
-			Summary: "at least one Swarm service is required",
+			Summary: "请至少配置一个服务",
 		})
 	}
 	seenServers := map[string]bool{}
 	for _, service := range services {
 		serverID := stringValue(service["serverId"])
 		if serverID == "" {
-			checks = append(checks, runtimeReadinessCheck{Code: "APPLICATION_DEPLOYMENT_NODE_REQUIRED", Target: domain.Resource("application", stringValue(config["applicationId"]), "应用"), Summary: "请为服务槽位选择部署节点", Details: domain.Object{"slotKey": service["slotKey"]}})
+			checks = append(checks, runtimeReadinessCheck{Code: "APPLICATION_DEPLOYMENT_NODE_REQUIRED", Target: domain.Resource("application", stringValue(config["applicationId"]), "应用"), Summary: "请在服务配置中选择部署服务器", Details: domain.Object{"slotKey": service["slotKey"]}})
 			continue
 		}
 		if seenServers[serverID] {
 			continue
 		}
 		seenServers[serverID] = true
-		checks = append(checks, deploymentServerReadiness(state, serverID, managerID, projectID)...)
+		_, plugin := deploymentInstanceReadiness(state, serverID, false)
+		checks = append(checks, plugin)
+		if runtimeKind == runtimeKindDocker {
+			checks = append(checks, dockerRuntimeServerReadiness(state, serverID, managerID, projectID)...)
+		} else {
+			checks = append(checks, deploymentServerReadiness(state, serverID, managerID, projectID)...)
+		}
+	}
+	return checks
+}
+
+func dockerManagerRuntimeReadiness(state domain.State, serverID, projectID string) []runtimeReadinessCheck {
+	return dockerRuntimeServerReadiness(state, serverID, serverID, projectID)
+}
+
+func dockerRuntimeServerReadiness(state domain.State, serverID, managerID, projectID string) []runtimeReadinessCheck {
+	checks := serverCapabilityChecks(state, serverID, "DEPLOYMENT_MANAGER", []runtimeCapabilityRequirement{
+		{Metric: "ssh", Code: "SSH_UNAVAILABLE", Summary: "部署服务器 SSH 不可用"},
+		{Metric: "docker", Code: "DOCKER_UNAVAILABLE", Summary: "部署服务器 Docker 不可用"},
+	})
+	checks = append(checks, serverProjectScopeChecks(state, serverID, projectID, "DEPLOYMENT_MANAGER_NOT_AVAILABLE_TO_PROJECT")...)
+	if serverID != "" && managerID != "" && serverID != managerID {
+		checks = append(checks, runtimeReadinessCheck{Code: "APPLICATION_DOCKER_SINGLE_SERVER_REQUIRED", Target: serverResourceRef(findObject(state.Servers, serverID)), Summary: "单机 Docker 部署的所有服务需要运行在所选服务器上"})
 	}
 	return checks
 }

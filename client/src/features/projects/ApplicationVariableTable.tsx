@@ -4,11 +4,11 @@ import {
   IqujiPopover,
   IqujiTag,
 } from "@iquji-community/web-component";
-import { IqujiIcon } from "@iquji-community/web-icons";
 import type { ReactNode } from "react";
 import type { SecretAsset } from "@/contracts/types";
 import { secretSupports } from "@/features/secrets/secrets-model";
 import { useI18n } from "@/shared/i18n";
+import { OpsIcon as IqujiIcon } from "@/shared/ui/ops-icon";
 import "./ApplicationVariableTable.css";
 
 export function applicationCredentialOptions(

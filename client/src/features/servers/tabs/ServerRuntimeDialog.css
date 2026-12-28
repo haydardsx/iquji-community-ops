@@ -1,7 +1,7 @@
 .ops-server-runtime-dialog__facts {
   background: var(--iquji-color-surface-muted);
   border: 1px solid var(--iquji-color-border);
-  border-radius: var(--iquji-radius-control);
+  border-radius: var(--iquji-radius-panel);
   display: grid;
   gap: var(--iquji-space-3);
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -37,7 +37,7 @@
   align-items: center;
   background: var(--iquji-color-info-fill);
   border: 1px solid var(--iquji-color-info-border);
-  border-radius: var(--iquji-radius-control);
+  border-radius: var(--iquji-radius-panel);
   color: var(--iquji-color-info-text);
   display: flex;
   flex-wrap: wrap;

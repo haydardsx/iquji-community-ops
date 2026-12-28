@@ -4,8 +4,8 @@ import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { RuntimeComponentManager } from "@/features/plugins/RuntimeComponentManager";
 import { ApplicationBuildSection } from "@/features/projects/ApplicationBuildSection";
+import { ApplicationRuntimeActions } from "@/features/projects/ApplicationRuntimeActions";
 import { ApplicationRuntimeSection } from "@/features/projects/ApplicationRuntimeSection";
-import { ProjectRoutesTab } from "@/features/projects/ProjectRoutesTab";
 import { BackupMaintenanceSection } from "@/features/settings/BackupMaintenanceSection";
 import { TunnelHistoryTab } from "@/features/tunnels/TunnelHistoryTab";
 import {
@@ -19,7 +19,6 @@ vi.mock("@/shared/operations/use-confirmed-operation", () => ({
   useConfirmedOperation: () => ({ isPending: false }),
 }));
 vi.mock("@/shared/operations/operation-tracker", () => ({ useOperationTracker: () => vi.fn() }));
-vi.mock("@/features/projects/RouteDialog", () => ({ RouteDialog: () => null }));
 vi.mock("@/shared/ui/inspector-drawer", () => ({
   InspectorDrawer: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
@@ -140,14 +139,14 @@ describe("区域日志入口", () => {
 
   it("应用实际运行状态不展示操作日志入口", () => {
     const { markup, scopes } = renderRegion(
-      <ApplicationRuntimeSection
-        applicationId="application_example"
-        dirty={false}
-        hasActiveRoutes={false}
-        loading={false}
-        error={undefined}
-        onChanged={() => {}}
-      />,
+      <>
+        <ApplicationRuntimeActions
+          applicationId="application_example"
+          dirty={false}
+          onChanged={() => {}}
+        />
+        <ApplicationRuntimeSection dirty={false} loading={false} error={undefined} />
+      </>,
     );
     expect(markup).not.toContain("操作日志");
     expect(scopes).toEqual([]);
@@ -212,24 +211,6 @@ describe("区域日志入口", () => {
     expect(markup).toContain("ops-tunnel-run-logs");
     expect(markup).toContain("op_start_example");
     expect(markup).toContain("tunnel started");
-  });
-
-  it("应用路由页提供该应用的发布日志入口", () => {
-    const { markup, scopes } = renderRegion(
-      <ProjectRoutesTab
-        gatewayReady={false}
-        applicationId="application_example"
-        routes={[]}
-        domains={[]}
-        services={[]}
-        onChanged={() => {}}
-        dirty={false}
-      />,
-    );
-    expect(scopes).toEqual([
-      { applicationId: "application_example", section: "application-routes" },
-    ]);
-    expect(markup).toContain("发布日志");
   });
 
   it("通过构建记录的日志按钮查看日志", () => {

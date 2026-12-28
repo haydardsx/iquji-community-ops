@@ -9,6 +9,10 @@ import (
 
 func (s *Server) registerDeploymentRoutes() {
 	s.mux.HandleFunc("/deployments", s.handleDeployments)
+	s.mux.HandleFunc("GET /deployments/project-workspace", func(w http.ResponseWriter, r *http.Request) {
+		value, err := s.runtime.Workspace(r.Context(), r.URL.Query().Get("projectId"), "")
+		writeResult(w, r, value, err)
+	})
 	s.mux.HandleFunc("/deployments/", s.handleDeployment)
 }
 

@@ -1,8 +1,6 @@
-import { IqujiIconButton } from "@iquji-community/web-component";
-import { IqujiIcon } from "@iquji-community/web-icons";
-import { useState } from "react";
-import { useI18n } from "@/shared/i18n";
+import { CopyButton } from "@/shared/ui/copy-button";
 
+/** 指纹和脱敏摘要需要全文核验，提示只取允许展示的内容。 */
 export function SecretCopySnippet({
   value,
   displayValue,
@@ -14,44 +12,17 @@ export function SecretCopySnippet({
   label?: string;
   className?: string;
 }) {
-  const { t } = useI18n();
-  const [copied, setCopied] = useState(false);
-
-  const handleCopy = async (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (!value) return;
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    } catch {
-      // 忽略无法写入剪贴板的静默异常
-    }
-  };
-
   const displayText = displayValue ?? value;
-  const copyLabel = copied
-    ? t("common.copied")
-    : label
-      ? t("common.copyTarget", { target: label })
-      : t("common.copyContent");
-
   return (
-    <div
-      className={`ops-secret-snippet ${className}`}
-      title={label ? `${label}：${displayText}` : displayText}
-    >
-      <code className="ops-secret-snippet__code">{displayText || "—"}</code>
+    <div className={`ops-secret-snippet ${className}`}>
+      <code
+        className="ops-secret-snippet__code"
+        title={label ? `${label}：${displayText}` : displayText}
+      >
+        {displayText || "—"}
+      </code>
       {value ? (
-        <IqujiIconButton
-          aria-label={copyLabel}
-          className={`ops-secret-snippet__copy-btn ${copied ? "is-copied" : ""}`}
-          compact
-          icon={<IqujiIcon decorative name={copied ? "check" : "copy"} size={13} />}
-          label={copyLabel}
-          onClick={handleCopy}
-          variant="ghost"
-        />
+        <CopyButton className="ops-secret-snippet__copy-btn" label={label} value={value} />
       ) : null}
     </div>
   );

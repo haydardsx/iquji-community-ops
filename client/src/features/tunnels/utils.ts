@@ -201,10 +201,7 @@ export type FrpcConfigOptions = {
 /** 与 Go 侧 `frpcConfig` 同构的参考配置；不包含任何真实 token。 */
 export function generateFrpcConfig(tunnel: FrpTunnelDetail, options: FrpcConfigOptions): string {
   // 首条绑定域名的映射决定 Traefik 控制入口，代理条目按名称排序。
-  const legacyIngress = tunnel.latestRun?.legacyIngress === true;
-  const control = legacyIngress
-    ? tunnel.mappings[0]
-    : tunnel.mappings.find((mapping) => mapping.publicDomain?.trim());
+  const control = tunnel.mappings.find((mapping) => mapping.publicDomain?.trim());
   const mappings = [...tunnel.mappings].sort((left, right) =>
     left.name < right.name ? -1 : left.name > right.name ? 1 : 0,
   );
@@ -232,7 +229,7 @@ export function generateFrpcConfig(tunnel: FrpTunnelDetail, options: FrpcConfigO
       'type = "tcp"',
       `remotePort = ${mapping.frpsProxyPort}`,
     );
-    if (mapping.targetType === "http_probe" && !legacyIngress) {
+    if (mapping.targetType === "http_probe") {
       const localAddr = `${localHost.includes(":") ? `[${localHost}]` : localHost}:${mapping.localPort}`;
       const runId = tunnel.latestRun?.id ?? "{{ .Envs.FRP_TUNNEL_RUN_ID }}";
       lines.push(

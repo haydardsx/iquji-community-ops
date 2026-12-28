@@ -7,7 +7,7 @@ describe("应用持久卷配置", () => {
     const logs = { name: "logs", target: "/logs" };
     const config = deploymentSchema.parse({
       sourceConfig: { provider: "image", image: "example/service:1" },
-      swarmRuntime: { volumes: [logs, { name: "data", target: "/data/" }] },
+      containerConfig: { volumes: [logs, { name: "data", target: "/data/" }] },
     });
     const form = formValues(config);
     expect(form.volumes[1].target).toBe("/data/");
@@ -15,7 +15,7 @@ describe("应用持久卷配置", () => {
     expect(invalid.error?.issues.map((issue) => issue.path)).toEqual([["volumes", 1, "target"]]);
     form.volumes[1] = { ...form.volumes[1], target: "/data" };
     const saved = configPayload(applicationFormSchema.parse(form), config);
-    expect(saved.swarmRuntime?.volumes).toEqual([logs, { name: "data", target: "/data" }]);
+    expect(saved.containerConfig?.volumes).toEqual([logs, { name: "data", target: "/data" }]);
   });
 
   it("生成不重复的卷名和挂载路径", () => {

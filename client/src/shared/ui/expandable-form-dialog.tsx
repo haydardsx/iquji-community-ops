@@ -29,6 +29,7 @@ export function ExpandableFormDialog({
   defaultExpanded = false,
   guide = false,
   open,
+  className,
   style,
   width = "520px",
   ...props
@@ -54,6 +55,7 @@ export function ExpandableFormDialog({
     return (
       <IqujiDialog
         {...props}
+        className={className ? `ops-form-dialog ${className}` : "ops-form-dialog"}
         actions={dialogActions}
         closeLabel={closeLabel ?? t("common.close")}
         open={open}
@@ -68,6 +70,7 @@ export function ExpandableFormDialog({
   return (
     <IqujiFormDialog
       {...props}
+      className={className ? `ops-form-dialog ${className}` : "ops-form-dialog"}
       actions={dialogActions}
       closeLabel={closeLabel ?? t("common.close")}
       collapseLabel={t("common.collapseDialog")}

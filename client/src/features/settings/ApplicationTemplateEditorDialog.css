@@ -1,0 +1,159 @@
+/* 双栏编辑器需要自行承载内距，避免公共正文内距叠加。 */
+.iquji-form-dialog.ops-template-editor-dialog .iquji-dialog__body {
+  padding: 0;
+}
+
+.ops-template-editor {
+  align-items: stretch;
+  display: grid;
+  gap: 0;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+
+.ops-template-editor__left,
+.ops-template-editor__right {
+  align-content: start;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+  padding: 20px 24px 24px;
+}
+
+.ops-template-editor__left {
+  border-bottom: 1px solid var(--iquji-color-border);
+}
+
+.ops-template-editor__basics {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+}
+
+.ops-template-editor__heading {
+  color: var(--iquji-color-text);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  line-height: 1.3;
+  margin: 0;
+}
+
+.ops-template-editor__fields {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+.ops-template-editor__fields .iquji-input:disabled {
+  background: var(--iquji-appearance-surface-muted);
+  border-color: var(--iquji-color-border);
+  color: var(--iquji-color-muted);
+  opacity: 0.72;
+}
+
+.ops-template-editor__fields .ops-template-editor__id {
+  font-family: var(--iquji-font-mono);
+}
+
+.ops-template-editor__fields .iquji-field__description {
+  color: var(--iquji-color-subtle);
+  font-size: 11.5px;
+}
+
+.ops-template-editor__divider {
+  background: var(--iquji-color-border);
+  height: 1px;
+  margin-block: 2px;
+}
+
+.ops-template-editor__right {
+  gap: 12px;
+}
+
+.ops-template-editor__json-head {
+  display: grid;
+  gap: 4px;
+}
+
+.ops-template-editor__json-head > p {
+  color: var(--iquji-color-subtle);
+  font-size: 12px;
+  line-height: 1.45;
+  margin: 0;
+}
+
+.ops-template-editor__right .ops-template-drawer__editor-wrapper {
+  background: var(--iquji-appearance-surface);
+  border-color: var(--iquji-appearance-border-strong);
+  border-radius: var(--iquji-radius-panel);
+  flex: 1;
+}
+
+.ops-template-editor__right .ops-template-drawer__editor-toolbar {
+  gap: 12px;
+  padding: 10px 14px;
+}
+
+.ops-template-editor__right .ops-template-drawer__editor-toolbar .iquji-button {
+  border-radius: var(--iquji-radius-control);
+  font-size: 12px;
+  font-weight: 500;
+  height: 28px;
+  min-height: 28px;
+  padding-inline: 10px;
+}
+
+.ops-template-editor__right .ops-template-drawer__editor-status .iquji-tag {
+  font-size: 12px;
+  gap: 6px;
+  line-height: 1.25;
+  min-height: 0;
+  padding: 3px 10px;
+}
+
+.ops-template-editor__right .ops-template-drawer__editor-wrapper .ops-dialog-text-editor {
+  background: var(--iquji-appearance-surface);
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.ops-template-editor__right .iquji-text-editor .cm-scroller {
+  font-size: 12.5px;
+  line-height: 1.65;
+}
+
+.ops-template-editor__right .iquji-text-editor .cm-gutters {
+  background: transparent;
+  border-inline-end: 0;
+  color: var(--iquji-color-subtle);
+}
+
+.ops-template-editor__right .iquji-text-editor .cm-content {
+  padding-block: 10px;
+}
+
+@container ops-dialog (min-width: 680px) {
+  .ops-template-editor {
+    grid-template-columns: minmax(340px, 400px) minmax(0, 1fr);
+  }
+
+  .ops-template-editor__left {
+    border-bottom: 0;
+    border-right: 1px solid var(--iquji-color-border);
+  }
+}
+
+@container ops-dialog (min-width: 800px) {
+  .ops-template-editor-dialog .ops-dialog-content[data-expanded="true"] > .ops-template-editor {
+    grid-template-columns: minmax(340px, 400px) minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 500px) {
+  .ops-template-editor__left,
+  .ops-template-editor__right {
+    padding-inline: 20px;
+  }
+}

@@ -1,6 +1,8 @@
 import { IqujiRadio } from "@iquji-community/web-component";
 import { useId } from "react";
 import { useI18n } from "@/shared/i18n";
+import { gatewayDriverOptions } from "./gateway-driver-options";
+import "./gateway-driver-config.css";
 
 /** 尚未实现的方案仅展示能力边界，不能进入安装或配置请求。 */
 export function GatewayDriverConfig({
@@ -21,19 +23,18 @@ export function GatewayDriverConfig({
   }
   const selected = typeof value.driver === "string" ? value.driver : "traefik";
   return (
-    <fieldset className="ops-plugin-permissions" data-ops-guide-field="plugin.gatewayDriver">
+    <fieldset
+      className="ops-plugin-permissions ops-plugin-gateway-driver-config"
+      data-ops-guide-field="plugin.gatewayDriver"
+    >
       <legend>{t("pluginPurposeDetail.forwardingPlan")}</legend>
       <div className="ops-plugin-driver-options">
-        {[
-          { id: "traefik", label: "Traefik", available: true },
-          { id: "nginx", label: "nginx", available: false },
-          { id: "caddy", label: "Caddy", available: false },
-          { id: "cloud-slb", label: "Cloud SLB", available: false },
-        ].map((option) => (
+        {gatewayDriverOptions.map((option) => (
           <div
             key={option.id}
             className="ops-plugin-driver-option"
             data-disabled={!option.available || undefined}
+            data-selected={selected === option.id || undefined}
           >
             <IqujiRadio
               name={name}
@@ -46,7 +47,10 @@ export function GatewayDriverConfig({
                   onConfig(JSON.stringify({ ...value, driver: "traefik" }, null, 2));
               }}
             />
-            <span className="ops-plugin-driver-option__status">
+            <span
+              className="ops-plugin-driver-option__status"
+              data-available={option.available || undefined}
+            >
               {t(option.available ? "gatewayDriver.available" : "pluginPurposeDetail.notSupported")}
             </span>
           </div>

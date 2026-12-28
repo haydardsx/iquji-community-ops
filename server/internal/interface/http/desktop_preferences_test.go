@@ -18,6 +18,8 @@ func TestDesktopPreferencesWriteReadAndReset(t *testing.T) {
 	}{
 		{`{"key":"iquops.theme","value":"dark"}`, 200},
 		{`{"key":"iquops.theme","value":"<invalid>"}`, 400},
+		{`{"key":"iquops.themePreset","value":"hand-drawn"}`, 200},
+		{`{"key":"iquops.themePreset","value":"unknown"}`, 400},
 		{`{"key":"iquops.homeLayout","value":"{\"version\":1,\"cards\":[{\"id\":\"asset.projects\",\"visible\":true,\"size\":\"medium\"}]}"}`, 200},
 		{`{"key":"iquops.homeLayout","value":"{\"version\":2,\"cards":[]}"}`, 400},
 		{`{"key":"unsupported","value":"dark"}`, 400},

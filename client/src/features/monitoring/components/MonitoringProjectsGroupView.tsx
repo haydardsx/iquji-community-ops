@@ -4,12 +4,13 @@ import {
   IqujiEmptyState,
   IqujiLoadingState,
 } from "@iquji-community/web-component";
-import { IqujiIcon } from "@iquji-community/web-icons";
 import { useNavigate } from "@tanstack/react-router";
 import { useMemo } from "react";
 import { workspacePages } from "@/contracts/pages";
 import { useI18n } from "@/shared/i18n";
 import { OperationActivityDot } from "@/shared/operations/activity";
+import { OpsIcon as IqujiIcon } from "@/shared/ui/ops-icon";
+import { isLongValue, RecordSnippet } from "@/shared/ui/record-snippet";
 import type { MonitoringProject } from "../api";
 
 export type ProjectGroup = {
@@ -162,9 +163,18 @@ export function MonitoringProjectsGroupView({
                   })
                 }
               >
-                {group.projectName}
+                {group.projectName === group.projectId && isLongValue(group.projectId)
+                  ? t("projects.title")
+                  : group.projectName}
                 <OperationActivityDot scope={{ projectId: group.projectId }} />
               </IqujiButton>
+              {group.projectName === group.projectId && isLongValue(group.projectId) && (
+                <RecordSnippet
+                  inline
+                  value={group.projectId}
+                  label={t("servers.discoveryProject")}
+                />
+              )}
 
               <div className="ops-project-group-card__meta-pills">
                 <span className="ops-project-meta-pill">

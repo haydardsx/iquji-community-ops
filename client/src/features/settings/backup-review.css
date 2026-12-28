@@ -1,0 +1,98 @@
+.ops-archive-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  padding: 14px 16px;
+  border: var(--maintenance-line);
+  border-radius: var(--iquji-radius-md);
+  background: var(--maintenance-tile);
+}
+
+.ops-archive-file {
+  min-width: 0;
+  flex: 1 1 360px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 13px;
+  align-items: center;
+}
+
+.ops-archive-file > svg {
+  color: var(--iquji-color-muted);
+}
+
+.ops-archive-file h3 {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ops-archive-file p,
+.ops-archive-summary dl {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0;
+  gap: 4px 24px;
+  font-size: 12px;
+  color: var(--iquji-color-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ops-archive-file p {
+  gap: 2px 14px;
+  margin-top: 3px;
+}
+
+.ops-archive-summary dd {
+  margin: 3px 0 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--iquji-color-text);
+}
+
+.ops-review-scopes {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 120px), 1fr));
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.ops-review-scopes li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 10px;
+  font-size: 13px;
+  font-weight: 500;
+  border-radius: var(--iquji-radius-md);
+  border: var(--maintenance-line);
+}
+
+.ops-review-scopes svg {
+  flex: none;
+  color: var(--iquji-color-accent);
+}
+
+@container maintenance-body (max-width: 620px) {
+  .ops-archive-summary dl {
+    flex-basis: 100%;
+    gap: 6px 18px;
+  }
+
+  .ops-archive-summary dl > div {
+    display: flex;
+    align-items: baseline;
+    gap: 7px;
+  }
+
+  .ops-archive-summary dd {
+    margin: 0;
+  }
+}

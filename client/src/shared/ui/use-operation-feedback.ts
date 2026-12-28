@@ -1,5 +1,5 @@
 import { useIqujiNotification } from "@iquji-community/web-component";
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useId, useRef } from "react";
 import { errorMessage } from "@/shared/api/client";
 import { useI18n } from "@/shared/i18n";
 
@@ -19,19 +19,22 @@ export function useOperationNotice(title?: string, tone: "info" | "success" = "s
 export function useOperationError(error: unknown, title: string) {
   const notification = useIqujiNotification();
   const { t } = useI18n();
+  const key = `operation-error-${useId()}`;
   const shown = useRef<unknown>(null);
   useEffect(() => {
     if (!error) {
       shown.current = null;
+      notification.close(key);
       return;
     }
     if (shown.current === error) return;
     shown.current = error;
     notification.open({
+      key,
       title,
       description: errorMessage(error, t),
       tone: "danger",
       duration: 0,
     });
-  }, [error, title, notification, t]);
+  }, [error, key, title, notification, t]);
 }

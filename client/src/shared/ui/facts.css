@@ -1,0 +1,27 @@
+.ops-detail-facts {
+  display: grid;
+  grid-template-columns: minmax(100px, 0.5fr) minmax(0, 1fr);
+  gap: var(--iquji-space-3) var(--iquji-space-4);
+  margin: 0;
+}
+.ops-detail-facts dt {
+  color: var(--iquji-color-muted);
+}
+.ops-detail-facts dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.ops-detail-facts dd code {
+  font-size: var(--iquji-font-size-caption);
+}
+
+@media (max-width: 760px) {
+  .ops-detail-facts {
+    grid-template-columns: 1fr;
+    gap: var(--iquji-space-2);
+  }
+  .ops-detail-facts dd {
+    margin-bottom: var(--iquji-space-2);
+  }
+}

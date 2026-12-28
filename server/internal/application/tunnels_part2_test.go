@@ -304,17 +304,18 @@ func TestMonitoringReportFeedsServerRows(t *testing.T) {
 	runtime, store, ctx := newFrpRuntime(t)
 	seedFrpServer(t, ctx, store, true)
 
+	sampledAt := domain.Now()
 	_, err := runtime.AcceptMonitoringReport(ctx, domain.Object{
 		"serverId":        "srv_gateway",
 		"version":         "linux-amd64",
 		"protocolVersion": 1,
-		"sampledAt":       "2026-07-07T11:10:00Z",
+		"sampledAt":       sampledAt,
 		"capabilities":    []string{"host", "docker"},
 		"samples": []domain.Object{
 			{
 				"targetKind": "server",
 				"targetId":   "srv_gateway",
-				"sampledAt":  "2026-07-07T11:10:00Z",
+				"sampledAt":  sampledAt,
 				"values": domain.Object{
 					"cpuPercent":      12.5,
 					"memoryPercent":   34.5,
@@ -340,7 +341,7 @@ func TestMonitoringReportFeedsServerRows(t *testing.T) {
 	if row["cpuPercent"] != 12.5 || row["memoryPercent"] != 34.5 || row["diskPercent"] != 56.5 {
 		t.Fatal("server metrics were not returned")
 	}
-	if row["lastSampleAt"] != "2026-07-07T11:10:00Z" {
+	if row["lastSampleAt"] != sampledAt {
 		t.Fatal("last sample was not updated")
 	}
 }
@@ -349,7 +350,7 @@ func TestFrpTunnelStartUsesWorkerExecutorAndHidesRunSecrets(t *testing.T) {
 	runtime, store, ctx := newFrpRuntime(t)
 	fake := &fakeFrpExecutor{}
 	runtime.FrpExecutor = fake
-	seedFrpServer(t, ctx, store, true)
+	seedInstalledFrps(t, ctx, store, true)
 	port := openLocalTCPPort(t)
 
 	created := createFrpTunnelForTest(t, runtime, ctx, tunnelRequest(port))
@@ -378,7 +379,7 @@ func TestFrpTunnelStartUsesWorkerExecutorAndHidesRunSecrets(t *testing.T) {
 func TestFrpTunnelBackupContainsDefinitionButExcludesRunsAndTokens(t *testing.T) {
 	runtime, store, ctx := newFrpRuntime(t)
 	runtime.FrpExecutor = &fakeFrpExecutor{}
-	seedFrpServer(t, ctx, store, true)
+	seedInstalledFrps(t, ctx, store, true)
 	port := openLocalTCPPort(t)
 	created := createFrpTunnelForTest(t, runtime, ctx, tunnelRequest(port))
 	state, err := store.LoadState(ctx)
@@ -416,7 +417,7 @@ func TestFrpTunnelBackupContainsDefinitionButExcludesRunsAndTokens(t *testing.T)
 func TestFrpTunnelCancelPendingStartAtomicallyReleasesServerSlotAndToken(t *testing.T) {
 	runtime, store, ctx := newFrpRuntime(t)
 	runtime.FrpExecutor = &fakeFrpExecutor{}
-	seedFrpServer(t, ctx, store, true)
+	seedInstalledFrps(t, ctx, store, true)
 	port := openLocalTCPPort(t)
 
 	created := createFrpTunnelForTest(t, runtime, ctx, tunnelRequest(port))
@@ -456,42 +457,5 @@ func TestFrpTunnelCancelPendingStartAtomicallyReleasesServerSlotAndToken(t *test
 	}
 	if _, err := runtime.StartFrpTunnel(ctx, created.TunnelID); err != nil {
 		t.Fatalf("server slot should be available after cancellation: %v", err)
-	}
-}
-
-func TestFrpTunnelCancelMigratedPendingStartReleasesLegacyRunToken(t *testing.T) {
-	runtime, store, ctx := newFrpRuntime(t)
-	now := domain.Now()
-	err := store.MutateStateWithSecretMaterials(ctx, map[string]string{"secret_legacy_frp": "legacy-token"}, func(state *domain.State) error {
-		state.LegacyFrpTunnelSessions = append(state.LegacyFrpTunnelSessions, domain.Object{
-			"id": "tun_legacy", "name": "Legacy", "serverId": "srv_gateway", "status": "pending_confirmation",
-			"frpsBindPort": 7000, "tokenSecretRef": "secret_legacy_frp", "createdAt": now, "updatedAt": now,
-			"mappings": []domain.Object{{
-				"name": "local-api", "localHost": "127.0.0.1", "localPort": 3001, "frpsProxyPort": 18081,
-			}},
-		})
-		state.Tasks = append(state.Tasks, domain.Task{
-			ID: "task_legacy_start", Action: string(domain.TaskActionStartFrpTunnel), Status: "pending_confirmation",
-			TargetKind: "frp_tunnel_session", TargetID: "tun_legacy", TargetName: "Legacy", Payload: map[string]any{"tunnelId": "tun_legacy"},
-			CreatedAt: now, UpdatedAt: now,
-		})
-		return nil
-	})
-	if err != nil {
-		t.Fatalf("seed legacy start: %v", err)
-	}
-	if _, err := runtime.CancelTask(ctx, "task_legacy_start"); err != nil {
-		t.Fatalf("cancel migrated start: %v", err)
-	}
-	state, err := store.LoadState(ctx)
-	if err != nil {
-		t.Fatalf("load migrated state: %v", err)
-	}
-	run := domain.FindFrpTunnelRun(state.FrpTunnelRuns, "tun_legacy")
-	if run == nil || run.Status != frpTunnelStatusCancelled {
-		t.Fatal("legacy run was not cancelled")
-	}
-	if _, err := store.GetSecretMaterial(ctx, "secret_legacy_frp"); err == nil {
-		t.Fatalf("legacy run token should be deleted")
 	}
 }

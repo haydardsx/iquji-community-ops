@@ -1,0 +1,257 @@
+.ops-maintenance-dialog {
+  --maintenance-inset: var(--iquji-space-8);
+  --maintenance-line: 1px solid var(--ops-color-line);
+  --maintenance-tile: color-mix(
+    in srgb,
+    var(--iquji-color-surface-muted) 50%,
+    var(--iquji-color-surface)
+  );
+  container: maintenance-dialog / inline-size;
+}
+
+.ops-maintenance-dialog .iquji-dialog__surface {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.ops-maintenance-dialog .iquji-dialog__header,
+.ops-maintenance-dialog .iquji-dialog__actions {
+  flex: none;
+  align-items: center;
+  gap: 16px;
+  padding-inline: var(--maintenance-inset);
+}
+
+.ops-maintenance-dialog .iquji-dialog__header {
+  padding-block: 24px 18px;
+  border-bottom: var(--maintenance-line);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+.ops-maintenance-dialog .iquji-dialog__header-actions {
+  display: contents;
+}
+
+.ops-maintenance-dialog .iquji-dialog__header-actions .iquji-icon-button {
+  width: 32px;
+  height: 32px;
+  color: var(--iquji-color-subtle);
+}
+
+.ops-maintenance-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.5;
+  letter-spacing: -0.025em;
+}
+
+.ops-maintenance-title small {
+  padding: 2px 7px;
+  border-radius: var(--iquji-radius-xs);
+  font: 500 10px / 1.5 var(--iquji-font-mono);
+  color: var(--iquji-color-muted);
+  background: var(--maintenance-tile);
+  border: var(--maintenance-line);
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+
+.ops-maintenance-steps {
+  margin-inline: auto;
+  background: var(--maintenance-tile);
+  border: var(--maintenance-line);
+  border-radius: var(--iquji-radius-pill);
+}
+
+.ops-maintenance-steps ol {
+  overflow: visible;
+  padding: 5px 8px;
+  gap: 10px;
+}
+
+.ops-maintenance-steps li {
+  flex: none;
+  gap: 10px;
+}
+
+.ops-maintenance-steps li:not(:last-child)::after {
+  flex: none;
+  min-width: 14px;
+  background: var(--ops-color-line-strong);
+}
+
+.ops-maintenance-steps .iquji-form-steps__step {
+  padding: 4px 10px 4px 6px;
+  min-height: 0;
+  gap: 7px;
+  border-radius: var(--iquji-radius-pill);
+  line-height: 1.5;
+  font-size: 12px;
+}
+
+.ops-maintenance-steps .iquji-form-steps__label,
+.ops-maintenance-steps .iquji-form-steps__step[aria-current="step"] .iquji-form-steps__label {
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.ops-maintenance-steps .iquji-form-steps__step:disabled {
+  color: var(--iquji-color-muted);
+}
+
+.ops-maintenance-steps .iquji-form-steps__step:hover:not(:disabled) {
+  background: var(--iquji-color-surface-hover);
+}
+
+.ops-maintenance-steps .iquji-form-steps__step[aria-current="step"] {
+  color: var(--iquji-color-text);
+  background: var(--iquji-color-surface);
+  box-shadow: var(--ops-theme-control-shadow);
+}
+
+.ops-maintenance-steps .iquji-form-steps__marker {
+  flex-basis: 18px;
+  height: 18px;
+  font: 600 10.5px / 1 var(--iquji-font-mono);
+  border: 0;
+}
+
+.ops-maintenance-steps
+  .iquji-form-steps__step:not(.iquji-form-steps__step--completed)
+  .iquji-form-steps__marker {
+  color: var(--iquji-color-muted);
+  background: var(--ops-color-line);
+}
+
+.ops-maintenance-steps .iquji-form-steps__step[aria-current="step"] .iquji-form-steps__marker {
+  color: var(--iquji-color-action-contrast);
+  background: var(--iquji-color-action-primary);
+}
+
+.ops-maintenance-steps ol:has(> li:nth-child(3)) {
+  padding: 4px 6px;
+}
+
+.ops-maintenance-steps ol:has(> li:nth-child(3)),
+.ops-maintenance-steps ol:has(> li:nth-child(3)) li {
+  gap: 6px;
+}
+
+.ops-maintenance-dialog .iquji-dialog__body {
+  padding: 28px var(--maintenance-inset) 30px;
+  min-height: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.ops-maintenance-dialog .iquji-dialog__actions {
+  padding-block: 16px 20px;
+  border-top: var(--maintenance-line);
+}
+
+.ops-maintenance-hint {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  color: var(--iquji-color-muted);
+  font-size: 12.5px;
+}
+
+.ops-maintenance-hint::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--iquji-color-subtle);
+}
+
+.ops-maintenance-hint[data-ready="true"]::before {
+  background: var(--iquji-color-accent);
+}
+
+.ops-maintenance-hint > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ops-maintenance-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.ops-maintenance-buttons .iquji-button {
+  min-height: 36px;
+  padding-inline: 16px;
+  border-radius: var(--iquji-radius-md);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.ops-maintenance-buttons .iquji-button--primary {
+  padding-inline: 20px;
+}
+
+.ops-maintenance-buttons .iquji-button--secondary:not(:disabled) {
+  background: var(--maintenance-tile);
+  border-color: var(--ops-color-line-strong);
+  box-shadow: none;
+}
+
+.ops-maintenance-buttons .iquji-button--secondary:not(:disabled):hover {
+  background: var(--iquji-color-surface-hover);
+}
+
+@container maintenance-dialog (max-width: 700px) {
+  .ops-maintenance-dialog .iquji-dialog__surface {
+    --maintenance-inset: var(--iquji-space-5);
+  }
+
+  .ops-maintenance-dialog .iquji-dialog__header {
+    padding-block: 16px;
+    gap: 12px;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .ops-maintenance-steps {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+
+  .ops-maintenance-hint {
+    flex-basis: 100%;
+  }
+}
+
+@container maintenance-dialog (max-width: 520px) {
+  .ops-maintenance-steps li:not(:last-child)::after {
+    min-width: 7px;
+  }
+
+  .ops-maintenance-steps
+    .iquji-form-steps__step:not([aria-current="step"])
+    .iquji-form-steps__text {
+    display: none;
+  }
+}
+
+@media (max-height: 700px) {
+  .ops-maintenance-dialog .iquji-dialog__header,
+  .ops-maintenance-dialog .iquji-dialog__body,
+  .ops-maintenance-dialog .iquji-dialog__actions {
+    padding-block: 14px;
+  }
+}

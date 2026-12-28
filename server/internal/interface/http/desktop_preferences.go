@@ -22,6 +22,11 @@ func (s *Server) desktopPreferences(w http.ResponseWriter, r *http.Request) {
 	switch input.Key {
 	case "iquops.theme":
 		allowed = input.Value == "system" || input.Value == "light" || input.Value == "dark"
+	case "iquops.themePreset":
+		switch input.Value {
+		case "linear", "hand-drawn", "neumorphism", "cyberpunk", "glassmorphism":
+			allowed = true
+		}
 	case "iquops.language":
 		allowed = input.Value == "zh-CN" || input.Value == "en-US"
 	case "iquops.sidebarCollapsed":

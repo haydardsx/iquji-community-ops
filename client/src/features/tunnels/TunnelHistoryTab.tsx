@@ -63,14 +63,20 @@ export function TunnelHistoryTab({
         accessorKey: "status",
         cell: ({ row }) => {
           const meta = getTunnelStatusMeta(row.original.status, t);
-          return <IqujiBadge tone={meta.tone}>{meta.label}</IqujiBadge>;
+          return (
+            <IqujiBadge className="ops-tunnel-status" tone={meta.tone}>
+              {meta.label}
+            </IqujiBadge>
+          );
         },
         header: t("tunnels.historyColStatus"),
       },
       {
         cell: ({ row }) => (
           <div>
-            <div>{formatFriendlyTime(row.original.startedAt || row.original.createdAt)}</div>
+            <div className="ops-tunnel-history__time">
+              {formatFriendlyTime(row.original.startedAt || row.original.createdAt)}
+            </div>
             <span className="ops-muted">
               {formatRelativeTime(row.original.startedAt || row.original.createdAt, t)}
             </span>
@@ -118,7 +124,7 @@ export function TunnelHistoryTab({
               event.stopPropagation();
               openRun(row.original);
             }}
-            variant="ghost"
+            variant="text"
           >
             {t("tunnels.probeDetails")}
             <OperationActivityDot
@@ -156,6 +162,7 @@ export function TunnelHistoryTab({
         <IqujiLoadingState label={t("tunnels.historyLoading")} />
       ) : (
         <IqujiDataTable
+          className="ops-tunnel-history"
           columns={columns}
           data={items}
           emptyBody={t("tunnels.historyEmptyBody")}

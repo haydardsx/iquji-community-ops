@@ -12,6 +12,10 @@ func jenkinsAccessGateway(state domain.State, serverID, gatewayID string) (domai
 	if gatewayID != serverID {
 		return nil, errors.New("JENKINS_ACCESS_LOCAL_GATEWAY_REQUIRED")
 	}
+	return readyGatewayInstance(state, gatewayID)
+}
+
+func readyGatewayInstance(state domain.State, gatewayID string) (domain.Object, error) {
 	server := findObject(state.Servers, gatewayID)
 	var instance domain.Object
 	for _, candidate := range state.PluginInstances {
@@ -23,7 +27,7 @@ func jenkinsAccessGateway(state domain.State, serverID, gatewayID string) (domai
 	if server == nil || instance == nil || tinySLBSocket(server) != pluginRemoteRoot(instance)+"/rpc/plugin.sock" {
 		return nil, errors.New("GATEWAY_NOT_INSTALLED")
 	}
-	if instance["status"] != "running" || serverRuntimeMetrics(server)["ssh"] == false {
+	if pluginRequiresApproval(instance) || instance["status"] != "running" || serverRuntimeMetrics(server)["ssh"] == false {
 		return nil, errors.New("GATEWAY_INSTANCE_UNAVAILABLE")
 	}
 	if health := stringValue(objectMapFromAny(instance["health"])["status"]); health != "" && health != "healthy" {

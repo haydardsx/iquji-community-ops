@@ -17,7 +17,19 @@ var pluginHomeSummarySchema = json.RawMessage(`{
 		"status":{"type":"string","enum":["ready","warning","error","unavailable"]},
 		"summary":{"type":"string","maxLength":240},
 		"metric":{"type":"object","required":["value","label"],"properties":{"value":{"type":"string","minLength":1,"maxLength":48},"label":{"type":"string","minLength":1,"maxLength":80}},"additionalProperties":false},
-		"target":{"type":"object","required":["kind"],"properties":{"kind":{"type":"string","enum":["workspace","instance"]},"instanceId":{"type":"string","minLength":1,"maxLength":120}},"additionalProperties":false},
+		"visual":{"oneOf":[
+			{"type":"object","required":["kind","points"],"properties":{"kind":{"const":"sparkline"},"points":{"type":"array","minItems":2,"maxItems":24,"items":{"type":"number"}},"label":{"type":"string","maxLength":80}},"additionalProperties":false},
+			{"type":"object","required":["kind","points"],"properties":{"kind":{"const":"bars"},"points":{"type":"array","minItems":1,"maxItems":24,"items":{"type":"number","minimum":0}},"max":{"type":"number","exclusiveMinimum":0},"label":{"type":"string","maxLength":80}},"additionalProperties":false},
+			{"type":"object","required":["kind","value","max"],"properties":{"kind":{"const":"progress"},"value":{"type":"number","minimum":0},"max":{"type":"number","exclusiveMinimum":0},"label":{"type":"string","maxLength":80}},"additionalProperties":false}
+		]},
+  "resources":{"type":"array","maxItems":1,"items":{
+  "type":"object","required":["serverId","serverName","agentStatus","sampleStatus"],"additionalProperties":false,"properties":{
+   "serverId":{"type":"string","minLength":1,"maxLength":160},"serverName":{"type":"string","minLength":1,"maxLength":160},
+   "agentStatus":{"type":"string","minLength":1,"maxLength":48},"sampleStatus":{"enum":["fresh","stale","unknown"]},
+   "cpuPercent":{"type":"number","minimum":0,"maximum":100},"memoryPercent":{"type":"number","minimum":0,"maximum":100},"diskPercent":{"type":"number","minimum":0,"maximum":100},
+   "networkReceivedBytes":{"type":"number","minimum":0},"networkSentBytes":{"type":"number","minimum":0}
+  }}},
+  "target":{"type":"object","required":["kind"],"properties":{"kind":{"type":"string","enum":["workspace","instance"]},"instanceId":{"type":"string","minLength":1,"maxLength":120}},"additionalProperties":false},
 		"items":{"type":"array","maxItems":5,"items":{"type":"object","required":["id","label"],"properties":{"id":{"type":"string","minLength":1,"maxLength":120},"label":{"type":"string","minLength":1,"maxLength":120},"secondary":{"type":"string","maxLength":160},"status":{"type":"string","maxLength":48}},"additionalProperties":false}}
 	},
 	"additionalProperties":false
@@ -91,6 +103,11 @@ func (r *Runtime) readPluginHomeCardSummary(ctx context.Context, state domain.St
 	if err = plugins.ValidateValue(pluginHomeSummarySchema, result); err != nil {
 		return nil, errors.New("PLUGIN_HOME_SUMMARY_INVALID")
 	}
+	for _, sample := range objectSlice(result["resources"]) {
+		if sample["serverId"] != instance["serverId"] || result["visual"] != nil {
+			return nil, errors.New("PLUGIN_HOME_TARGET_INVALID")
+		}
+	}
 	target := objectMapFromAny(result["target"])
 	instanceTarget := ""
 	if target["kind"] == "instance" {
@@ -101,6 +118,7 @@ func (r *Runtime) readPluginHomeCardSummary(ctx context.Context, state domain.St
 	} else if target["instanceId"] != nil {
 		return nil, errors.New("PLUGIN_HOME_TARGET_INVALID")
 	}
+	result = cloneObject(result)
 	result["target"] = pluginHomeTarget(manifest.ID, instanceTarget)
 	return result, nil
 }
@@ -115,7 +133,9 @@ func mergePluginHomeCardSummaries(pluginID string, instances []domain.Object, su
 	metricLabelSet := false
 	metricLabelSame := true
 	summaryText := ""
+	var visual domain.Object
 	items := []domain.Object{}
+	resources := []domain.Object{}
 	target := pluginHomeTarget(pluginID, "")
 	targetSet := false
 	for _, result := range summaries {
@@ -136,28 +156,43 @@ func mergePluginHomeCardSummaries(pluginID string, instances []domain.Object, su
 		if summaryText == "" {
 			summaryText = stringValue(result["summary"])
 		}
+		if len(resources) < 24 {
+			// 实例标识由宿主追加，不能使用插件自报的跳转目标。
+			for _, sample := range objectSlice(result["resources"]) {
+				row := cloneObject(sample)
+				row["instanceId"] = result["_instanceId"]
+				resources = append(resources, row)
+			}
+		}
+		if len(visual) == 0 {
+			visual = objectMapFromAny(result["visual"])
+		}
 		instanceID := stringValue(result["_instanceId"])
 		if !targetSet {
-			if resultTarget := objectMapFromAny(result["target"]); resultTarget != nil {
+			if resultTarget := objectMapFromAny(result["target"]); len(resultTarget) > 0 {
 				target = resultTarget
 				targetSet = true
 			}
 		}
+		// 展示上限只作用于条目，后续实例仍需参与状态、指标和图表计算。
+		if len(items) >= 5 {
+			continue
+		}
 		for _, entry := range objectSlice(result["items"]) {
-			itemID := firstNonEmptyString(stringValue(entry["id"]), stringValue(entry["label"]))
-			items = append(items, domain.Object{
-				"id":        instanceID + ":" + itemID,
-				"label":     entry["label"],
-				"secondary": entry["secondary"],
-				"status":    entry["status"],
-				"target":    objectMapFromAny(result["target"]),
-			})
+			item := domain.Object{
+				"id":     instanceID + ":" + stringValue(entry["id"]),
+				"label":  entry["label"],
+				"target": result["target"],
+			}
+			for _, key := range []string{"secondary", "status"} {
+				if value, ok := entry[key].(string); ok {
+					item[key] = value
+				}
+			}
+			items = append(items, item)
 			if len(items) == 5 {
 				break
 			}
-		}
-		if len(items) == 5 {
-			break
 		}
 	}
 	if failures == len(instances) && len(instances) > 0 {
@@ -183,7 +218,7 @@ func mergePluginHomeCardSummaries(pluginID string, instances []domain.Object, su
 	if len(instances) == 0 {
 		metric["label"] = ""
 	}
-	return domain.Object{"status": status, "metric": metric, "summary": summaryText, "items": items, "target": target}
+	return domain.Object{"resources": resources, "status": status, "metric": metric, "summary": summaryText, "visual": visual, "items": items, "target": target}
 }
 
 func pluginHomeStatusRank(status string) int {
@@ -209,34 +244,6 @@ func pluginHomeCardItem(instance domain.Object, server domain.Object, pluginID s
 	}
 }
 
-func pluginHomeCardData(ctx context.Context, runtime *Runtime, state domain.State, manifest plugins.Manifest, declaration plugins.HomeCard, instances []domain.Object, builtin bool) domain.Object {
-	if builtin || !hasRunningPluginHomeInstance(instances) {
-		status := "ready"
-		items := []domain.Object{}
-		for _, instance := range instances {
-			itemStatus := pluginHomeSummaryStatus(instance)
-			if pluginHomeStatusRank(itemStatus) > pluginHomeStatusRank(status) {
-				status = itemStatus
-			}
-			server := findObject(state.Servers, stringValue(instance["serverId"]))
-			items = append(items, pluginHomeCardItem(instance, server, manifest.ID))
-		}
-		return domain.Object{"status": status, "metric": domain.Object{"value": strconv.Itoa(len(instances)), "label": ""}, "items": items, "target": pluginHomeTarget(manifest.ID, "")}
-	}
-	summaries := []domain.Object{}
-	failures := 0
-	for _, instance := range instances {
-		result, err := runtime.readPluginHomeCardSummary(ctx, state, manifest, declaration, instance)
-		if err != nil {
-			failures++
-			continue
-		}
-		result["_instanceId"] = stringValue(instance["id"])
-		summaries = append(summaries, result)
-	}
-	return mergePluginHomeCardSummaries(manifest.ID, instances, summaries, failures)
-}
-
 func hasRunningPluginHomeInstance(instances []domain.Object) bool {
 	for _, instance := range instances {
 		if instance["status"] == "running" {
@@ -259,6 +266,15 @@ func pluginHomeCardObject(manifest plugins.Manifest, declaration plugins.HomeCar
 		"summary":     data["summary"],
 		"items":       data["items"],
 		"target":      data["target"],
+	}
+	if samples := objectSlice(data["resources"]); len(samples) > 0 {
+		card["resources"] = samples[:min(24, len(samples))]
+	}
+	if len(declaration.AllowedSizes) > 0 {
+		card["allowedSizes"] = declaration.AllowedSizes
+	}
+	if visual := objectMapFromAny(data["visual"]); len(visual) > 0 {
+		card["visual"] = visual
 	}
 	if stringValue(data["summary"]) == "" {
 		delete(card, "summary")

@@ -1,129 +1,204 @@
-.ops-certificate-account-page {
-  gap: 24px;
+.ops-plugin-records.ops-certificate-account-page {
+  container: certificate-account / inline-size;
+  gap: 0;
+  padding: 26px clamp(16px, 3vw, 34px) 30px;
+  background: var(--iquji-color-surface);
+  border: 1px solid var(--iquji-color-border-strong);
+  border-radius: var(--iquji-radius-panel);
 }
 .ops-certificate-account-page > .ops-plugin-records-header {
-  align-items: flex-start;
-  padding-bottom: 4px;
-}
-.ops-certificate-account-page .ops-plugin-records-heading {
-  flex: 1;
-  min-width: 0;
+  gap: 16px;
+  padding-bottom: 22px;
 }
 .ops-certificate-account-page .ops-plugin-records-heading h1 {
-  font-size: 20px;
-  line-height: 1.4;
+  letter-spacing: -0.02em;
 }
-.ops-certificate-account-details {
-  min-width: 0;
+.ops-certificate-account-page .ops-plugin-records-actions {
+  gap: 4px;
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+.ops-certificate-account-page :where(.ops-plugin-records-actions) > .iquji-button {
+  gap: 6px;
+  padding-inline: 11px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--iquji-color-muted);
+}
+.ops-certificate-account-page .ops-plugin-records-actions > .iquji-button:disabled {
+  color: var(--iquji-color-subtle);
+  opacity: 0.65;
+  background: transparent;
+}
+.ops-certificate-account-page
+  .ops-plugin-records-actions
+  > [data-ops-guide-action="certificate.account.delete"]:not(:disabled):hover {
+  background: var(--iquji-color-critical-fill);
+  color: var(--iquji-color-critical-text);
+}
+.ops-certificate-account-page .ops-plugin-records-heading .iquji-badge {
+  padding: 3px 10px;
+  gap: 6px;
+  font: 500 12px / 1.2 var(--iquji-font-sans);
+  border: 0;
+}
+.ops-certificate-account-page .ops-plugin-records-heading .iquji-badge::before,
+.ops-certificate-account-state::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: currentColor;
+}
+.ops-certificate-account-details dl {
+  margin: 0;
+  display: grid;
+  gap: 28px;
+  border-block-start: 1px solid var(--iquji-color-border);
 }
 .ops-certificate-account-summary {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 16px 40px;
-  margin: 0 0 12px;
-}
-.ops-certificate-account-summary > div {
-  min-width: 0;
-}
-.ops-certificate-account-summary dt,
-.ops-certificate-account-technical dt {
-  color: var(--iquji-color-muted);
-  font-size: 12px;
-  line-height: 1.5;
-}
-.ops-certificate-account-summary dd {
-  margin: 4px 0 0;
-  font-size: 14px;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding-block: 22px;
 }
 .ops-certificate-account-technical {
-  min-width: 0;
-  font-size: 13px;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 0.8fr);
+  padding-block: 20px 24px;
+  border-block-end: 1px solid var(--iquji-color-border);
 }
-.ops-certificate-account-technical summary {
+.ops-certificate-account-details dt {
+  color: var(--iquji-color-subtle);
+  font-size: 12px;
+}
+.ops-certificate-account-details dd {
+  margin: 6px 0 0;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 22px;
+  overflow-wrap: anywhere;
+}
+.ops-certificate-account-summary > div:last-child dd {
+  font: 500 13.5px / 22px var(--iquji-font-mono);
+}
+.ops-certificate-account-technical > div:first-child dd {
+  color: var(--iquji-color-muted);
+  font-weight: 450;
+}
+.ops-certificate-account-state {
   display: flex;
   align-items: center;
   gap: 6px;
-  width: fit-content;
-  padding: 4px 0;
   color: var(--iquji-color-muted);
-  cursor: pointer;
-  list-style: none;
+  font-size: 12.5px;
+  font-weight: 500;
 }
-.ops-certificate-account-technical summary::-webkit-details-marker {
-  display: none;
+.ops-certificate-account-state[data-tone="success"] {
+  color: var(--iquji-color-positive-text);
 }
-.ops-certificate-account-technical[open] summary > svg {
-  transform: rotate(90deg);
+.ops-certificate-account-state[data-tone="warning"] {
+  color: var(--iquji-color-warning-text);
 }
-.ops-certificate-account-technical summary:focus-visible {
-  outline: 2px solid var(--iquji-color-accent);
-  outline-offset: 3px;
-  border-radius: 4px;
+.ops-certificate-account-state[data-tone="danger"] {
+  color: var(--iquji-color-critical-text);
 }
-.ops-certificate-account-technical dl {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px 32px;
-  margin: 12px 0 0;
-  padding: 16px 20px;
-  border: 1px solid var(--iquji-color-border);
-  border-radius: 8px;
+.ops-certificate-account-state:not([data-tone="neutral"])::before {
+  box-shadow: 0 0 0 2px color-mix(in srgb, currentColor 14%, transparent);
 }
-.ops-certificate-account-technical dl > div {
-  min-width: 0;
+.ops-certificate-account-servers {
+  padding-top: 24px;
 }
-.ops-certificate-account-technical dd {
-  margin: 4px 0 0;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
+.ops-certificate-account-servers h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 14px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.ops-certificate-account-servers small {
+  font: 400 12px / 1.4 var(--iquji-font-mono);
+  color: var(--iquji-color-subtle);
 }
 .ops-certificate-account-instances {
   margin: 0;
   padding: 0;
-  overflow: hidden;
   list-style: none;
-  border: 1px solid var(--iquji-color-border);
-  border-radius: 8px;
-}
-.ops-certificate-account-instances > li {
-  display: grid;
-  grid-template-columns: 20px minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: 16px;
-  min-height: 64px;
-  padding: 12px 20px;
-}
-.ops-certificate-account-instances > li + li {
   border-top: 1px solid var(--iquji-color-border);
 }
-.ops-certificate-account-instances :where(li > svg) {
-  color: var(--iquji-color-muted);
+.ops-certificate-account-instances > li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  padding: 16px 8px;
+  margin: 0 -8px;
+  border-radius: var(--iquji-radius-control);
+  transition: background 150ms ease;
 }
-.ops-certificate-account-instances strong {
+.ops-certificate-account-instances > li:hover {
+  background: var(--iquji-color-canvas);
+}
+.ops-certificate-account-server,
+.ops-certificate-account-links {
   min-width: 0;
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 1.5;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.ops-certificate-account-server > span {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--iquji-color-border);
+  border-radius: var(--iquji-radius-control);
+  color: var(--iquji-color-muted);
+  background: var(--iquji-color-canvas);
+}
+.ops-certificate-account-server > div {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
   overflow-wrap: anywhere;
 }
-.ops-certificate-account-page .ops-plugin-records-empty {
-  padding: 20px;
-  border-radius: 8px;
+.ops-certificate-account-server strong {
+  font-size: 14px;
+  font-weight: 600;
 }
-@media (max-width: 620px) {
-  .ops-certificate-account-technical dl {
+.ops-certificate-account-links {
+  flex-wrap: wrap;
+  margin-inline-start: auto;
+}
+.ops-certificate-account-links .iquji-button {
+  font-size: 13px;
+  gap: 4px;
+  color: var(--iquji-color-accent);
+  padding: 5px 8px;
+  margin-inline-end: -8px;
+}
+.ops-certificate-account-links .iquji-button svg {
+  transition: transform 150ms ease;
+}
+.ops-certificate-account-links .iquji-button:hover svg {
+  transform: translateX(2px);
+}
+.ops-certificate-account-page .ops-plugin-records-empty {
+  padding: 16px 0 0;
+  border: 0;
+  border-top: 1px solid var(--iquji-color-border);
+  border-radius: 0;
+}
+@container certificate-account (max-width: 610px) {
+  .ops-certificate-account-details .ops-certificate-account-technical {
     grid-template-columns: 1fr;
-    padding: 16px;
+    gap: 18px;
   }
-  .ops-certificate-account-instances > li {
-    grid-template-columns: 20px minmax(0, 1fr) auto;
-    gap: 12px;
-    padding: 12px 16px;
-  }
-  .ops-certificate-account-instances > li > .iquji-button {
-    grid-column: 2 / -1;
-    justify-self: start;
+}
+@container certificate-account (max-width: 530px) {
+  .ops-certificate-account-details .ops-certificate-account-summary {
+    grid-template-columns: 1fr;
+    gap: 18px;
   }
 }

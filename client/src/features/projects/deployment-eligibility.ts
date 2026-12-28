@@ -1,88 +1,132 @@
-import type { DeploymentEligibility, Server, ServerRuntimeMetrics } from "@/contracts/types";
-import { swarmIdentityVerified } from "@/features/servers/swarm-connection";
+import { useQuery } from "@tanstack/react-query";
+import type { ApplicationDeploymentConfig, DeploymentEligibility } from "@/contracts/types";
+import { serviceServerIds } from "@/features/deployments/services";
+import { fetchDeploymentEligibility, type QualificationPhase } from "./api";
 
-export function managerOptions(servers: Server[], t: (key: any) => string) {
-  return [
-    { label: t("projects.serverNone"), value: "", disabled: false },
-    ...servers.map((server) => {
-      const metrics = (server.health?.metrics ?? {}) as ServerRuntimeMetrics;
-      const cluster = metrics.swarmClusterId;
-      const manager =
-        swarmIdentityVerified(metrics) &&
-        metrics.swarmRole === "manager" &&
-        metrics.swarmControlAvailable === true &&
-        Boolean(cluster);
-      const ready = manager;
-      const reason = t("projects.managerUnavailable");
-      return {
-        label: [server.name, ready ? "" : reason].filter(Boolean).join(" · "),
-        value: server.id,
-        disabled: !ready,
-      };
-    }),
-  ];
-}
+export type ServerCheck = DeploymentEligibility["servers"][number];
 
-export function deploymentServerOptions(
-  servers: Server[],
-  eligibility: DeploymentEligibility | undefined,
-  selectedIds: string[],
-  allowedIds?: string[],
-  t?: (key: any, params?: any) => string,
+export function useServerChecks(
+  deploymentId: string,
+  phase: QualificationPhase,
+  runtimeKind: "swarm" | "docker",
+  managerId?: string,
+  enabled = true,
 ) {
-  const results = new Map(eligibility?.servers.map((item) => [item.serverId, item]));
-  const options = servers.map((server) => {
-    const result = results.get(server.id);
-    const inScope = !allowedIds?.length || allowedIds.includes(server.id);
-    const eligible = result?.eligible === true && inScope;
-    const reason = !inScope
-      ? t
-        ? t("projects.notInAllowedDeployScope")
-        : "不在允许部署范围"
-      : result?.reasons.length
-        ? deploymentBlockReason(
-            result.reasons.map((item) => item.code),
-            t,
-          )
-        : t
-          ? t("projects.waitingDeployCheck")
-          : "等待部署资格检查";
-    const selected = selectedIds.includes(server.id);
-    const eligibleLabel = t ? t("projects.deployable") : "可部署";
-    const selectedReason = t
-      ? t("projects.selectedNotDeployable", { reason })
-      : `已选但不可部署（${reason}）`;
-    return {
-      value: server.id,
-      label: `${server.name} · ${eligible ? eligibleLabel : selected ? selectedReason : reason}`,
-      disabled: !eligible,
-      reason: eligible ? "" : reason,
-    };
+  return useQuery({
+    queryKey: ["deployment-eligibility", deploymentId, phase, runtimeKind, managerId],
+    queryFn: () => fetchDeploymentEligibility(deploymentId, phase, runtimeKind, managerId),
+    enabled,
+    staleTime: 0,
+    refetchOnMount: "always",
+    refetchInterval: enabled ? 15000 : false,
   });
-  const existing = new Set(options.map((item) => item.value));
-  for (const id of selectedIds) {
-    if (id && !existing.has(id)) {
-      const invalidLabel = t ? t("projects.invalidServerScope") : "已失效（不属于项目可用服务器）";
-      const notBelong = t ? t("projects.notBelongToProject") : "不属于项目可用服务器";
-      options.push({
-        value: id,
-        label: `${id} · ${invalidLabel}`,
-        disabled: true,
-        reason: notBelong,
-      });
-      existing.add(id);
-    }
-  }
-  return options;
 }
 
-/** 业务选择器显示能力与可处理原因，底层诊断留在预检和实例详情。 */
-function deploymentBlockReason(codes: string[], t?: (key: any) => string) {
-  if (codes.some((code) => code.includes("SSH_UNAVAILABLE")))
-    return t ? t("deployments.connectionUnavailable") : "服务器连接不可用";
-  if (codes.includes("SWARM_CLUSTER_MISMATCH"))
-    return t ? t("deployments.clusterMismatch") : "不在同一部署集群";
-  if (codes.some((code) => code.includes("NOT_AVAILABLE_TO_PROJECT")))
-    return t ? t("projects.notBelongToProject") : "不属于项目可用服务器";
-  return t ? t("deployments.pluginUnavailable") : "项目部署插件不可用";
+export function selectedReady(ids: string[], rows?: ServerCheck[]) {
+  return (
+    ids.length > 0 && ids.every((id) => rows?.some((row) => row.serverId === id && row.eligible))
+  );
+}
+
+/** 以选中的部署管理节点为基准，避免管理节点未就绪时将其他服务器误报为同一集群。 */
+export function swarmNodeState(
+  check: ServerCheck | undefined,
+  managerId: string,
+  manager?: ServerCheck,
+) {
+  if (!check) return "missing";
+  if (check.action && check.action !== "swarm") return "blocked";
+  const reasons = new Set(check.reasons.map((item) => item.code));
+  if (reasons.has("SWARM_NOT_INITIALIZED")) return "notJoined";
+  if (reasons.has("SWARM_JOIN_PENDING")) return "joining";
+  if (reasons.has("SWARM_CLUSTER_MISMATCH")) return "mismatch";
+  if (reasons.has("SWARM_PROBE_FAILED")) return "probeFailed";
+  if (reasons.has("SWARM_MANAGER_SSH_UNAVAILABLE")) return "managerOffline";
+  if (check.serverId === managerId && check.role === "worker") return "wrongRole";
+  if (!check.eligible || !check.clusterId || (check.role !== "manager" && check.role !== "worker"))
+    return "unverified";
+  if (!manager?.eligible || manager.role !== "manager" || !manager.clusterId)
+    return "managerPending";
+  return manager.clusterId === check.clusterId ? "ready" : "mismatch";
+}
+
+export function swarmReadiness(ids: string[], managerId: string, checks?: ServerCheck[]) {
+  const manager = ids.includes(managerId)
+    ? checks?.find((row) => row.serverId === managerId)
+    : undefined;
+  const nodes = ids.map((id) => {
+    const check = checks?.find((row) => row.serverId === id);
+    return { id, check, state: swarmNodeState(check, managerId, manager) };
+  });
+  const readyCount = nodes.filter((node) => node.state === "ready").length;
+  return { nodes, readyCount, clusterReady: ids.length > 0 && readyCount === ids.length };
+}
+
+export function deploymentReadiness(
+  config: ApplicationDeploymentConfig,
+  service?: ServerCheck[],
+  build?: ServerCheck[],
+  swarm?: ServerCheck[],
+) {
+  const ids = serviceServerIds(config.services);
+  const manager = config.deploymentManagerServerId;
+  const git = config.sourceKind === "git";
+  const sourceReady = Boolean(
+    config.sourceConfig &&
+      (config.sourceKind === "package"
+        ? !["git", "image"].includes(config.sourceConfig.provider)
+        : config.sourceConfig.provider === config.sourceKind) &&
+      (!git || (config.buildServerId && selectedReady([config.buildServerId], build))),
+  );
+  const servicesReady =
+    !config.services?.some((service) => !service.serverId) &&
+    selectedReady(ids, service) &&
+    (config.runtimeKind !== "docker" || ids.length === 1);
+  const { readyCount, clusterReady } =
+    config.runtimeKind === "swarm"
+      ? swarmReadiness(ids, manager ?? "", swarm)
+      : { readyCount: 0, clusterReady: true };
+  return {
+    sourceReady,
+    servicesReady,
+    clusterReady,
+    readyCount,
+    total: ids.length,
+    ready: Boolean(config.runtimeKind && sourceReady && servicesReady && clusterReady),
+  };
+}
+
+export function useDeploymentReadiness(deploymentId: string, config: ApplicationDeploymentConfig) {
+  const kind = config.runtimeKind ?? "docker";
+  const active = !!config.runtimeKind && !!config.sourceKind;
+  const basic = useServerChecks(
+    deploymentId,
+    "service",
+    kind,
+    undefined,
+    active && !!config.services?.some((service) => !!service.serverId),
+  );
+  const build = useServerChecks(
+    deploymentId,
+    "build",
+    kind,
+    undefined,
+    active && config.sourceKind === "git" && !!config.buildServerId,
+  );
+  const swarm = useServerChecks(
+    deploymentId,
+    "swarm",
+    kind,
+    config.deploymentManagerServerId,
+    active && kind === "swarm" && !!config.deploymentManagerServerId,
+  );
+  return {
+    ...deploymentReadiness(
+      config,
+      basic.isError ? undefined : basic.data?.servers,
+      build.isError ? undefined : build.data?.servers,
+      swarm.isError ? undefined : swarm.data?.servers,
+    ),
+    checking: basic.isLoading || build.isLoading || swarm.isLoading,
+  };
 }

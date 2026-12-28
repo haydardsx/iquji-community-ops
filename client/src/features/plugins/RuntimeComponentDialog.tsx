@@ -1,4 +1,4 @@
-import { IqujiBadge, IqujiButton, IqujiDialog } from "@iquji-community/web-component";
+import { IqujiBadge, IqujiButton } from "@iquji-community/web-component";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { useRef } from "react";
 import type { Server, ServerRuntimeMetrics } from "@/contracts/types";
@@ -8,6 +8,7 @@ import { SwarmDepartureImpact } from "@/features/servers/tabs/SwarmDepartureImpa
 import { SwarmInstallFields } from "@/features/servers/tabs/SwarmInstallFields";
 import { errorMessage } from "@/shared/api/client";
 import { useI18n } from "@/shared/i18n";
+import { FormDialog } from "@/shared/ui/form-dialog";
 import { RequestErrorNotice } from "@/shared/ui/request-error-notice";
 
 /** 服务器基础运行组件及 Swarm 集群安装、卸载确认对话框。 */
@@ -83,7 +84,7 @@ export function RuntimeComponentDialog({
   const cancelButton = useRef<HTMLButtonElement>(null);
 
   return (
-    <IqujiDialog
+    <FormDialog
       open={open}
       onOpenChange={(nextOpen) => {
         if (!nextOpen && canClose) onClose();
@@ -181,6 +182,6 @@ export function RuntimeComponentDialog({
           />
         ) : null}
       </div>
-    </IqujiDialog>
+    </FormDialog>
   );
 }

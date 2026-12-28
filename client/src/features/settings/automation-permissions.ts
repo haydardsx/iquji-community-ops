@@ -1,4 +1,4 @@
-import { limits } from "@/contracts/automation";
+import { commands, limits } from "@/contracts/automation";
 import type { TranslateFn } from "@/shared/i18n";
 
 export type Mode = "guide" | "direct";
@@ -15,6 +15,7 @@ export type Command = {
   required: string[] | null;
   confirm: boolean;
   guide?: boolean;
+  exactTarget?: boolean;
 };
 export type Summary = { clients: Client[]; commands: Command[]; version: number };
 export type Scope = { limited: boolean; targets: string; exceptions: string };
@@ -49,6 +50,12 @@ export function permissionLevel(scopes?: ActionScopes): Level {
   return scopes?.direct ? "direct" : "disabled";
 }
 
+const exactTargets = new Set(
+  commands
+    .filter((command) => "exactTarget" in command && command.exactTarget)
+    .map((item) => item.name),
+);
+export const exactPluginTarget = (name: string) => exactTargets.has(name);
 export function changePermissionLevel(
   draft: PolicyDraft,
   command: string,
@@ -67,6 +74,12 @@ export function changePermissionLevel(
   } else {
     const other = scopes[level === "guide" ? "direct" : "guide"];
     next[command] = { [level]: scopes[level] ?? { ...(other ?? emptyPermission), exceptions: "" } };
+  }
+  if (exactPluginTarget(command)) {
+    for (const mode of ["guide", "direct"] as const) {
+      const scope = next[command][mode];
+      if (scope) next[command][mode] = { ...scope, limited: true };
+    }
   }
   return next;
 }
@@ -125,7 +138,8 @@ export function policyPayload(draft: PolicyDraft) {
     for (const mode of ["guide", "direct"] as const) {
       const scope = scopes[mode];
       if (!scope) continue;
-      if (!validateScope(mode, scope)) valid = false;
+      if (!validateScope(mode, scope) || (exactPluginTarget(command) && !scope.limited))
+        valid = false;
       const targets = scope.limited ? targetLines(scope.targets) : [];
       const exceptions = mode === "direct" ? targetLines(scope.exceptions) : [];
       permissions.push({ command, mode, targets });

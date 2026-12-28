@@ -7,19 +7,19 @@
       "dependencies": {
         "@base-ui/react": "1.3.0",
         "@hookform/resolvers": "5.2.2",
-        "@iquji-community/web-component": "1.0.0",
-        "@iquji-community/web-editor": "1.0.0",
-        "@iquji-community/web-i18n": "1.0.0",
-        "@iquji-community/web-icons": "1.0.0",
-        "@iquji-community/web-motion": "1.0.0",
-        "@iquji-community/web-network": "1.0.0",
-        "@iquji-community/web-query": "1.0.0",
-        "@iquji-community/web-terminal": "1.0.0",
-        "@iquji-community/web-theme": "1.0.0",
+        "@iquji-community/web-component": "1.1.1",
+        "@iquji-community/web-editor": "1.1.1",
+        "@iquji-community/web-i18n": "1.1.1",
+        "@iquji-community/web-icons": "1.1.1",
+        "@iquji-community/web-motion": "1.1.1",
+        "@iquji-community/web-network": "1.1.1",
+        "@iquji-community/web-query": "1.1.1",
+        "@iquji-community/web-terminal": "1.1.1",
+        "@iquji-community/web-theme": "1.1.1",
         "@tanstack/react-query": "5.99.2",
         "@tanstack/react-router": "1.168.23",
         "@tanstack/react-table": "8.21.3",
-        "@tauri-apps/api": "2.11.0",
+        "@tauri-apps/api": "3.0.0-alpha.4",
         "framer-motion": "12.34.0",
         "lucide-react": "0.468.0",
         "react": "19.2.4",
@@ -31,7 +31,7 @@
       "devDependencies": {
         "@biomejs/biome": "2.4.12",
         "@playwright/test": "1.59.1",
-        "@tauri-apps/cli": "2.11.4",
+        "@tauri-apps/cli": "3.0.0-alpha.7",
         "@types/bun": "1.3.14",
         "@types/node": "25.2.2",
         "@types/react": "19.2.13",
@@ -200,23 +200,23 @@
 
     "@hookform/resolvers": ["@hookform/resolvers@5.2.2", "", { "dependencies": { "@standard-schema/utils": "^0.3.0" }, "peerDependencies": { "react-hook-form": "^7.55.0" } }, "sha512-A/IxlMLShx3KjV/HeTcTfaMxdwy690+L/ZADoeaTltLx+CVuzkeVIPuybK3jrRfw7YZnmdKsVVHAlEPIAEUNlA=="],
 
-    "@iquji-community/web-component": ["@iquji-community/web-component@1.0.0", "", { "dependencies": { "@iquji-community/web-icons": "1.0.0", "@iquji-community/web-theme": "1.0.0" }, "peerDependencies": { "@base-ui/react": "1.3.0", "@tanstack/react-table": "8.21.3", "react": "19.2.4" }, "optionalPeers": ["@tanstack/react-table"] }, "sha512-gEjMok6IqNID4awmqcmxgXViqFjTt+EBiuO3/gDZM+uZdfObz7dKly1aeg+kOEjFgdxTzVD5e6CdnYwf/b7X8w=="],
+    "@iquji-community/web-component": ["@iquji-community/web-component@1.1.1", "", { "dependencies": { "@iquji-community/web-icons": "1.1.1", "@iquji-community/web-theme": "1.1.1" }, "peerDependencies": { "@base-ui/react": "1.3.0", "@tanstack/react-table": "8.21.3", "react": "19.2.4" }, "optionalPeers": ["@tanstack/react-table"] }, "sha512-earSNHjGbP6Zvkwlq4jJFsL6xaPmAY8XK4iKN0o/Vg+s0w+oDDVY8hW1iwQZDuDJbxLzFVboXcCnsv3cllgXvQ=="],
 
-    "@iquji-community/web-editor": ["@iquji-community/web-editor@1.0.0", "", { "dependencies": { "@codemirror/commands": "6.11.1", "@codemirror/lang-json": "6.0.2", "@codemirror/lang-markdown": "6.5.2", "@codemirror/lang-yaml": "6.1.3", "@codemirror/language": "6.13.1", "@codemirror/legacy-modes": "6.5.5", "@codemirror/lint": "6.9.7", "@codemirror/search": "6.7.2", "@codemirror/state": "6.7.6", "@codemirror/view": "6.43.15", "@fig/lezer-bash": "1.2.5", "@iquji-community/web-component": "1.0.0", "@iquji-community/web-icons": "1.0.0", "@iquji-community/web-theme": "1.0.0", "@lezer/common": "1.5.4", "@lezer/highlight": "1.2.5", "@lezer/lr": "1.4.11", "@tiptap/extension-text-align": "2.27.2", "@tiptap/extension-underline": "2.27.2", "@tiptap/starter-kit": "2.27.2", "dompurify": "3.4.17", "marked": "18.1.1", "smol-toml": "1.9.1", "yaml": "2.9.1" }, "peerDependencies": { "@base-ui/react": "1.3.0", "@tiptap/core": "2.27.2", "@tiptap/pm": "2.27.2", "@tiptap/react": "2.27.2", "react": "19.2.4", "react-dom": "19.2.4" } }, "sha512-JiWMH8JID2CAku7sf+4jEC384pyev4al8HAuFYtAhudoh2EstQlp5wCi/a57P4GAVzcY8hIqijLJSM71HAV1IQ=="],
+    "@iquji-community/web-editor": ["@iquji-community/web-editor@1.1.1", "", { "dependencies": { "@codemirror/commands": "6.11.1", "@codemirror/lang-json": "6.0.2", "@codemirror/lang-markdown": "6.5.2", "@codemirror/lang-yaml": "6.1.3", "@codemirror/language": "6.13.1", "@codemirror/legacy-modes": "6.5.5", "@codemirror/lint": "6.9.7", "@codemirror/search": "6.7.2", "@codemirror/state": "6.7.6", "@codemirror/view": "6.43.15", "@fig/lezer-bash": "1.2.5", "@iquji-community/web-component": "1.1.1", "@iquji-community/web-icons": "1.1.1", "@iquji-community/web-theme": "1.1.1", "@lezer/common": "1.5.4", "@lezer/highlight": "1.2.5", "@lezer/lr": "1.4.11", "@tiptap/extension-text-align": "2.27.2", "@tiptap/extension-underline": "2.27.2", "@tiptap/starter-kit": "2.27.2", "dompurify": "3.4.17", "marked": "18.1.1", "smol-toml": "1.9.1", "yaml": "2.9.1" }, "peerDependencies": { "@base-ui/react": "1.3.0", "@tiptap/core": "2.27.2", "@tiptap/pm": "2.27.2", "@tiptap/react": "2.27.2", "react": "19.2.4", "react-dom": "19.2.4" } }, "sha512-0Vz5Y/fWJWtwIB23eaj2haMh74sJmZgMCNQxRx0COaXKCDL2mCilsoj80P4/s7bI7Id7vbJ1u9ZFND7cKDWwkA=="],
 
-    "@iquji-community/web-i18n": ["@iquji-community/web-i18n@1.0.0", "", { "peerDependencies": { "react": "19.2.4" } }, "sha512-58O9HqecSv/Zurm9Y/SB4gwvTwHI1AfELNngvOON0viZv+ddqm55tLh9ZKJQm3Rn2wTS4K3Msco0EUDsr3hKwg=="],
+    "@iquji-community/web-i18n": ["@iquji-community/web-i18n@1.1.1", "", { "peerDependencies": { "react": "19.2.4" } }, "sha512-iFeHISXzr84LaFls1TF5FdIldE2Z6I8XjMjoOvrxm9PRtkTjtanuIeDnfF3DU+QW7vNjEAMfj+x+k8j8Rq4QAQ=="],
 
-    "@iquji-community/web-icons": ["@iquji-community/web-icons@1.0.0", "", { "peerDependencies": { "lucide-react": "0.468.0", "react": "19.2.4" } }, "sha512-HATrkU6Yf49iTct0YYRswUJ9+MNTLKIcmc0pRZTndGy8HXav78DlHD6pQcfFoeYLHWgKc8Tdq/7+GwwerXj/9w=="],
+    "@iquji-community/web-icons": ["@iquji-community/web-icons@1.1.1", "", { "peerDependencies": { "lucide-react": "0.468.0", "react": "19.2.4" } }, "sha512-5lVcINcF2h33Jiu+pKbXD7j7WC2ivipTbCckYN680PmGJw/SaMsV73keQA3kP0ysTzu1yzjX9HUs2+tGvcHdIA=="],
 
-    "@iquji-community/web-motion": ["@iquji-community/web-motion@1.0.0", "", { "peerDependencies": { "csstype": "3.2.3", "framer-motion": "12.34.0", "react": "19.2.4" } }, "sha512-Qujh3xm73AAbSlx+/pvL1shGb5Vy8ZyFqJ5dvQ/YbqzNQSW5b93eUzGL1F77JWFrN9NjQZFej1SKBdf3ehU7Zg=="],
+    "@iquji-community/web-motion": ["@iquji-community/web-motion@1.1.1", "", { "peerDependencies": { "csstype": "3.2.3", "framer-motion": "12.34.0", "react": "19.2.4" } }, "sha512-XTMAuK8yUk9eofjTPh5Mzja3syLoIfzOOVlxFDbMD/4AYkFVcgD8ryUXAoABfaAA28c+JF5Z7HdhQDvxSmxgqg=="],
 
-    "@iquji-community/web-network": ["@iquji-community/web-network@1.0.0", "", {}, "sha512-9UmJhJIERwduTPVs4/lPXtUccsM9U9hx5Ys2Qe6oV+nQcMakLYHxjQG1oHraOR97pNWbsOWmRg3cJG444nPZJA=="],
+    "@iquji-community/web-network": ["@iquji-community/web-network@1.1.1", "", {}, "sha512-Qef194OTY1NFKqZfmEvFysH1u1HKBjoKfSBkFAzBFML8Fu2z0Y21ieVrjdIADI6yh/fDchHMe2+FiM86ie1PRQ=="],
 
-    "@iquji-community/web-query": ["@iquji-community/web-query@1.0.0", "", { "peerDependencies": { "@tanstack/react-query": "5.99.2", "react": "19.2.4" } }, "sha512-0HOb0E2iqquWa4f1b+TeJAR7ZTPaJ25R7uEq4AFmvteL5Dgz300mdBziO4touwpuDToZWE89pUQEtFHHVxCEfA=="],
+    "@iquji-community/web-query": ["@iquji-community/web-query@1.1.1", "", { "peerDependencies": { "@tanstack/react-query": "5.99.2", "react": "19.2.4" } }, "sha512-ZUlQ3SfLpQHA9G7zF3Y0fAgWEwvLjBFRyHEZFVEHgTGr62gmV36G9ZQlkdV1l4+oshOK9x4a8Koikcf/f22XsA=="],
 
-    "@iquji-community/web-terminal": ["@iquji-community/web-terminal@1.0.0", "", { "dependencies": { "@xterm/addon-fit": "0.11.0", "@xterm/xterm": "6.0.0" }, "peerDependencies": { "react": "19.2.4" } }, "sha512-wBLSg0xNfBe9R9zoFZRN3DY/VDO5m24rloNjXpTM0t/AAl4GjgjVy4Nq1aaX1lYuHNm/VjJcxIvmVA1oQ2gWAA=="],
+    "@iquji-community/web-terminal": ["@iquji-community/web-terminal@1.1.1", "", { "dependencies": { "@xterm/addon-fit": "0.11.0", "@xterm/xterm": "6.0.0" }, "peerDependencies": { "react": "19.2.4" } }, "sha512-Dp/gp+NVZnveTD845DdUuq9XjxXTb0HAzgzpWYExCpqhWGDLj+1CUZqGSlrJmtAWwlJkzVIY7STMfWsoEAgzDg=="],
 
-    "@iquji-community/web-theme": ["@iquji-community/web-theme@1.0.0", "", { "peerDependencies": { "react": "19.2.4" } }, "sha512-1xWJIg7FtIq3c1sVYIp8ZX4D8s+XlBfuKiFWwW1P1nYinmULnHsdLmUcoEMPdxdx2MGG7/Y8y1lo+WIJL8Rmgw=="],
+    "@iquji-community/web-theme": ["@iquji-community/web-theme@1.1.1", "", { "peerDependencies": { "react": "19.2.4" } }, "sha512-b5yhTqrbZZCn3udDtR3b86PYuQSPSY6Ot6uY71ElbEtj6lukRkAXc1Qbvqb8CU+W2ZXL/iOD1j9jf3p5fwwE6g=="],
 
     "@jridgewell/gen-mapping": ["@jridgewell/gen-mapping@0.3.13", "", { "dependencies": { "@jridgewell/sourcemap-codec": "^1.5.0", "@jridgewell/trace-mapping": "^0.3.24" } }, "sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA=="],
 
@@ -328,31 +328,31 @@
 
     "@tanstack/table-core": ["@tanstack/table-core@8.21.3", "", {}, "sha512-ldZXEhOBb8Is7xLs01fR3YEc3DERiz5silj8tnGkFZytt1abEvl/GhUmCE0PMLaMPTa3Jk4HbKmRlHmu+gCftg=="],
 
-    "@tauri-apps/api": ["@tauri-apps/api@2.11.0", "", {}, "sha512-7CinYODhky9lmO23xHnUFv0Xt43fbtWMyxZcLcRBlFkcgXKuEirBvHpmtJ89YMhyeGcq20Wuc47Fa4XjyniywA=="],
+    "@tauri-apps/api": ["@tauri-apps/api@3.0.0-alpha.4", "", {}, "sha512-2+vXN7dCZZLW/YVnAQjm+DWEVt9KLPWAT5dVWbLJRPIZYiaBaaIX8OiiX//13V26LOKIPVvoghmbdB2V4OsqHg=="],
 
-    "@tauri-apps/cli": ["@tauri-apps/cli@2.11.4", "", { "optionalDependencies": { "@tauri-apps/cli-darwin-arm64": "2.11.4", "@tauri-apps/cli-darwin-x64": "2.11.4", "@tauri-apps/cli-linux-arm-gnueabihf": "2.11.4", "@tauri-apps/cli-linux-arm64-gnu": "2.11.4", "@tauri-apps/cli-linux-arm64-musl": "2.11.4", "@tauri-apps/cli-linux-riscv64-gnu": "2.11.4", "@tauri-apps/cli-linux-x64-gnu": "2.11.4", "@tauri-apps/cli-linux-x64-musl": "2.11.4", "@tauri-apps/cli-win32-arm64-msvc": "2.11.4", "@tauri-apps/cli-win32-ia32-msvc": "2.11.4", "@tauri-apps/cli-win32-x64-msvc": "2.11.4" }, "bin": { "tauri": "tauri.js" } }, "sha512-R8xGtMpwyetawSqm9kYOuMmEqkhUbvcUy8n0aNXIxollKBLESUu5f4Fx+64hgASYm1H+jSWq6jCW6zqTnH6hqQ=="],
+    "@tauri-apps/cli": ["@tauri-apps/cli@3.0.0-alpha.7", "", { "optionalDependencies": { "@tauri-apps/cli-darwin-arm64": "3.0.0-alpha.7", "@tauri-apps/cli-darwin-x64": "3.0.0-alpha.7", "@tauri-apps/cli-linux-arm-gnueabihf": "3.0.0-alpha.7", "@tauri-apps/cli-linux-arm64-gnu": "3.0.0-alpha.7", "@tauri-apps/cli-linux-arm64-musl": "3.0.0-alpha.7", "@tauri-apps/cli-linux-riscv64-gnu": "3.0.0-alpha.7", "@tauri-apps/cli-linux-x64-gnu": "3.0.0-alpha.7", "@tauri-apps/cli-linux-x64-musl": "3.0.0-alpha.7", "@tauri-apps/cli-win32-arm64-msvc": "3.0.0-alpha.7", "@tauri-apps/cli-win32-ia32-msvc": "3.0.0-alpha.7", "@tauri-apps/cli-win32-x64-msvc": "3.0.0-alpha.7" }, "bin": { "tauri": "tauri.js" } }, "sha512-b9LzP7uYVGjg+0w/MT3PKmorpmhUGJRdk9lH0itapnphF90Gn1PSUeeQujvZSzMDd8wa4z7/pUbRdO+Iv4y+nA=="],
 
-    "@tauri-apps/cli-darwin-arm64": ["@tauri-apps/cli-darwin-arm64@2.11.4", "", { "os": "darwin", "cpu": "arm64" }, "sha512-1ryOF3ZhpZ/nemHV5zVwBQBz9jDGKmKPvWPADOhc83ig0P4bMc2iER4NbC6r9sjeIZ6RVQ4g3RZIYvezhcl4TQ=="],
+    "@tauri-apps/cli-darwin-arm64": ["@tauri-apps/cli-darwin-arm64@3.0.0-alpha.7", "", { "os": "darwin", "cpu": "arm64" }, "sha512-li1yv7mlALexupmJXfHOzua4yd7Lnkg9ApLHdEL9gf0yvQ1buQLfHZVBQstFLCM84eaHzZvdte5MiYb5iI6IUQ=="],
 
-    "@tauri-apps/cli-darwin-x64": ["@tauri-apps/cli-darwin-x64@2.11.4", "", { "os": "darwin", "cpu": "x64" }, "sha512-uFsGQAAfuyz1k/yGLmkWfkBlgKAqZfxqlHmLWx81QU27RJWfmbNHCIq8T8w1e+VClleIuZUjpHWfoE4E3DLo3A=="],
+    "@tauri-apps/cli-darwin-x64": ["@tauri-apps/cli-darwin-x64@3.0.0-alpha.7", "", { "os": "darwin", "cpu": "x64" }, "sha512-R2Jt3hyXdtoMx5YH3f9QXQlo2/PdtaauF/HnE9hP64vSVbNUSzpIWHEEE2XWtQ1E9vr2tJPxCDW9IUgnus7a6Q=="],
 
-    "@tauri-apps/cli-linux-arm-gnueabihf": ["@tauri-apps/cli-linux-arm-gnueabihf@2.11.4", "", { "os": "linux", "cpu": "arm" }, "sha512-IaHZn5CdBL21oUmjiVOS1ctw6Ip1O0pjp70FwOWmYz1myWe0SY96ZIj2FYf7pT0m8bI2h/hrs5ZbEXXh44/MkQ=="],
+    "@tauri-apps/cli-linux-arm-gnueabihf": ["@tauri-apps/cli-linux-arm-gnueabihf@3.0.0-alpha.7", "", { "os": "linux", "cpu": "arm" }, "sha512-g8UyOi88UBk3yogY3TqBEJbSLrq7FDgBzulyds404NMXEfX98ObkjEuLqkPQpqbalKDAfe93ZCJCTyk1308/6A=="],
 
-    "@tauri-apps/cli-linux-arm64-gnu": ["@tauri-apps/cli-linux-arm64-gnu@2.11.4", "", { "os": "linux", "cpu": "arm64" }, "sha512-N41/ukTRVe6XSuUTESuFdGeOW2i7k62tK+6gHK5Kd5/q5RPvvi19GaWAVPPb9u95HSGmTChSolBfzynUsssFaA=="],
+    "@tauri-apps/cli-linux-arm64-gnu": ["@tauri-apps/cli-linux-arm64-gnu@3.0.0-alpha.7", "", { "os": "linux", "cpu": "arm64" }, "sha512-dxl819Bu7N8bEP/qx78Y65w75jxyKv3ROIAqQtpfy40yUCkj1pesc0NXBx3FCiMXqi1MQFFN1OiXYGluOI4fKw=="],
 
-    "@tauri-apps/cli-linux-arm64-musl": ["@tauri-apps/cli-linux-arm64-musl@2.11.4", "", { "os": "linux", "cpu": "arm64" }, "sha512-v277UnT/fB64xAfSroL5N3Km3tLmvATWqJJw/wRI+g6o+HkeD0slyE7gOhNs1MbjE41R7bQOTxMVoL3aomUJmw=="],
+    "@tauri-apps/cli-linux-arm64-musl": ["@tauri-apps/cli-linux-arm64-musl@3.0.0-alpha.7", "", { "os": "linux", "cpu": "arm64" }, "sha512-i82GFht1ydMHlvk39dTaqmVnzJQrDu266hRRb2wE4f8XE3ae7c2zh/0qNoKQYz01f8FUHxT/f5uVAfILfxeRqQ=="],
 
-    "@tauri-apps/cli-linux-riscv64-gnu": ["@tauri-apps/cli-linux-riscv64-gnu@2.11.4", "", { "os": "linux", "cpu": "none" }, "sha512-qqgNkQ2u1yZHxjhxsZaxUtRDW8dIqIYm33rx/mzwQv0SfY9x1B+iraj8vWeFiXjjSVVhEMepXSOts1TqPzvXNQ=="],
+    "@tauri-apps/cli-linux-riscv64-gnu": ["@tauri-apps/cli-linux-riscv64-gnu@3.0.0-alpha.7", "", { "os": "linux", "cpu": "none" }, "sha512-hP8cJyHzn+egs2lrb4+eMtWnOskQsbvoV89tLdEdrU1VnRZM4CY6SYolG2TTbAAKZRPihaS5ulMW6oP6chbE/g=="],
 
-    "@tauri-apps/cli-linux-x64-gnu": ["@tauri-apps/cli-linux-x64-gnu@2.11.4", "", { "os": "linux", "cpu": "x64" }, "sha512-2VRNWl84FOH0m2giiDkO2h0QXlcMJeX+zJDpI5kDIQAx6s+geF3v48F4DXfJez4GS/FdoDGnPnw1C2iYGbQ7bQ=="],
+    "@tauri-apps/cli-linux-x64-gnu": ["@tauri-apps/cli-linux-x64-gnu@3.0.0-alpha.7", "", { "os": "linux", "cpu": "x64" }, "sha512-AvJ3NrcEzJZJnTJh5UEpWH/OAzn7V9qHXzXMN2rT8CbGG9b15TTuvm12Z77WB5K+n68z98en6RNXEowQC2+V3Q=="],
 
-    "@tauri-apps/cli-linux-x64-musl": ["@tauri-apps/cli-linux-x64-musl@2.11.4", "", { "os": "linux", "cpu": "x64" }, "sha512-o9GyhYor/nc7xarmwDE3ka2szuW3uuZzXjHWh64Q8YX5AtSgxdQkFWzrY4O8KiGtVNvFBI14H3Q49Qj5TOIP/A=="],
+    "@tauri-apps/cli-linux-x64-musl": ["@tauri-apps/cli-linux-x64-musl@3.0.0-alpha.7", "", { "os": "linux", "cpu": "x64" }, "sha512-uWIuuJuZxu42SmmE83fwoGETSPNIkihVmkEICy5hgJ+yBw1aV9M2N/53ucBSqfngS2Agdpx9yzDTjF1DloJTcA=="],
 
-    "@tauri-apps/cli-win32-arm64-msvc": ["@tauri-apps/cli-win32-arm64-msvc@2.11.4", "", { "os": "win32", "cpu": "arm64" }, "sha512-ld5Ehb598m0VkYyylRPNeCFsBe/km0jxis6KgMpl3IGY6I/i1RwQXO05I1AsXUXO2WC6AvB/Lw4qTf/asiuEiQ=="],
+    "@tauri-apps/cli-win32-arm64-msvc": ["@tauri-apps/cli-win32-arm64-msvc@3.0.0-alpha.7", "", { "os": "win32", "cpu": "arm64" }, "sha512-ymtX9cLihJx2p8bNqGVGSkPITdSE/ANRz1MzyL6XLWUs2FT8D7U9OuHlYOvOvcG0lXA8zNqk7YFzldC0FU4+Tw=="],
 
-    "@tauri-apps/cli-win32-ia32-msvc": ["@tauri-apps/cli-win32-ia32-msvc@2.11.4", "", { "os": "win32", "cpu": "ia32" }, "sha512-12Hxi0XX/H5VFxO/bGgHkFWhml9VMgEOu9CidjeCeTNQ1l6fpUlbiGgSP7CLI3PFtW9/FfbeHieZ+kyWK5H7CA=="],
+    "@tauri-apps/cli-win32-ia32-msvc": ["@tauri-apps/cli-win32-ia32-msvc@3.0.0-alpha.7", "", { "os": "win32", "cpu": "ia32" }, "sha512-9uQuzGSqKUOB0gi6jIVv2H8RsaKXjlNKpnvtU2McghA2fd9uVRC7/GkIsF2PdYbXbbhx/6PdpvFr6jqdBjr5Sw=="],
 
-    "@tauri-apps/cli-win32-x64-msvc": ["@tauri-apps/cli-win32-x64-msvc@2.11.4", "", { "os": "win32", "cpu": "x64" }, "sha512-+vDiqBIU5dMISg/wNvX3sF+ZHfgJGJ5T0AcO+EHNXV9GGAG+P5fzodlDXD3QdKCRgZxMoCm5PPvj3BqLNjBthw=="],
+    "@tauri-apps/cli-win32-x64-msvc": ["@tauri-apps/cli-win32-x64-msvc@3.0.0-alpha.7", "", { "os": "win32", "cpu": "x64" }, "sha512-tKqtlTe8uYE/cs9hUAuGs6r6HjxYBGQLrpCFKzkC5ZlLZcf1X9EkoAS6RWrQ64ZCEyV+MubO6uBpO8deilYlmA=="],
 
     "@tiptap/core": ["@tiptap/core@2.27.2", "", { "peerDependencies": { "@tiptap/pm": "^2.7.0" } }, "sha512-ABL1N6eoxzDzC1bYvkMbvyexHacszsKdVPYqhl5GwHLOvpZcv9VE9QaKwDILTyz5voCA0lGcAAXZp+qnXOk5lQ=="],
 

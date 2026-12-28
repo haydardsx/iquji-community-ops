@@ -9,7 +9,6 @@ import {
   fetchDomains,
   fetchIngresses,
   fetchResolvers,
-  verifyCertificate,
 } from "@/features/domains/api";
 import { CertificateDialog } from "@/features/domains/EntityDialog";
 import {
@@ -109,7 +108,31 @@ export function useTunnelCertificateFlow(
     (item) => item.id === signingResolver?.ingressId,
   );
   const gatewayIds = [...new Set(signingIngress?.serverIds ?? [])];
-  const signingGatewayReady = resolvers.isSuccess && ingresses.isSuccess && gatewayIds.length > 0;
+  const instance = plugins.data?.items.find(
+    (item) =>
+      item.pluginId === "iquops-cert" &&
+      item.serverId === serverId &&
+      item.status === "running" &&
+      !item.requiresReauthorization,
+  );
+  const gatewayReady = plugins.data?.items.some(
+    (item) =>
+      item.pluginId === "iquops-tinyslb" &&
+      item.serverId === serverId &&
+      item.status === "running" &&
+      !item.requiresReauthorization &&
+      item.health?.status === "healthy" &&
+      item.config?.driver === "traefik",
+  );
+  const signingGatewayReady = Boolean(
+    resolvers.isSuccess &&
+      ingresses.isSuccess &&
+      gatewayIds.length === 1 &&
+      gatewayIds[0] === serverId &&
+      gatewayReady &&
+      instance &&
+      instance.id === pendingRequest?.signingPluginInstanceId,
+  );
   const refresh = () =>
     Promise.all([
       client.invalidateQueries({ queryKey: ["certificates"] }),
@@ -120,34 +143,25 @@ export function useTunnelCertificateFlow(
       const owner = plugins.data?.items.find(
         (item) => item.id === certificate.signingPluginInstanceId,
       );
-      if (certificate.signingPluginInstanceId && !owner) throw Error("PLUGIN_INSTANCE_NOT_FOUND");
-      const run = await operation.submit(
-        owner
-          ? {
+      if (!owner || owner.serverId !== serverId || owner.pluginId !== "iquops-cert")
+        throw Error("CERTIFICATE_LOCAL_ENTRY_REQUIRED");
+      const run = await operation.submit({
+        action: "invoke_plugin_action",
+        targetKind: "server",
+        targetId: owner.serverId,
+        label: t("domains.issueCertFor", { name: certificate.name }),
+        create: (key) =>
+          requestPluginOperation(
+            owner.serverId,
+            {
               action: "invoke_plugin_action",
-              targetKind: "server",
-              targetId: owner.serverId,
-              label: t("domains.issueCertFor", { name: certificate.name }),
-              create: (key) =>
-                requestPluginOperation(
-                  owner.serverId,
-                  {
-                    action: "invoke_plugin_action",
-                    instanceId: owner.id,
-                    pluginAction: "request",
-                    arguments: { certificateId: certificate.id },
-                  },
-                  key,
-                ),
-            }
-          : {
-              action: "verify_certificate",
-              targetKind: "certificate",
-              targetId: certificate.id,
-              label: t("domains.issueCertFor", { name: certificate.name }),
-              create: (key) => verifyCertificate(certificate.id, key),
+              instanceId: owner.id,
+              pluginAction: "request",
+              arguments: { certificateId: certificate.id },
             },
-      );
+            key,
+          ),
+      });
       setRequested((current) => ({ ...current, [certificate.id]: run.id }));
       setPendingRequest(undefined);
       await refresh();
@@ -245,8 +259,10 @@ export function useTunnelCertificateFlow(
       <>
         <CertificateDialog
           open={Boolean(editorDomain)}
-          domains={domains}
-          servers={servers}
+          domains={domains.filter((item) => item.serverIds?.includes(serverId))}
+          servers={servers.filter((item) => item.id === serverId)}
+          initialInstanceId={instance?.id}
+          gatewayReady={gatewayReady}
           initialDomainId={editorDomain?.id}
           initialServerId={serverId}
           onOpenChange={(next) => {
@@ -292,7 +308,7 @@ export function useTunnelCertificateFlow(
               </dd>
             </div>
             <div>
-              <dt>{t("pluginWorkspace.tinyslb")}</dt>
+              <dt>{t("domains.validateGateway")}</dt>
               <dd>
                 {gatewayIds.length
                   ? gatewayIds
@@ -311,10 +327,16 @@ export function useTunnelCertificateFlow(
               title={t("tunnels.certificateFailed")}
               message={errorMessage(resolvers.error ?? ingresses.error, t)}
             />
-          ) : resolvers.isSuccess && ingresses.isSuccess && !gatewayIds.length ? (
+          ) : resolvers.isSuccess && ingresses.isSuccess && !signingGatewayReady ? (
             <RequestErrorNotice
               title={t("tunnels.certificateFailed")}
-              message={t("tunnels.certificateGatewayMissing")}
+              message={t(
+                !instance
+                  ? "certificateWorkspace.noOwner"
+                  : !gatewayReady
+                    ? "operations.error.CERTIFICATE_GATEWAY_UNAVAILABLE"
+                    : "operations.error.CERTIFICATE_LOCAL_ENTRY_REQUIRED",
+              )}
             />
           ) : null}
         </IqujiConfirmDialog>

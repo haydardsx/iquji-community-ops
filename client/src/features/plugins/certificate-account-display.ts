@@ -19,9 +19,7 @@ export function certificateAccountProvider(
   instance: { config: Record<string, unknown> },
   t: (key: OpsMessageKey) => string,
 ) {
-  const provider = String(
-    instance.config.provider ?? (instance.config.directoryUrl ? "custom" : "letsencrypt"),
-  );
+  const provider = String(instance.config.provider ?? "");
   const names: Record<string, string> = {
     letsencrypt: "Let's Encrypt",
     "letsencrypt-staging": t("plugins.certificateStaging"),

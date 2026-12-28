@@ -23,15 +23,11 @@
   gap: var(--iquji-space-4);
 }
 .ops-plugin-catalog-card {
+  position: relative;
   min-width: 0;
   border: 1px solid var(--iquji-color-border);
   border-radius: var(--iquji-radius-panel);
   background: var(--iquji-color-surface);
-  overflow: hidden;
-}
-.ops-plugin-catalog-card__open {
-  width: 100%;
-  height: 100%;
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -39,6 +35,31 @@
   text-align: left;
   padding: var(--iquji-space-5);
   gap: var(--iquji-space-4);
+}
+.ops-plugin-catalog-card:has(.ops-plugin-catalog-card__open:hover) {
+  background: var(--iquji-appearance-surface-hover);
+}
+/* 打开详情的命中区覆盖整卡，复制标识仍是独立的同级操作。 */
+.ops-plugin-catalog-card__open.iquji-button {
+  position: static;
+  min-height: 0;
+  justify-content: start;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding: 0;
+  border: 0;
+}
+.ops-plugin-catalog-card__open::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--iquji-radius-panel);
+}
+.ops-plugin-catalog-card__name small:has(button) {
+  position: relative;
+  max-width: 100%;
+  align-self: flex-start;
 }
 .ops-plugin-catalog-card__heading {
   display: flex;
@@ -49,7 +70,7 @@
   display: inline-flex;
   padding: var(--iquji-space-3);
   border: 1px solid var(--iquji-color-border);
-  border-radius: var(--iquji-radius-control);
+  border-radius: var(--iquji-radius-lg);
   background: var(--iquji-color-surface-hover);
 }
 .ops-plugin-catalog-card__name {
@@ -80,24 +101,9 @@
   font-size: var(--iquji-font-size-caption);
   color: var(--iquji-color-muted);
 }
-.ops-plugin-facts {
-  display: grid;
-  grid-template-columns: minmax(100px, 0.5fr) minmax(0, 1fr);
-  gap: var(--iquji-space-3) var(--iquji-space-4);
-  margin: 0;
-}
-.ops-plugin-facts dt {
-  color: var(--iquji-color-muted);
-}
-.ops-plugin-facts dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-.ops-plugin-facts dd code {
-  font-size: var(--iquji-font-size-caption);
-}
 .ops-plugin-detail-section {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--iquji-space-3);
   padding-block: var(--iquji-space-4);
   border-top: 1px solid var(--iquji-color-border);
@@ -106,12 +112,12 @@
   margin: 0;
   font-size: var(--iquji-font-size-body-md);
 }
-.ops-plugin-token-list {
-  display: flex;
-  gap: var(--iquji-space-2);
-  flex-wrap: wrap;
-}
 .ops-domain-asset-name {
+  display: flex;
+  align-items: center;
+  gap: var(--iquji-space-2);
+}
+.ops-certificate-fingerprint {
   display: flex;
   align-items: center;
   gap: var(--iquji-space-2);
@@ -140,12 +146,5 @@
 @media (max-width: 760px) {
   .ops-plugin-catalog-toolbar {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .ops-plugin-facts {
-    grid-template-columns: 1fr;
-    gap: var(--iquji-space-2);
-  }
-  .ops-plugin-facts dd {
-    margin-bottom: var(--iquji-space-2);
   }
 }

@@ -74,17 +74,3 @@ func outputSourceError(state domain.State, code, ownerID, outputID string) error
 	}
 	return errors.New(code)
 }
-
-func validateRouteOutputDeletion(state domain.State, ownerID, routeID string) error {
-	cfg := findObjectBy(state.ApplicationDeploymentConfigs, "applicationId", ownerID)
-	ids := []string{}
-	for _, o := range objectSlice(cfg["outputVariables"]) {
-		if (o["valueSource"] == "route_url" || o["valueSource"] == "static_url") && o["routeId"] == routeID {
-			ids = append(ids, stringValue(o["id"]))
-		}
-	}
-	if len(ids) == 0 {
-		return nil
-	}
-	return outputUsageError(state, "APPLICATION_ROUTE_OUTPUT_IN_USE", ownerID, ids, true, false)
-}

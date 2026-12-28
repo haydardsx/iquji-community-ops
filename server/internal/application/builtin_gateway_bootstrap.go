@@ -2,9 +2,10 @@ package application
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
-	"path"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/haydardsx/iquji-community-ops/server/internal/domain"
@@ -12,16 +13,16 @@ import (
 )
 
 // 网关插件安装包含缺失入口的首次初始化；已有入口始终只读接管。
-func (e *BuiltinPluginExecutor) gatewayForPlugin(ctx context.Context, client *ssh.Client, in PluginExecutionInput, nodeID string) (domain.Object, error) {
+func (e *BuiltinPluginExecutor) gatewayForPlugin(ctx context.Context, client *ssh.Client, in PluginExecutionInput) (domain.Object, error) {
 	input := withTraefikLogStep(TraefikRuntimeExecutionInput{
 		Service: e.Config.TraefikService, Image: e.Config.TraefikImage,
-		ImagePullCandidates: e.Config.TraefikImagePullCandidates, Network: e.Config.SwarmNetwork,
+		ImagePullCandidates: e.Config.TraefikImagePullCandidates, Network: gatewayBridge,
 		HTTPPort: e.Config.TraefikHTTPPort, HTTPSPort: e.Config.TraefikHTTPSPort,
 		CertResolver: e.Config.TraefikCertResolver, InitializeOnly: true,
 	})
 	input.HTTPPort = traefikExternalPort(in.Server, "http", input.HTTPPort, input.HTTPSPort)
 	input.HTTPSPort = traefikExternalPort(in.Server, "https", input.HTTPPort, input.HTTPSPort)
-	exists, err := remotePluginServiceExists(ctx, client, input.Service)
+	exists, err := remoteContainerExists(ctx, client, input.Service)
 	if err != nil {
 		return nil, err
 	}
@@ -29,73 +30,71 @@ func (e *BuiltinPluginExecutor) gatewayForPlugin(ctx context.Context, client *ss
 		if in.Action != "install_plugin" && !(in.Action == "configure_plugin" && in.Config["driver"] == "traefik") {
 			return nil, errors.New("GATEWAY_ADOPTION_REQUIRES_EXISTING_TRAEFIK")
 		}
-		containers, err := remoteOutput(ctx, client, "docker container ls -a --format '{{.Names}}'")
-		if err != nil {
-			return nil, errors.New("PLUGIN_SERVICE_QUERY_FAILED")
-		}
-		if slices.Contains(strings.Split(strings.TrimSpace(containers), "\n"), input.Service) {
-			return nil, errors.New("GATEWAY_ADOPTION_MAINTENANCE_REQUIRED")
-		}
 		if _, err := remoteOutput(ctx, client, traefikInstallScript(input)); err != nil {
 			return nil, errors.New(stableTraefikExecutionError(err, "REMOTE_TRAEFIK_INSTALL_FAILED"))
 		}
 	}
 	// 必须回读实际服务；命令成功、缓存指标或已保存实例都不能替代核验。
-	gateway, err := inspectCertificateTraefik(ctx, client, input.Service)
+	gateway, err := inspectGatewayContainer(ctx, client, input.Service)
 	if err != nil {
 		return nil, errors.New("GATEWAY_ADOPTION_REQUIRES_EXISTING_TRAEFIK")
 	}
-	if err := validatePluginGateway(gateway, input, nodeID); err != nil {
+	if err := validatePluginGateway(gateway, input); err != nil {
 		return nil, err
 	}
 	return gateway, nil
 }
 
-func validatePluginGateway(gateway domain.Object, input TraefikRuntimeExecutionInput, nodeID string) error {
+func remoteContainerExists(ctx context.Context, client sshSessionClient, name string) (bool, error) {
+	names, err := remoteOutput(ctx, client, "docker container ls -a --format '{{.Names}}'")
+	if err != nil {
+		return false, errors.New("PLUGIN_SERVICE_QUERY_FAILED")
+	}
+	return slices.Contains(nonEmptyLines(names), name), nil
+}
+
+func inspectGatewayContainer(ctx context.Context, client sshSessionClient, name string) (domain.Object, error) {
+	output, err := remoteOutput(ctx, client, "docker container inspect "+shellQuote(name))
+	var items []domain.Object
+	if err != nil || json.Unmarshal([]byte(output), &items) != nil || len(items) != 1 {
+		return nil, errors.New("CERTIFICATE_TRAEFIK_INSPECT_INVALID")
+	}
+	return items[0], nil
+}
+
+func validatePluginGateway(gateway domain.Object, input TraefikRuntimeExecutionInput) error {
 	maintenance := errors.New("GATEWAY_ADOPTION_MAINTENANCE_REQUIRED")
-	spec := objectMapFromAny(gateway["Spec"])
-	labels := objectMapFromAny(spec["Labels"])
-	if labels["iquops.owner"] != "iquops" || labels["iquops.component"] != "traefik_gateway" || spec["Name"] != input.Service {
+	config := objectMapFromAny(gateway["Config"])
+	labels := objectMapFromAny(config["Labels"])
+	if labels["iquops.owner"] != "iquops" || labels["iquops.component"] != "traefik_gateway" ||
+		strings.TrimPrefix(stringValue(gateway["Name"]), "/") != input.Service || objectMapFromAny(gateway["State"])["Running"] != true {
 		return maintenance
 	}
-	task := objectMapFromAny(spec["TaskTemplate"])
-	if nodeID == "" || !slices.Contains(objectStringSlice(objectMapFromAny(task["Placement"])["Constraints"]), "node.id=="+nodeID) {
-		return maintenance
-	}
-	if numberValue(objectMapFromAny(objectMapFromAny(spec["Mode"])["Replicated"])["Replicas"]) != 1 {
-		return maintenance
-	}
-	container := objectMapFromAny(task["ContainerSpec"])
-	args := objectStringSlice(container["Args"])
+	args := objectStringSlice(config["Cmd"])
 	for _, required := range []string{"--providers.file.directory=" + traefikRemoteRoot + "/dynamic", "--providers.file.watch=true", "--entrypoints.web.address=:80", "--entrypoints.websecure.address=:443"} {
 		if !slices.Contains(args, required) {
 			return maintenance
 		}
 	}
 	dynamic, certificates := false, false
-	for _, mount := range objectSlice(container["Mounts"]) {
+	for _, mount := range objectSlice(gateway["Mounts"]) {
 		if mount["Type"] != "bind" {
 			continue
 		}
-		source, target := stringValue(mount["Source"]), stringValue(mount["Target"])
-		if source == traefikRemoteRoot+"/dynamic" && target == source {
+		if mount["Source"] == traefikRemoteRoot+"/dynamic" && mount["Destination"] == mount["Source"] {
 			dynamic = true
 		}
-		if source == traefikRemoteRoot+"/certificates" && path.IsAbs(target) && path.Clean(target) == target && !strings.ContainsAny(target, "\r\n\x00,") {
+		if mount["Source"] == traefikRemoteRoot+"/certificates" && mount["Destination"] == "/certificates" {
 			certificates = true
 		}
 	}
-	if !dynamic || !certificates {
+	settings := objectMapFromAny(gateway["NetworkSettings"])
+	if !dynamic || !certificates || objectMapFromAny(settings["Networks"])[gatewayBridge] == nil {
 		return maintenance
 	}
-	for target, published := range map[int]int{80: input.HTTPPort, 443: input.HTTPSPort} {
-		found := false
-		for _, port := range objectSlice(objectMapFromAny(spec["EndpointSpec"])["Ports"]) {
-			if numberValue(port["TargetPort"]) == target && numberValue(port["PublishedPort"]) == published && port["PublishMode"] == "host" && port["Protocol"] == "tcp" {
-				found = true
-			}
-		}
-		if !found || published < 1 || published > 65535 {
+	ports := objectMapFromAny(settings["Ports"])
+	for target, published := range map[string]int{"80/tcp": input.HTTPPort, "443/tcp": input.HTTPSPort} {
+		if published < 1 || published > 65535 || !slices.ContainsFunc(objectSlice(ports[target]), func(port domain.Object) bool { return port["HostPort"] == strconv.Itoa(published) }) {
 			return maintenance
 		}
 	}

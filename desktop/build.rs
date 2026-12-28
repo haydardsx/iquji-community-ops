@@ -30,6 +30,13 @@ fn main() {
     println!("cargo:rerun-if-changed=../server/internal/adapter/sqlite/migrations");
     println!("cargo:rerun-if-env-changed=GOTOOLCHAIN");
 
+    // 从本次编译实际使用的 CEF 发行包取得 Chromium 第三方声明。
+    let credits =
+        PathBuf::from(env::var_os("DEP_TAURI_RUNTIME_CEF_CEF_DIR").expect("缺少 CEF 发行目录"))
+            .join("CREDITS.html");
+    println!("cargo:rerun-if-changed={}", credits.display());
+    fs::copy(credits, runtime.join("cef-credits.html")).expect("无法复制 Chromium 第三方声明");
+
     bundle_frpc(&desktop, &runtime, goos, goarch);
     bundle_jenkins_plugins(&desktop, &runtime);
     for (package, name) in [

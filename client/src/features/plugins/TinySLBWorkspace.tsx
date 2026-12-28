@@ -1,142 +1,162 @@
-import { IqujiLoadingState, IqujiTabs } from "@iquji-community/web-component";
+import { IqujiEmptyState, IqujiLoadingState } from "@iquji-community/web-component";
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
-import { fetchDeployments } from "@/features/deployments/api";
-import { fetchProjectApplications } from "@/features/projects/api";
-import { fetchServers } from "@/features/servers/api";
+
+import type { PluginInstance } from "@/contracts/plugins";
+import type { ServerRuntimeMetrics } from "@/contracts/types";
+import { fetchServerHealth, fetchServers } from "@/features/servers/api";
 import { errorMessage } from "@/shared/api/client";
 import { useI18n } from "@/shared/i18n";
 import { RequestErrorNotice } from "@/shared/ui/request-error-notice";
 import { fetchPluginInstances } from "./api";
-import "./plugin-project-navigation.css";
-import { TinySLBApplications } from "./TinySLBApplications";
-import { TinySLBRedirects } from "./TinySLBManagedAccess";
+import { GatewayConsumerRoutes } from "./GatewayConsumerRoutes";
+import { GatewayDomains } from "./GatewayDomains";
+import { GatewayRoutes } from "./GatewayRoutes";
+import { ServerInstanceCard } from "./ServerInstanceCard";
 import "./tinyslb-workspace.css";
 
-type Props = {
-  tab?: string;
-  section?: string;
-  applicationId?: string;
-  deploymentId?: string;
-  routeId?: string;
-  projectId?: string;
-  domainId?: string;
-  serverId?: string;
-  instanceId?: string;
+type PrefillUpstream = {
+  id?: string;
+  name: string;
+  protocol: "http" | "https";
+  address: string;
+  port: number;
+  weight?: number;
 };
 
-/** 业务页签只改变当前视图，保留对象与日志定位，并退出旧的基础设施抽屉。 */
-export function gatewaySectionSearch(previous: Record<string, unknown>, section: string) {
-  return {
-    ...previous,
-    pluginId: "iquops-tinyslb",
-    tab: "access",
-    section,
-    drawer: undefined,
-  };
+export type GatewayPrefill = {
+  applicationId: string;
+  applicationName: string;
+  name?: string;
+  upstreams: PrefillUpstream[];
+};
+
+export function parseGatewayPrefill(value?: string): GatewayPrefill | undefined {
+  if (!value) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return undefined;
+    const item = parsed as Record<string, unknown>;
+    if (typeof item.applicationId !== "string" || typeof item.applicationName !== "string")
+      return undefined;
+    if (!Array.isArray(item.upstreams)) return undefined;
+    if (
+      !item.applicationId.trim() ||
+      !item.upstreams.length ||
+      item.upstreams.length > 100 ||
+      !item.upstreams.every(isPrefillUpstream)
+    )
+      return undefined;
+    const upstreams = item.upstreams;
+    return {
+      applicationId: item.applicationId,
+      applicationName: item.applicationName,
+      ...(typeof item.name === "string" ? { name: item.name } : {}),
+      upstreams,
+    };
+  } catch {
+    return undefined;
+  }
 }
 
-/** 网关插件工作区：将已选应用上下文标题置于顶部分段标签之上，统一切换各入口能力。 */
+function isPrefillUpstream(value: unknown): value is PrefillUpstream {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const item = value as Record<string, unknown>;
+  return (
+    typeof item.name === "string" &&
+    typeof item.address === "string" &&
+    item.address.trim().length > 0 &&
+    typeof item.port === "number" &&
+    Number.isInteger(item.port) &&
+    item.port >= 1 &&
+    item.port <= 65535 &&
+    (item.id === undefined || typeof item.id === "string") &&
+    (item.weight === undefined ||
+      (typeof item.weight === "number" &&
+        Number.isInteger(item.weight) &&
+        item.weight > 0 &&
+        item.weight <= 1000)) &&
+    (item.protocol === "http" || item.protocol === "https")
+  );
+}
+
+function instanceStatus(instance?: PluginInstance) {
+  if (!instance) return "missing";
+  if (
+    instance.status === "running" &&
+    (instance.requiresReauthorization || instance.health?.status !== "healthy")
+  )
+    return "unverified";
+  return instance.status;
+}
+
+/** 网关工作区展示已关联域名，管理本机的应用转发规则。 */
 export function TinySLBWorkspace({
-  section: requestedSection = "applications",
-  applicationId,
-  deploymentId,
-  routeId,
-  projectId,
-  domainId,
-}: Props) {
+  serverId,
+  gatewayPrefill,
+}: {
+  serverId?: string;
+  gatewayPrefill?: string;
+}) {
   const { t } = useI18n();
-  const navigate = useNavigate();
   const servers = useQuery({ queryKey: ["servers"], queryFn: fetchServers });
   const instances = useQuery({
     queryKey: ["plugins", "instances"],
     queryFn: () => fetchPluginInstances(),
+    refetchInterval: 5000,
   });
-  const deployments = useQuery({
-    queryKey: ["deployments", projectId],
-    queryFn: () => fetchDeployments({ projectId }),
-    enabled: Boolean(projectId),
-  });
-  const applications = useQuery({
-    queryKey: ["project-applications", projectId],
-    queryFn: () => fetchProjectApplications(projectId ?? ""),
-    enabled: Boolean(projectId),
-  });
-  const all = servers.data?.items ?? [];
-  const gateways = all.filter((server) =>
-    (instances.data?.items ?? []).some(
-      (instance) =>
-        instance.pluginId === "iquops-tinyslb" &&
-        instance.serverId === server.id &&
-        instance.status === "running",
-    ),
+  const current = servers.data?.items.find((server) => server.id === serverId);
+  const instance = (instances.data?.items ?? []).find(
+    (item) => item.pluginId === "iquops-tinyslb" && item.serverId === current?.id,
   );
-  const deploymentItems = deployments.data?.items ?? [];
-  const exactDeployment = deploymentId
-    ? deploymentItems.find((item) => item.id === deploymentId)
-    : undefined;
-  const assetId = applicationId ?? exactDeployment?.applicationId;
-  const asset = applications.data?.items.find((item) => item.id === assetId);
-  const matching = deploymentItems.filter((item) => asset && item.applicationId === asset.id);
-  const selected =
-    matching.find((item) => item.id === deploymentId) ??
-    (!deploymentId && matching.length === 1 ? matching[0] : undefined);
-  const section = ["redirects"].includes(requestedSection) ? requestedSection : "applications";
-
-  if (servers.isPending || instances.isPending) {
+  const health = useQuery({
+    queryKey: ["server-health", current?.id],
+    queryFn: () => fetchServerHealth(current?.id ?? ""),
+    enabled: Boolean(current),
+    refetchInterval: 15000,
+  });
+  const metrics = (health.data?.serverHealth?.metrics ??
+    current?.health?.metrics ??
+    {}) as ServerRuntimeMetrics;
+  const status = instanceStatus(instance);
+  const prefill = parseGatewayPrefill(gatewayPrefill);
+  if (servers.isPending || instances.isPending)
     return <IqujiLoadingState label={t("common.loading")} />;
-  }
+  if (servers.error || instances.error)
+    return (
+      <RequestErrorNotice
+        title={t("slb.loadFailed")}
+        message={errorMessage(servers.error ?? instances.error, t)}
+      />
+    );
+  if (!current)
+    return (
+      <IqujiEmptyState
+        title={t(serverId ? "pluginRuntime.serverMissing" : "servers.emptySelectionTitle")}
+        body={t(prefill ? "gatewayWorkspace.selectGateway" : "pluginRuntime.chooseServer")}
+      />
+    );
 
   return (
-    <div className="ops-slb-workspace">
-      {asset ? (
-        <header className="ops-plugin-application-context" data-ops-guide-application={asset.id}>
-          <div>
-            <h2>{selected?.name ?? asset.name}</h2>
-            <p>{t("pluginProject.gatewayHint")}</p>
-          </div>
-        </header>
-      ) : null}
-      {servers.error || instances.error ? (
-        <RequestErrorNotice
-          title={t("slb.loadFailed")}
-          message={errorMessage(servers.error ?? instances.error, t)}
-        />
-      ) : null}
-      <div data-ops-guide-tab={section}>
-        <IqujiTabs
-          label={t("slb.title")}
-          value={section}
-          onChange={(value) =>
-            void navigate({
-              to: "/plugins",
-              search: (previous: Record<string, unknown>) => gatewaySectionSearch(previous, value),
-            })
-          }
-          tabs={[
-            { value: "applications", label: t("slb.applications") },
-            { value: "redirects", label: t("slb.redirects") },
-          ]}
-        />
-      </div>
-      {section === "applications" ? (
-        <TinySLBApplications
-          applicationId={applicationId}
-          asset={asset}
-          contextError={deployments.error ?? applications.error}
-          contextLoading={deployments.isPending || applications.isPending}
-          deploymentId={deploymentId}
-          routeId={routeId}
-          gateways={gateways}
-          instances={instances.data?.items ?? []}
-          matching={matching}
-          onRefreshDeployments={() => void deployments.refetch()}
-          projectId={projectId}
-          selected={selected}
-        />
-      ) : (
-        <TinySLBRedirects gateways={gateways} domainId={domainId} />
+    <div className="ops-slb-workspace" data-ops-guide-server={current.id}>
+      <ServerInstanceCard
+        kind="gateway"
+        server={current}
+        instance={instance}
+        docker={metrics.docker === true ? true : metrics.docker === false ? false : undefined}
+      >
+        {status === "running" ? (
+          <GatewayDomains key={`${current.id}-domains`} server={current} />
+        ) : null}
+      </ServerInstanceCard>
+      {status === "unverified" && (
+        <p className="ops-muted">{t("gatewayWorkspace.waitingForHealth")}</p>
       )}
+      {status === "running" ? (
+        <>
+          <GatewayRoutes key={`${current.id}-routes`} server={current} prefill={prefill} />
+          <GatewayConsumerRoutes serverId={current.id} />
+        </>
+      ) : null}
     </div>
   );
 }

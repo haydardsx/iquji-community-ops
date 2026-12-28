@@ -46,6 +46,15 @@ export const enUSCommon: { [K in keyof typeof zhCNCommon]: string } = {
   "shell.discardAndReload": "Discard changes and reload",
   "shell.reloadFailed": "Reload failed. Please try again.",
 
+  // 命令面板
+  "command.open": "Search or jump to",
+  "command.title": "Command palette",
+  "command.placeholder": "Search pages, projects or servers…",
+  "command.empty": "No matching results",
+  "command.groupPages": "Pages",
+  "command.groupProjects": "Projects",
+  "command.groupServers": "Servers",
+
   // Common Actions
   "common.fieldHelp": "Help for {label}",
   "common.create": "Create",
@@ -141,6 +150,7 @@ export const enUSCommon: { [K in keyof typeof zhCNCommon]: string } = {
   "common.expandDialog": "Expand dialog",
   "common.collapseDialog": "Collapse dialog",
   "common.notConfigured": "Not configured",
+  "common.copyFailed": "Copy failed",
   "common.copyTarget": "Copy {target}",
   "common.copyContent": "Copy content",
   "common.noLogs": "No logs available",

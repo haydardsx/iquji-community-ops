@@ -19,7 +19,7 @@ describe("命令编辑与执行协议", () => {
   ])("保留 $argv 的可执行文件、参数、脚本和位置", ({ argv, scriptAt }) => {
     expect(shellScriptIndex(argv)).toBe(scriptAt);
     const form = formValues({
-      swarmRuntime: {
+      containerConfig: {
         command: argv,
         initializeCommand: argv,
         healthCommand: argv,
@@ -28,7 +28,7 @@ describe("命令编辑与执行协议", () => {
     });
     const saved = configPayload(applicationFormSchema.parse(form));
     for (const key of ["command", "initializeCommand", "healthCommand", "logCommand"] as const)
-      expect(saved.swarmRuntime?.[key]).toEqual(argv);
+      expect(saved.containerConfig?.[key]).toEqual(argv);
   });
   it("可选命令清空后不验证 JSON，检查参数个数、字节数和空字符", () => {
     const form = formValues({});
@@ -43,7 +43,7 @@ describe("命令编辑与执行协议", () => {
     }
     form.healthCommand.text = "";
     expect(
-      configPayload(applicationFormSchema.parse(form)).swarmRuntime?.healthCommand,
+      configPayload(applicationFormSchema.parse(form)).containerConfig?.healthCommand,
     ).toBeUndefined();
   });
   it("直接命令的字面参数经引用后仍可逆，包括空值、换行和引号", () => {

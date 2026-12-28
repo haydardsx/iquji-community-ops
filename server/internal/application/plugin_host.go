@@ -24,12 +24,18 @@ func validatePluginHostBindings(state domain.State, m plugins.Manifest, bindings
 		return err
 	}
 	for _, b := range bindings {
+		if b.AssetID != "" && boundAsset(state, b.AssetKind, b.AssetID) == nil {
+			return errors.New("PLUGIN_ASSET_NOT_FOUND")
+		}
 		if b.SecretRef == "" {
 			continue
 		}
 		found := false
 		for _, asset := range state.SecretAssets {
 			if asset["secretRef"] == b.SecretRef {
+				if found || stringValue(asset["pendingCreationOperationId"]) != "" {
+					return errors.New("PLUGIN_SECRET_REFERENCE_INVALID")
+				}
 				found = true
 			}
 		}
@@ -41,7 +47,7 @@ func validatePluginHostBindings(state domain.State, m plugins.Manifest, bindings
 }
 func (r *Runtime) pluginHostPolicy(ctx context.Context, state domain.State, in PluginExecutionInput, bindings []plugins.HostBinding) (pluginhost.Policy, error) {
 	policy := pluginhost.Policy{InstanceID: stringValue(in.Instance["id"]), PluginID: in.Manifest.ID, Permissions: in.Permissions, Capabilities: in.Manifest.HostCapabilities, Bindings: bindings, Secrets: map[string]string{}, Resource: domain.Object{"instanceId": in.Instance["id"], "serverId": in.Server["id"], "pluginId": in.Manifest.ID, "version": in.Manifest.Version, "serviceName": pluginServiceName(in.Instance)}}
-	if in.Action == "stop_plugin" || in.Action == "uninstall_plugin" || in.Manifest.ID == "iquops-cert" && in.Action == "invoke_plugin_action" && in.PluginAction == "release" {
+	if in.Action == "stop_plugin" || in.Action == "uninstall_plugin" || adapterCapability(in.Manifest, true) == "certificate-http01" && in.Action == "invoke_plugin_action" && in.PluginAction == "release" {
 		// 撤销或卸载不依赖秘密仍然可用；缺失材料不能阻止收回实例能力。
 		policy.Permissions = nil
 		return policy, in.Manifest.ValidateBindings(bindings, in.Permissions)
@@ -49,7 +55,11 @@ func (r *Runtime) pluginHostPolicy(ctx context.Context, state domain.State, in P
 	if err := validatePluginHostBindings(state, in.Manifest, bindings, in.Permissions); err != nil {
 		return policy, err
 	}
+	policy.Assets = map[string]map[string]any{}
 	for _, b := range bindings {
+		if b.AssetID != "" {
+			policy.Assets[b.Name] = boundAsset(state, b.AssetKind, b.AssetID)
+		}
 		if b.SecretRef != "" {
 			value, err := r.Store.GetSecretMaterial(ctx, b.SecretRef)
 			if err != nil {
@@ -83,6 +93,7 @@ func (e *SystemPluginExecutor) preparePluginHost(ctx context.Context, client *ss
 	if slices.Contains([]string{"stop_plugin", "uninstall_plugin"}, in.Action) {
 		policy.Permissions = nil
 		policy.Secrets = nil
+		policy.Assets = nil
 	}
 	if err := writePluginHostPolicy(ctx, client, in, policy); err != nil {
 		return err
@@ -156,7 +167,7 @@ func validatePluginUpgrade(state domain.State, instance domain.Object, next plug
 		if dependent["id"] == instance["id"] || dependent["serverId"] != instance["serverId"] {
 			continue
 		}
-		manifest, err := pluginManifest(pluginPackage(state, stringValue(dependent["packageId"])))
+		manifest, err := pluginManifest(findObject(catalogPackages(state), stringValue(dependent["packageId"])))
 		if err != nil {
 			return err
 		}

@@ -338,6 +338,11 @@ func (s *Server) handleProjects(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleServers(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodGet && r.URL.Query().Get("view") == "asset" {
+		value, err := s.runtime.ListObjects(r.Context(), "serverAssets")
+		writeResult(w, r, value, err)
+		return
+	}
 	s.collection(w, r, "servers")
 }
 

@@ -132,7 +132,7 @@ export function SecretRotationDrawer({
             <span className="ops-rotation-state-label">{t("secrets.currentFingerprint")}</span>
             <SecretCopySnippet
               label={t("secrets.currentFingerprint")}
-              value={asset.fingerprint ?? "—"}
+              value={asset.fingerprint ?? ""}
             />
           </div>
           <div className="ops-rotation-state-row">

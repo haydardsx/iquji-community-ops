@@ -4,63 +4,10 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
-	"github.com/haydardsx/iquji-community-ops/server/internal/domain"
 	"slices"
+
+	"github.com/haydardsx/iquji-community-ops/server/internal/domain"
 )
-
-// 远端稳定节点标识只通过已经信任并核验的节点映射到本机记录。
-func deploymentNodeMap(state *domain.State, server, report domain.Object) map[string]string {
-	nodes := map[string]string{}
-	cluster := stringValue(report["clusterId"])
-	for _, node := range objectSlice(report["nodes"]) {
-		for _, local := range state.Servers {
-			m := serverRuntimeMetrics(local)
-			if stringValue(local["sshHostFingerprint"]) != "" && cluster != "" && m["swarmClusterId"] == cluster && m["swarmNodeId"] == node["nodeId"] && stringValue(node["nodeId"]) != "" {
-				remote := stringValue(node["serverId"])
-				if !deploymentID(remote) {
-					continue
-				}
-				if m["swarmVerificationStatus"] != "verified" {
-					continue
-				}
-				m["swarmRemoteServerId"] = remote
-				nodes[remote] = stringValue(local["id"])
-				break
-			}
-		}
-	}
-	if remote := stringValue(report["remoteServerId"]); remote != "" {
-		nodes[remote] = stringValue(server["id"])
-	}
-	return nodes
-}
-
-func mergeDiscovery(state *domain.State, server, report domain.Object) {
-	cluster := stringValue(report["clusterId"])
-	if cluster == "" || stringValue(report["nodeId"]) == "" {
-		return
-	}
-	health := objectMapFromAny(server["health"])
-	metrics := objectMapFromAny(health["metrics"])
-	if remote := stringValue(report["remoteServerId"]); remote != "" {
-		metrics["swarmRemoteServerId"] = remote
-	}
-	metrics["swarmNodeId"], metrics["swarmClusterId"] = report["nodeId"], cluster
-	if report["status"] == "complete" {
-		metrics["swarm"], metrics["swarmControlAvailable"], metrics["swarmVerificationStatus"], metrics["swarmRole"] = true, true, "verified", "manager"
-	}
-	health["metrics"] = metrics
-	server["health"] = health
-	if report["status"] != "complete" {
-		return
-	}
-	nodes := deploymentNodeMap(state, server, report)
-	importDiscoveredGatewayInstances(state, report, nodes)
-	report["certResolver"] = managedTraefikResolver(stringValue(report["certResolver"]))
-	for _, item := range objectSlice(report["applications"]) {
-		item["importState"] = importDeployment(state, server, report, item, nodes)
-	}
-}
 
 func importDeployment(state *domain.State, server, report, item domain.Object, nodes map[string]string) string {
 	appID, projID, revision := stringValue(item["applicationId"]), stringValue(item["projectId"]), stringValue(item["revision"])
@@ -116,9 +63,12 @@ func importDeployment(state *domain.State, server, report, item domain.Object, n
 		app = normalizeCreatedObject("applications", domain.Object{"id": appID, "projectId": projID, "name": item["applicationName"], "parentApplicationId": firstNonEmptyString(stringValue(item["parentApplicationId"]), appID), "deploymentName": firstNonEmptyString(stringValue(item["deploymentName"]), "default"), "createdAt": now, "updatedAt": now}, state)
 		state.Applications = append(state.Applications, app)
 	}
-	domain.MigrateApplicationAssets(state)
+	// 单项接管只拆分当前部署，不能因其他历史部署尚未迁移而改写它们。
+	selected := domain.State{Applications: []domain.Object{app}, ApplicationAssets: state.ApplicationAssets}
+	domain.MigrateApplicationAssets(&selected)
+	state.ApplicationAssets = selected.ApplicationAssets
 	linkDiscoveryID(proj, "applicationIds", stringValue(app["parentApplicationId"]))
-	linkDiscoveryID(proj, "serverIds", manager)
+	// 主机配置引用不能生成项目与服务器的显式绑定。
 	if app["discoveryRevision"] != revision || cfg == nil || (app["discoveryConfigDigest"] == discoveryConfigDigest(cfg) && len(objectStringSlice(app["discoveryMissingNodes"])) > 0) {
 		config, missingNodes := localDeploymentConfig(item, appID, manager, nodes)
 		if cfg == nil {
@@ -139,20 +89,15 @@ func importDeployment(state *domain.State, server, report, item domain.Object, n
 			linkDiscoveryID(app, "discoveryMissingBindings", "sourceConfig")
 		}
 		app["discoveryRevision"] = revision
-		app["deploymentLocation"] = domain.Object{"deploymentManagerServerId": manager, "deploymentClusterId": cluster}
+		app["deploymentLocation"] = domain.Object{"runtimeKind": item["runtimeKind"], "deploymentManagerServerId": manager, "deploymentClusterId": cluster}
 		updateApplicationSourceKind(app, config)
 	}
 	item["missingNodes"] = app["discoveryMissingNodes"]
 	item["missingBindings"] = app["discoveryMissingBindings"]
-	for _, route := range objectSlice(item["routes"]) {
-		if !importDeploymentRoute(state, app, route, cluster, nodes, server, stringValue(report["certResolver"])) {
-			return "conflict"
-		}
-	}
 	if observed := objectMapFromAny(item["deploymentGenerations"]); len(observed) > 0 {
 		local := objectMapFromAny(app["deploymentGenerations"])
 		if len(objectMapFromAny(local["pending"])) == 0 {
-			recovered := cloneGatewayDeclaration(observed)
+			recovered := cloneDeploymentDeclaration(observed)
 			for _, kind := range []string{"current", "previous"} {
 				for _, service := range objectSlice(objectMapFromAny(recovered[kind])["services"]) {
 					if id := nodes[stringValue(service["serverId"])]; id != "" {
@@ -168,7 +113,7 @@ func importDeployment(state *domain.State, server, report, item domain.Object, n
 
 func deploymentDifferences(local, remote domain.Object) []string {
 	fields := []string{}
-	for _, key := range []string{"sourceConfig", "deploymentManagerServerId", "buildServerId", "gatewayServerId", "swarmRuntime", "placement", "environmentVariables", "outputVariables", "deliveryConfig"} {
+	for _, key := range []string{"sourceConfig", "sourceKind", "runtimeKind", "deploymentManagerServerId", "buildServerId", "services", "containerConfig", "swarmRuntime", "releaseStrategy", "readiness", "coexistenceConfirmed", "environmentVariables", "outputVariables", "deliveryConfig"} {
 		if deploymentDigest(local[key]) != deploymentDigest(remote[key]) {
 			fields = append(fields, key)
 		}
@@ -216,24 +161,10 @@ func localDeploymentConfig(item domain.Object, appID, manager string, nodes map[
 			}
 		}
 	}
-	for _, key := range []string{"buildServerId", "gatewayServerId"} {
-		remap(cfg, key)
-	}
+	remap(cfg, "buildServerId")
 	cfg["deploymentManagerServerId"] = manager
-	for _, service := range objectSlice(objectMapFromAny(cfg["swarmRuntime"])["services"]) {
+	for _, service := range objectSlice(cfg["services"]) {
 		remap(service, "serverId")
-	}
-	placement := objectMapFromAny(cfg["placement"])
-	if original := objectStringSlice(placement["eligibleServerIds"]); len(original) > 0 {
-		ids := []string{}
-		for _, old := range original {
-			if id := nodes[old]; id != "" {
-				ids = append(ids, id)
-			} else if !slices.Contains(missing, old) {
-				missing = append(missing, old)
-			}
-		}
-		placement["eligibleServerIds"] = ids
 	}
 	cfg["id"], cfg["applicationId"], cfg["updatedAt"] = domain.NewID("depconf"), appID, domain.Now()
 	return cfg, missing

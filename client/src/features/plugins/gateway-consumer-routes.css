@@ -1,43 +1,51 @@
-.ops-gateway-consumers {
-  min-width: 0;
-  margin-top: 24px;
-  border-top: 1px solid var(--iquji-color-border);
-  padding-top: 24px;
-}
 .ops-gateway-consumers > header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 12px;
-}
-.ops-gateway-consumers h2 {
-  margin: 0;
-  font-size: 18px;
-  font-weight: 600;
+  align-items: baseline;
 }
 .ops-gateway-consumers > header > span,
-.ops-gateway-consumer-copy small,
 .ops-gateway-consumers__empty {
   color: var(--iquji-color-muted);
   font-size: 13px;
 }
-.ops-gateway-consumer-copy {
-  display: grid;
-  gap: 4px;
-  overflow-wrap: anywhere;
+.ops-gateway-consumer-source {
+  display: inline-flex;
+  align-items: center;
+  flex: 1 1 154px;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--iquji-color-muted);
 }
-.ops-gateway-consumer-copy strong {
+.ops-gateway-consumer-source h3 {
+  margin: 0;
+  padding: 2px 8px;
+  color: var(--iquji-color-text);
+  font-size: 11.5px;
   font-weight: 500;
+  border-radius: var(--iquji-radius-sm);
+  background: var(--iquji-color-surface);
+  border: 1px solid color-mix(in srgb, var(--iquji-color-border) 62%, transparent);
+}
+.ops-gateway-consumers .ops-gateway-route-card__actions {
+  gap: 6px;
+}
+.ops-gateway-consumers .ops-gateway-route-card__body {
+  gap: 8px;
+}
+.ops-gateway-consumer-label {
+  color: var(--iquji-color-muted);
+  font-size: 11px;
 }
 .ops-gateway-consumers__empty {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 12px;
-  padding-block: 12px;
   margin: 0;
 }
 .ops-gateway-consumer-facts {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   padding: 12px;
   margin: 0;

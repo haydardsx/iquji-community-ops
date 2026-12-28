@@ -81,14 +81,13 @@ function ProjectGuidance() {
         projects={[project]}
         selectedProjectId={project.id}
         selectedApplicationId={application.id}
-        onSelectProject={() => {}}
         onSelectApplication={() => {}}
         onCreateApplication={() => {}}
         onEditProject={() => {}}
         onDeleteProject={() => {}}
       />
       <ProjectGeneralTab
-        workspace={{ project, applications: [application], routes: [] }}
+        workspace={{ project, applications: [application] }}
         onSelectApplication={() => {}}
         search=""
         onSearchChange={() => {}}

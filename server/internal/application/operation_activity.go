@@ -32,7 +32,7 @@ func operationScope(state domain.State, run domain.OperationRun) OperationScope 
 	// 同步配置操作使用集合名保存日志；归属查询统一使用资源身份。
 	for plural, singular := range map[string]string{
 		"projects": "project", "applications": "application", "servers": "server",
-		"routes": "route", "secret_assets": "secret_asset", "domains": "domain",
+		"secret_assets": "secret_asset", "domains": "domain",
 		"certificates": "certificate", "resolvers": "resolver", "ingresses": "ingress",
 	} {
 		if scope.TargetKind == plural {
@@ -57,9 +57,6 @@ func operationScope(state domain.State, run domain.OperationRun) OperationScope 
 		scope.ProjectID = run.TargetID
 	case "application":
 		scope.ApplicationID = run.TargetID
-	case "route":
-		route := findObject(state.Routes, run.TargetID)
-		scope.ApplicationID = firstNonEmptyString(scope.ApplicationID, stringValue(route["applicationId"]))
 	case "release_plan":
 		plan := findObject(state.ReleasePlans, run.TargetID)
 		scope.ApplicationID = firstNonEmptyString(scope.ApplicationID, stringValue(plan["applicationId"]))
@@ -92,10 +89,10 @@ func operationScope(state domain.State, run domain.OperationRun) OperationScope 
 		scope.AssetApplicationID = firstNonEmptyString(stringValue(app["parentApplicationId"]), scope.ApplicationID)
 		scope.ProjectID = firstNonEmptyString(scope.ProjectID, stringValue(app["projectId"]))
 		config := findObjectBy(state.ApplicationDeploymentConfigs, "applicationId", scope.ApplicationID)
-		for _, key := range []string{"buildServerId", "deploymentManagerServerId", "gatewayServerId"} {
+		for _, key := range []string{"buildServerId", "deploymentManagerServerId"} {
 			scope.ServerIDs = append(scope.ServerIDs, stringValue(config[key]))
 		}
-		for _, service := range objectSlice(objectMapFromAny(config["swarmRuntime"])["services"]) {
+		for _, service := range objectSlice(config["services"]) {
 			scope.ServerIDs = append(scope.ServerIDs, stringValue(service["serverId"]))
 		}
 	}

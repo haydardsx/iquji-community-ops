@@ -25,13 +25,13 @@ func (r *Runtime) SetApplicationLogCommand(ctx context.Context, id string, argv 
 		if applicationOperationActive(*s, id) != nil {
 			return errors.New("APPLICATION_OPERATION_ACTIVE")
 		}
-		swarm := objectMapFromAny(cfg["swarmRuntime"])
+		container := objectMapFromAny(cfg["containerConfig"])
 		if len(argv) == 0 {
-			delete(swarm, "logCommand")
+			delete(container, "logCommand")
 		} else {
-			swarm["logCommand"] = argv
+			container["logCommand"] = argv
 		}
-		cfg["swarmRuntime"] = swarm
+		cfg["containerConfig"] = container
 		cfg["updatedAt"] = domain.Now()
 		s.OperationLogs = append(s.OperationLogs, newOperationLog("update_application_deployment_config", "application", id, "succeeded", "应用日志查询命令已保存", ""))
 		return nil

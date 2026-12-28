@@ -17,15 +17,15 @@ func (r *Runtime) executeInstallDockerSwarm(ctx context.Context, task domain.Tas
 	if err != nil {
 		return "failed to prepare Docker Swarm install", err
 	}
-	if _, err := r.ServerRuntimeExecutor.InstallDockerSwarm(ctx, input); err != nil {
+	result, err := r.ServerRuntimeExecutor.InstallDockerSwarm(ctx, input)
+	if err != nil {
 		r.reconcileServerRuntimeAfterFailure(ctx, input, "swarm", err)
 		return "failed to install Docker Swarm", err
 	}
-	probe, err := r.refreshServerRuntimeAfterAction(ctx, input)
-	if err == nil {
-		err = verifySwarmInstallProbe(probe, input.SwarmMode)
+	if result["swarmNewMembership"] != true {
+		result = nil
 	}
-	if err != nil {
+	if err = r.refreshInstalledSwarm(ctx, input, result); err != nil {
 		return "Docker Swarm post-install probe failed", err
 	}
 	return "Docker Swarm installed and verified", nil
@@ -212,9 +212,7 @@ func activeServerSwarmTask(state domain.State, serverID string, exceptTaskID str
 		}
 		switch domain.TaskAction(task.Action) {
 		case domain.TaskActionInstallDockerEngine, domain.TaskActionUninstallDockerEngine,
-			domain.TaskActionInstallDockerSwarm, domain.TaskActionUninstallDockerSwarm, domain.TaskActionReconfigureDockerSwarm, domain.TaskActionRebuildDockerSwarm, domain.TaskActionRecoverDockerSwarmRebuild,
-			domain.TaskActionInstallTraefikGateway, domain.TaskActionUninstallTraefikGateway,
-			domain.TaskActionInstallFrps, domain.TaskActionUninstallFrps:
+			domain.TaskActionInstallDockerSwarm, domain.TaskActionUninstallDockerSwarm, domain.TaskActionReconfigureDockerSwarm, domain.TaskActionRebuildDockerSwarm, domain.TaskActionRecoverDockerSwarmRebuild:
 			return task
 		}
 	}

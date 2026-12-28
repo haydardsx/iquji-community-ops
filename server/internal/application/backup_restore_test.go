@@ -14,7 +14,7 @@ func TestSensitiveBackupRestoreRoundTripUsesRealSecretMaterial(t *testing.T) {
 	runtime, store, ctx := newBackupRestoreRuntime(t)
 	seedBackupRestoreSource(t, store, ctx, true)
 	registry := seedSecretAsset(t, ctx, runtime, domain.Object{"assetType": "registry_secret", "name": "示例镜像仓库", "secretValue": "example-publish"})
-	cfg := domain.Object{"id": "config_source", "applicationId": "app_source", "deliveryConfig": domain.Object{"registrySync": domain.Object{"enabled": true, "imageRepository": "registry.example.test/team/app", "registryUsername": "example", "registrySecretRef": registry["secretRef"]}}}
+	cfg := domain.Object{"runtimeKind": "swarm", "id": "config_source", "applicationId": "app_source", "deliveryConfig": domain.Object{"registrySync": domain.Object{"enabled": true, "imageRepository": "registry.example.test/team/app", "registryUsername": "example", "registrySecretRef": registry["secretRef"]}}}
 	if err := store.MutateState(ctx, func(state *domain.State) error { state.ApplicationDeploymentConfigs = []domain.Object{cfg}; return nil }); err != nil {
 		t.Fatal(err)
 	}
@@ -173,7 +173,6 @@ func TestOverwriteRestorePreservesDestinationIDsAndUnselectedResources(t *testin
 	if err := sourceStore.MutateState(sourceContext, func(state *domain.State) error {
 		state.Projects = append(state.Projects, domain.Object{"id": "project_source", "name": "Source", "slug": "same", "applicationIds": []string{"app_source"}, "serverIds": []string{}})
 		state.Applications = append(state.Applications, domain.Object{"id": "app_source", "projectId": "project_source", "name": "API", "slug": "api", "sourceConfig": domain.Object{"provider": "git", "repositoryUrl": "https://example.test/source.git"}})
-		state.Routes = append(state.Routes, domain.Object{"id": "route_source", "projectId": "project_source", "applicationId": "app_source", "domainIds": []string{}})
 		return nil
 	}); err != nil {
 		t.Fatalf("seed source: %v", err)
@@ -241,9 +240,7 @@ func TestOverwriteRestorePreservesDestinationIDsAndUnselectedResources(t *testin
 	if application == nil || application["projectId"] != "project_target" || application["name"] != "API" {
 		t.Fatal("application conflict was not rewritten onto the local IDs")
 	}
-	if len(state.Routes) != 1 || state.Routes[0]["projectId"] != "project_target" || state.Routes[0]["applicationId"] != "app_target" {
-		t.Fatal("restored references were not rewritten")
-	}
+
 }
 
 func TestRewriteRestoreValueMapsTargetServersWithoutRewritingPlainStrings(t *testing.T) {
@@ -282,7 +279,6 @@ func TestRestorePlanReportsIDConflictAndOnlyRemapsInOverwriteMode(t *testing.T) 
 			Projects:                     []domain.Object{{"id": "project_same"}},
 			Applications:                 []domain.Object{},
 			ApplicationDeploymentConfigs: []domain.Object{},
-			Routes:                       []domain.Object{},
 			UploadFiles:                  []domain.BackupFileMetadata{},
 		},
 	}

@@ -64,22 +64,10 @@ func TestInstalledJenkinsFaultIsProbedWithoutApplicationReferences(t *testing.T)
 func TestInstalledTraefikFaultIsProbedWithoutApplicationReferences(t *testing.T) {
 	client, server, key := runtimeProbeSSH(t, func(command string) (string, uint32) {
 		switch {
-		case command == "docker info --format '{{json .Swarm}}'":
-			return `{"LocalNodeState":"active","ControlAvailable":true,"NodeID":"manager_node","Cluster":{"ID":"cluster"}}`, 0
-		case command == "docker node inspect 'manager_node' --format '{{.ManagerStatus.Addr}}'":
-			return "192.0.2.10:2377", 0
-		case command == "docker service ls --format '{{.Name}}'":
+		case command == "docker container ls -a --format '{{.Names}}'":
 			return "iquops-traefik", 0
-		case strings.HasPrefix(command, "docker service ls --filter "):
-			return "iquops-traefik|0/1", 0
-		case strings.Contains(command, "{{.Id}}|{{.Driver}}|{{.Scope}}"):
-			return "network|overlay|swarm", 0
-		case strings.HasPrefix(command, "docker network inspect "):
-			return "overlay|swarm", 0
-		case strings.Contains(command, "{{range .Spec.TaskTemplate.Networks}}"):
-			return "network", 0
-		case strings.HasPrefix(command, "docker service inspect -f "):
-			return "iquops|traefik_gateway|traefik:v3.7", 0
+		case command == "docker container inspect 'iquops-traefik'":
+			return `[{"Name":"/iquops-traefik","State":{"Running":false}}]`, 0
 		default:
 			t.Error("未预期的探测命令")
 			return "", 1

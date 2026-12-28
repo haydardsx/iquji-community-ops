@@ -17,19 +17,21 @@ type ApplicationServiceTarget struct {
 }
 
 type ApplicationServiceInput struct {
-	Network              string
-	Outputs              []domain.Object
-	Environment          map[string]map[string]string `json:"-"`
-	PreviousInputKeys    []string                     `json:"-"`
-	ApplicationID        string
-	Server               domain.Object
-	SSHKey               string
-	ClusterID            string
-	VerifyLegacyLocation bool
-	LegacyServiceIDs     []string
-	Services             []ApplicationServiceTarget
-	Servers              []domain.Object
-	LogSecrets           []string `json:"-"`
+	RuntimeKind              string
+	InactiveDockerContainers map[string]bool
+	Readiness                domain.Object
+	Ports                    []domain.Object
+	Network                  string
+	Outputs                  []domain.Object
+	Environment              map[string]map[string]string `json:"-"`
+	PreviousInputKeys        []string                     `json:"-"`
+	ApplicationID            string
+	Server                   domain.Object
+	SSHKey                   string
+	ClusterID                string
+	Services                 []ApplicationServiceTarget
+	Servers                  []domain.Object
+	LogSecrets               []string `json:"-"`
 }
 
 type ApplicationServiceTask struct {
@@ -49,12 +51,16 @@ type ApplicationServiceState struct {
 	DesiredReplicas  int                      `json:"desiredReplicas"`
 	RunningReplicas  int                      `json:"runningReplicas"`
 	UpdateState      string                   `json:"updateState,omitempty"`
+	HealthStatus     string                   `json:"healthStatus,omitempty"`
+	StartedAt        string                   `json:"startedAt,omitempty"`
 	Ports            []domain.Object          `json:"ports,omitempty"`
 	LogDriver        string                   `json:"logDriver,omitempty"`
+	Environment      []string                 `json:"-"`
 	Tasks            []ApplicationServiceTask `json:"tasks"`
 }
 
 type ApplicationRuntimeSnapshot struct {
+	RuntimeKind               string                    `json:"runtimeKind,omitempty"`
 	DeploymentManagerServerID string                    `json:"deploymentManagerServerId,omitempty"`
 	DeploymentClusterID       string                    `json:"deploymentClusterId,omitempty"`
 	Availability              string                    `json:"availability"`
@@ -101,11 +107,17 @@ func NewSystemApplicationRuntimeExecutor() *SystemApplicationRuntimeExecutor {
 }
 
 func (e *SystemApplicationRuntimeExecutor) Inspect(ctx context.Context, input ApplicationServiceInput) (ApplicationRuntimeSnapshot, error) {
+	if err := validateRuntimeKind(domain.Object{"runtimeKind": input.RuntimeKind}); err != nil {
+		return ApplicationRuntimeSnapshot{}, err
+	}
 	remote, err := e.dial(ctx, input)
 	if err != nil {
 		return ApplicationRuntimeSnapshot{}, err
 	}
 	defer func() { _ = remote.Close() }()
+	if configuredRuntimeKind(domain.Object{"runtimeKind": input.RuntimeKind}) == runtimeKindDocker {
+		return inspectDockerApplicationContainers(ctx, remote, input)
+	}
 	return inspectApplicationServices(ctx, remote, input)
 }
 
@@ -114,7 +126,7 @@ func inspectApplicationServices(ctx context.Context, remote applicationServiceRe
 }
 
 func inspectApplicationServicesMode(ctx context.Context, remote applicationServiceRemote, input ApplicationServiceInput, includeTasks bool) (ApplicationRuntimeSnapshot, error) {
-	snapshot := ApplicationRuntimeSnapshot{Availability: "available", Status: "not_deployed", CheckedAt: domain.Now(), Services: []ApplicationServiceState{}}
+	snapshot := ApplicationRuntimeSnapshot{RuntimeKind: runtimeKindSwarm, Availability: "available", Status: "not_deployed", CheckedAt: domain.Now(), Services: []ApplicationServiceState{}}
 	output, _, err := remote.Run(ctx, "docker info --format '{{json .Swarm}}'", 65536)
 	if err != nil {
 		return snapshot, errors.New("APPLICATION_SWARM_QUERY_FAILED")
@@ -138,9 +150,6 @@ func inspectApplicationServicesMode(ctx context.Context, remote applicationServi
 		return snapshot, errors.New("APPLICATION_SERVICES_QUERY_FAILED")
 	}
 	if strings.TrimSpace(ids) == "" {
-		if input.VerifyLegacyLocation {
-			return snapshot, errors.New("APPLICATION_RUNTIME_CHECK_REQUIRED")
-		}
 		snapshot.Availability = "not_deployed"
 		return snapshot, nil
 	}
@@ -152,18 +161,6 @@ func inspectApplicationServicesMode(ctx context.Context, remote applicationServi
 	var services []domain.Object
 	if json.Unmarshal([]byte(output), &services) != nil {
 		return snapshot, errors.New("APPLICATION_SERVICES_QUERY_FAILED")
-	}
-	if input.VerifyLegacyLocation && len(input.LegacyServiceIDs) > 0 {
-		proven := false
-		for _, service := range services {
-			if containsString(input.LegacyServiceIDs, stringValue(service["ID"])) {
-				proven = true
-				break
-			}
-		}
-		if !proven {
-			return snapshot, errors.New("APPLICATION_RUNTIME_CHECK_REQUIRED")
-		}
 	}
 	for _, service := range services {
 		state, err := inspectApplicationServiceMode(ctx, remote, input, service, includeTasks)
@@ -248,7 +245,7 @@ func applicationRuntimeStatus(services []ApplicationServiceState) string {
 	allStopped, allRunning := true, true
 	for _, service := range services {
 		allStopped = allStopped && service.DesiredReplicas == 0 && service.RunningReplicas == 0
-		allRunning = allRunning && service.DesiredReplicas > 0 && service.RunningReplicas == service.DesiredReplicas && service.UpdateState != "paused" && service.UpdateState != "rollback_paused"
+		allRunning = allRunning && service.DesiredReplicas > 0 && service.RunningReplicas == service.DesiredReplicas && service.UpdateState != "paused" && service.UpdateState != "rollback_paused" && service.HealthStatus != "unhealthy" && service.HealthStatus != "starting"
 	}
 	if allStopped {
 		return "stopped"

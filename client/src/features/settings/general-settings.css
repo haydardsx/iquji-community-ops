@@ -1,0 +1,132 @@
+.ops-general-settings {
+  --general-pill: color-mix(
+    in srgb,
+    var(--iquji-color-neutral-fill) 55%,
+    var(--iquji-color-surface-hover)
+  );
+  --general-connected: var(--ops-release-check, var(--iquji-color-positive-text));
+}
+
+.ops-general-settings .iquji-settings-row__control,
+.ops-general-settings .ops-settings-update-actions {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.ops-general-settings .ops-settings-update-actions {
+  max-width: 100%;
+}
+
+.ops-general-settings .ops-general-version,
+.ops-general-settings .ops-record-snippet {
+  padding-inline: 10px;
+  font: 400 12px / 1.5 var(--iquji-font-mono);
+  background: var(--general-pill);
+  color: color-mix(in srgb, var(--iquji-color-text) 66%, var(--iquji-color-muted));
+}
+
+.ops-general-settings .ops-general-version {
+  min-height: 28px;
+  border: none;
+  border-radius: var(--iquji-radius-sm);
+}
+
+.ops-general-settings .ops-record-snippet {
+  gap: 4px;
+  min-height: 30px;
+  max-width: min(390px, 100%);
+  padding-inline-end: 4px;
+  border: 1px solid color-mix(in srgb, var(--ops-color-line) 55%, transparent);
+  border-radius: var(--iquji-radius-control);
+}
+
+.ops-general-settings .ops-record-snippet[data-inline] > .ops-record-snippet__code {
+  font: inherit;
+}
+
+.ops-general-settings .ops-record-snippet__copy-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--iquji-radius-xs);
+}
+
+.ops-general-settings .ops-record-snippet__copy-btn:hover {
+  background: var(--ops-color-line);
+}
+
+.ops-general-settings .ops-record-snippet__copy-btn svg {
+  transform: scale(1.125);
+}
+
+.ops-general-service {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  gap: 9px;
+  color: var(--iquji-color-text);
+  font: 400 13.5px / 1.4 var(--iquji-font-mono);
+}
+
+.ops-general-settings .ops-general-status {
+  min-height: 26px;
+  gap: 6px;
+  padding: 0 9px;
+  border: none;
+  border-radius: var(--iquji-radius-pill);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.ops-general-status[data-tone="neutral"] {
+  color: var(--iquji-color-muted);
+  background: var(--general-pill);
+}
+
+.ops-general-status[data-tone="success"] {
+  color: var(--ops-release-text, var(--iquji-color-positive-text));
+  background: var(--ops-release-fill, var(--iquji-color-positive-fill));
+}
+
+.ops-general-service::before,
+.ops-general-status[data-tone="success"]::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--iquji-color-subtle) 72%, var(--iquji-color-surface));
+}
+
+.ops-general-service[data-tone="success"]::before,
+.ops-general-status[data-tone="success"]::before {
+  background: var(--general-connected);
+}
+
+.ops-general-service[data-tone="success"]::before {
+  box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--general-connected) 14%, transparent);
+}
+
+.ops-general-service[data-tone="danger"]::before {
+  background: var(--iquji-color-critical-text);
+}
+
+.ops-general-settings .iquji-settings-row__control .iquji-button {
+  min-height: 32px;
+  padding: 0 12px;
+  font-size: 13px;
+  font-weight: 500;
+  border-radius: var(--iquji-radius-control);
+}
+
+.ops-general-settings .iquji-settings-row__control .iquji-button--secondary {
+  color: var(--iquji-color-text);
+  background: var(--iquji-color-surface);
+  border-color: var(--iquji-color-border-strong);
+  box-shadow: var(--iquji-shadow-raised);
+}
+
+.ops-general-settings .iquji-settings-row__control .iquji-button--secondary:hover:enabled {
+  background: var(--iquji-color-canvas);
+  border-color: var(--iquji-color-control-hover-border);
+}

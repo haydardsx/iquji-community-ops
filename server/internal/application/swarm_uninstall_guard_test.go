@@ -17,8 +17,8 @@ func TestSwarmUninstallAllowsConfigurationOnlyServerReferences(t *testing.T) {
 		})}
 		state.ApplicationDeploymentConfigs = []domain.Object{{
 			"id": "config_one", "applicationId": "app_one", "gatewayServerId": "srv_independent",
-			"placement":    domain.Object{"eligibleServerIds": []string{"srv_independent"}},
-			"swarmRuntime": domain.Object{"services": []domain.Object{{"serverId": "srv_independent", "serviceName": "web"}}},
+
+			"services": []domain.Object{{"serverId": "srv_independent", "serviceName": "web"}},
 		}}
 		return nil
 	}); err != nil {
@@ -100,21 +100,6 @@ func TestSwarmUninstallStillBlocksRuntimeReferencesAndActiveTasks(t *testing.T) 
 			},
 			code: "SWARM_UNINSTALL_BLOCKED_ACTIVE_TASK",
 		},
-		{
-			name: "受管网关",
-			seed: func(state *domain.State) {
-				state.Servers[0]["health"].(domain.Object)["metrics"].(domain.Object)["traefik"] = true
-			},
-			code: "SWARM_UNINSTALL_BLOCKED_TRAEFIK",
-		},
-		{
-			name: "运行中的内网穿透",
-			seed: func(state *domain.State) {
-				state.FrpTunnels = []domain.FrpTunnel{{ID: "tunnel_one", Name: "公网入口", ServerID: "srv_target"}}
-				state.FrpTunnelRuns = []domain.FrpTunnelRun{{ID: "run_one", TunnelID: "tunnel_one", ServerID: "srv_target", Status: domain.FrpTunnelStatusRunning}}
-			},
-			code: "SWARM_UNINSTALL_BLOCKED_TUNNEL",
-		},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
 			runtime, store, ctx := newFrpRuntime(t)
@@ -194,5 +179,19 @@ func TestSwarmUninstallPostProbeErrorsAreNotReportedAsSuccess(t *testing.T) {
 	}
 	if err := verifySwarmUninstallProbe(domain.Object{"metrics": domain.Object{"swarm": false, "swarmStatus": "inactive", "swarmVerificationStatus": "not_joined"}}); err != nil {
 		t.Fatalf("明确返回 inactive 且成员身份清空应通过：%v", err)
+	}
+}
+
+func TestSwarmUninstallAllowsStandaloneFrpsAndGateway(t *testing.T) {
+	state := domain.EmptyState()
+	state.Servers = []domain.Object{readinessServer("srv_target", domain.Object{
+		"ssh": true, "docker": true, "swarm": true, "swarmRole": "manager", "swarmClusterId": "cluster_one",
+		"traefik": true, "frpsManagedPresent": true, "frps": true, "frpsStatus": "running",
+	})}
+	state.PluginInstances = []domain.Object{{"id": "frps", "serverId": "srv_target", "pluginId": "iquops-frps", "packageId": "iquops-frps@1.0.0", "status": "running"}}
+	state.FrpTunnels = []domain.FrpTunnel{{ID: "tunnel_one", Name: "公网入口", ServerID: "srv_target"}}
+	state.FrpTunnelRuns = []domain.FrpTunnelRun{{ID: "run_one", TunnelID: "tunnel_one", ServerID: "srv_target", Status: domain.FrpTunnelStatusRunning}}
+	if impact, err := swarmUninstallReferenceImpact(state, "srv_target", ""); err != nil || impact.Blocked() {
+		t.Fatal("独立 FRPS 容器和运行中的隧道不依赖 Swarm", err, impact)
 	}
 }

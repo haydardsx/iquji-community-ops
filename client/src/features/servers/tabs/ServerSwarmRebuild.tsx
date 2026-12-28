@@ -1,11 +1,11 @@
 import { IqujiAlert, IqujiButton } from "@iquji-community/web-component";
 import { IqujiConfirmDialog } from "@iquji-community/web-component/patterns";
-import { IqujiIcon } from "@iquji-community/web-icons";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import type { Server, ServerRuntimeMetrics } from "@/contracts/types";
 import { useI18n } from "@/shared/i18n";
 import { useConfirmedOperation } from "@/shared/operations/use-confirmed-operation";
+import { OpsIcon as IqujiIcon } from "@/shared/ui/ops-icon";
 import { rebuildSwarm } from "../api";
 import { getSwarmConnectionFacts, type SwarmConnectionMode } from "../swarm-connection";
 import { SwarmAddressFields, swarmAddressError } from "./SwarmAddressFields";

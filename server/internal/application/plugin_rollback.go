@@ -71,7 +71,7 @@ func rollbackPluginUpgrade(ctx context.Context, client *ssh.Client, in PluginExe
 	if err := remoteRun(rollbackCtx, client, pluginRestoreCommand(root, safeName(domain.NewID("snapshot")))); err != nil {
 		return errors.New("PLUGIN_ROLLBACK_FAILED")
 	}
-	if !strings.HasPrefix(in.Manifest.ID, "iquops-") {
+	if !in.builtin {
 		if err := writePluginHostPolicy(rollbackCtx, client, in, in.PreviousHostPolicy); err != nil {
 			return errors.New("PLUGIN_ROLLBACK_FAILED")
 		}
@@ -111,7 +111,7 @@ func pluginRestoreCommand(root, snapshot string) string {
 }
 
 func pluginPreservesStopped(in PluginExecutionInput) bool {
-	return in.Instance["status"] == "stopped" && (in.Action == "configure_plugin" || in.Action == "upgrade_plugin")
+	return (in.Instance["status"] == "stopped" || pluginRequiresApproval(in.Instance)) && (in.Action == "configure_plugin" || in.Action == "upgrade_plugin")
 }
 func keepPluginStopped(ctx context.Context, client *ssh.Client, in PluginExecutionInput) error {
 	_, _ = pluginRPC(ctx, client, in, "plugin.stop", domain.Object{})

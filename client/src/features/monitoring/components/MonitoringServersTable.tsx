@@ -2,20 +2,20 @@ import {
   IqujiBadge,
   IqujiButton,
   IqujiEmptyState,
-  IqujiIconButton,
   IqujiLoadingState,
 } from "@iquji-community/web-component";
 import {
   IqujiDataTable,
   type IqujiDataTableColumn,
 } from "@iquji-community/web-component/data-table";
-import { IqujiIcon } from "@iquji-community/web-icons";
 import { useNavigate } from "@tanstack/react-router";
-import { useCallback, useMemo, useState } from "react";
+import { useMemo } from "react";
 import { workspacePages } from "@/contracts/pages";
 import { getSwarmConnectionFacts } from "@/features/servers/swarm-connection";
 import { useI18n } from "@/shared/i18n";
 import { OperationActivityDot } from "@/shared/operations/activity";
+import { OpsIcon as IqujiIcon } from "@/shared/ui/ops-icon";
+import { RecordSnippet } from "@/shared/ui/record-snippet";
 import type { MonitoringServer } from "../api";
 import { agentStatusLabel, formatSampleTime, formatTimeAgo } from "../monitoring-utils";
 import { ResourceUsage } from "./ResourceUsage";
@@ -33,17 +33,6 @@ export function MonitoringServersTable({
 }) {
   const navigate = useNavigate();
   const { t, locale } = useI18n();
-  const [copiedHost, setCopiedHost] = useState<string | null>(null);
-
-  const handleCopyHost = useCallback(async (host: string) => {
-    try {
-      await navigator.clipboard.writeText(host);
-      setCopiedHost(host);
-      setTimeout(() => setCopiedHost(null), 2000);
-    } catch {
-      // 忽略剪贴板错误
-    }
-  }, []);
 
   const filteredData = useMemo(() => {
     return items.filter((item) => {
@@ -89,22 +78,13 @@ export function MonitoringServersTable({
                 <OperationActivityDot scope={{ serverId: row.original.serverId }} />
               </IqujiButton>
               {publicHost ? (
-                <div style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-                  <span className="ops-primary-title-cell__sub">{publicHost}</span>
-                  <IqujiIconButton
-                    compact
-                    variant="ghost"
-                    label={
-                      copiedHost === publicHost
-                        ? t("common.copied")
-                        : t("monitoring.copyHostAddress")
-                    }
-                    icon={
-                      <IqujiIcon decorative name={copiedHost === publicHost ? "check" : "copy"} />
-                    }
-                    onClick={() => handleCopyHost(publicHost)}
-                  />
-                </div>
+                <RecordSnippet
+                  inline
+                  alwaysCopy
+                  className="ops-primary-title-cell__sub"
+                  value={publicHost}
+                  label={t("monitoring.hostAddress")}
+                />
               ) : (
                 <span className="ops-primary-title-cell__sub">
                   {t("monitoring.unconfiguredExtAddress")}
@@ -167,15 +147,13 @@ export function MonitoringServersTable({
                 <IqujiBadge tone={tone}>{agentStatusLabel(row.original.agentStatus, t)}</IqujiBadge>
               </div>
               {version ? (
-                <span
-                  style={{
-                    fontFamily: "var(--iquji-font-mono, monospace)",
-                    fontSize: "var(--iquji-font-size-micro)",
-                    color: "var(--iquji-color-muted)",
-                  }}
-                >
-                  {version}
-                </span>
+                <RecordSnippet
+                  inline
+                  value={version}
+                  truncateLength={16}
+                  className="ops-muted"
+                  label={t("pluginRuntime.version")}
+                />
               ) : null}
             </div>
           );
@@ -237,7 +215,7 @@ export function MonitoringServersTable({
         },
       },
     ],
-    [copiedHost, handleCopyHost, navigate, locale, t],
+    [navigate, locale, t],
   );
 
   if (isLoading) {

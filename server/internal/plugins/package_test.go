@@ -11,7 +11,7 @@ import (
 )
 
 func testManifest() Manifest {
-	return Manifest{ID: "example-echo", Name: "回声", Version: "1.0.0", ProtocolVersion: 1, Image: "registry.example.com/echo@sha256:" + strings.Repeat("a", 64), Capabilities: []string{"echo"}, Permissions: []string{"echo"}, Dependencies: []Dependency{}, ConfigSchema: json.RawMessage(`{"type":"object","additionalProperties":false}`), Actions: []Action{{ID: "echo", Title: "回声", ControlID: "plugin.example-echo.echo", Permission: "echo", InputSchema: json.RawMessage(`{"type":"object","required":["message"],"properties":{"message":{"type":"string","maxLength":20}},"additionalProperties":false}`)}}, Frontend: "ui/index.html", Reversible: true}
+	return Manifest{ID: "example-echo", Name: "回声", Version: "1.0.0", ProtocolVersion: 1, Image: "registry.example.com/echo@sha256:" + strings.Repeat("a", 64), Capabilities: []string{"echo"}, EnvironmentRequirements: []EnvironmentRequirement{{Capability: "container.runtime"}, {Capability: "container.orchestration"}}, Permissions: []string{"echo"}, Dependencies: []Dependency{}, ConfigSchema: json.RawMessage(`{"type":"object","additionalProperties":false}`), Actions: []Action{{ID: "echo", Title: "回声", ControlID: "plugin.example-echo.echo", Permission: "echo", InputSchema: json.RawMessage(`{"type":"object","required":["message"],"properties":{"message":{"type":"string","maxLength":20}},"additionalProperties":false}`)}}, Frontend: "ui/index.html", Reversible: true}
 }
 func packageBytes(t *testing.T, extra string, symlink bool) []byte {
 	t.Helper()
@@ -110,8 +110,8 @@ func TestManifestRejectsRemoteSchemaAndUnfixedImage(t *testing.T) {
 
 func TestManifestHomeCardRequiresReadOnlyAction(t *testing.T) {
 	m := testManifest()
-	m.Permissions = append(m.Permissions, "status-read")
-	m.Actions = append(m.Actions, Action{ID: "status", Title: "状态", ControlID: "plugin.example-echo.status", Permission: "status-read", ReadOnly: true, InputSchema: json.RawMessage(`{"type":"object","additionalProperties":false}`)})
+	m.Permissions = append(m.Permissions, "summary-read")
+	m.Actions = append(m.Actions, Action{ID: "status", Title: "状态", ControlID: "plugin.example-echo.status", Permission: "summary-read", ReadOnly: true, InputSchema: json.RawMessage(`{"type":"object","additionalProperties":false}`)})
 	m.HomeCards = []HomeCard{{ID: "summary", Title: "摘要", DefaultSize: "medium", Action: "status"}}
 	if err := m.Validate(false); err != nil {
 		t.Fatal(err)
@@ -130,6 +130,18 @@ func TestManifestHomeCardRequiresReadOnlyAction(t *testing.T) {
 	if err := m.Validate(false); err == nil {
 		t.Fatal("首页卡片接受了非法尺寸")
 	}
+	m.HomeCards[0].DefaultSize = "medium"
+	for _, sizes := range [][]string{{}, {"small", "large"}, {"medium", "medium"}, {"medium", "wide"}} {
+		m.HomeCards[0].AllowedSizes = sizes
+		if err := m.Validate(false); err == nil {
+			t.Fatalf("首页卡片接受了无效尺寸列表: %v", sizes)
+		}
+	}
+	m.HomeCards[0].DefaultSize = "large"
+	m.HomeCards[0].AllowedSizes = []string{"large"}
+	if err := m.Validate(false); err != nil {
+		t.Fatal(err)
+	}
 }
 func TestPackageRejectsOversizeUncompressed(t *testing.T) {
 	var buffer bytes.Buffer
@@ -139,5 +151,27 @@ func TestPackageRejectsOversizeUncompressed(t *testing.T) {
 	_ = writer.Close()
 	if _, err := ReadPackage(&buffer); err == nil {
 		t.Fatal("解压大小限制未生效")
+	}
+}
+
+func TestHealthChecksAreIntrinsicOnlyForBundledStatus(t *testing.T) {
+	for _, m := range Builtins() {
+		if err := m.Validate(true); err != nil {
+			t.Fatal(m.ID, err)
+		}
+		for _, action := range m.Actions {
+			if m.AllowsAction(action, nil) != (action.ID == "status") {
+				t.Fatalf("%s 的动作 %s 权限边界错误", m.ID, action.ID)
+			}
+		}
+		m.Actions[0].ReadOnly = false
+		if m.Validate(true) == nil || m.AllowsAction(m.Actions[0], nil) {
+			t.Fatalf("%s 接受了未授权的写操作", m.ID)
+		}
+	}
+	m := testManifest()
+	m.Actions[0] = Action{ID: "status", Title: "状态", ReadOnly: true, ControlID: "plugin." + m.ID + ".status", InputSchema: m.ConfigSchema}
+	if m.Validate(false) == nil || m.AllowsAction(m.Actions[0], nil) {
+		t.Fatal("外部动作不能通过同名状态查询绕过授权")
 	}
 }

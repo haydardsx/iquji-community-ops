@@ -5,22 +5,23 @@ import {
   IqujiIconButton,
   IqujiPopover,
 } from "@iquji-community/web-component";
-import { IqujiIcon } from "@iquji-community/web-icons";
 import { type ReactNode, useState } from "react";
 import type { PluginInstance, PluginOperation } from "@/contracts/plugins";
 import type { ServerRuntimeMetrics } from "@/contracts/types";
-import { MonitoringAgentRebind } from "@/features/monitoring/MonitoringAgentRebind";
 import { useAutomationOpener } from "@/shared/desktop/automation-controls";
 import { useI18n } from "@/shared/i18n";
 import { OperationHistoryButton } from "@/shared/ui/operation-history";
-import { CertificateHandover } from "./CertificateHandover";
-import { pluginInstancePresentation } from "./plugin-instance-presentation";
+import { OpsIcon as IqujiIcon } from "@/shared/ui/ops-icon";
+import { RecordSnippet } from "@/shared/ui/record-snippet";
+import {
+  needsPluginAuthorization,
+  pluginInstancePresentation,
+} from "./plugin-instance-presentation";
 import { usePluginDetailBusy } from "./use-plugin-detail-busy";
 
 /** 实例标题与日常动作放在同一工具栏，技术事实和维护操作按需打开。 */
 export function PluginInstanceCard({
   instance,
-  serverName,
   title,
   heading,
   metrics,
@@ -32,9 +33,10 @@ export function PluginInstanceCard({
   onExtension,
   operationId,
   onBusyChange,
+  showConfigure = true,
+  toolbarActions,
 }: {
   instance: PluginInstance;
-  serverName: string;
   title: string;
   heading?: ReactNode;
   metrics?: ServerRuntimeMetrics;
@@ -46,31 +48,26 @@ export function PluginInstanceCard({
   onExtension: () => void;
   operationId?: string;
   onBusyChange?: (busy: boolean) => void;
+  showConfigure?: boolean;
+  toolbarActions?: ReactNode;
 }) {
   const { t, locale } = useI18n();
   const [more, setMore] = useState(false);
   const [technical, setTechnical] = useState(false);
-  const [maintenance, setMaintenance] = useState<"monitoring" | "certificate">();
   const technicalOpen = technical && !operationId;
-  usePluginDetailBusy(technicalOpen || Boolean(maintenance), onBusyChange);
+  usePluginDetailBusy(technicalOpen, onBusyChange);
+  const reauthorize = needsPluginAuthorization(instance);
   const presentation = pluginInstancePresentation(instance, metrics);
+  const monitoringNeedsEnable =
+    instance.pluginId === "iquops-health" &&
+    (instance.health?.runtimeKind !== "monitoring-agent" ||
+      instance.health.status === "unavailable" ||
+      instance.health.status === "stopped" ||
+      instance.health.agentStatus === "not_installed");
   const busy = ["installing", "upgrading", "starting", "stopping", "uninstalling"].includes(
     instance.status,
   );
-  const canHandover =
-    instance.pluginId === "iquops-cert" &&
-    !instance.canRetryInstall &&
-    instance.status === "running";
-  const openMaintenance = (kind: "monitoring" | "certificate") => {
-    setMore(false);
-    setMaintenance(kind);
-  };
-  useAutomationOpener(`plugin.maintenance/${instance.id}`, () => setMore(true), !maintenance);
-  useAutomationOpener(
-    `certificate.handover.preview/${instance.serverId}`,
-    () => openMaintenance("certificate"),
-    canHandover && !maintenance && !busy,
-  );
+  useAutomationOpener(`plugin.maintenance/${instance.id}`, () => setMore(true));
   const open = (action: PluginOperation["action"]) => {
     setMore(false);
     onOperation(action, instance);
@@ -86,15 +83,27 @@ export function PluginInstanceCard({
           <div className="ops-plugin-instance-detail__heading">{heading}</div>
         ) : !compactHeader ? (
           <div className="ops-plugin-instance-detail__heading">
-            <h2>{title}</h2>
+            <h2>
+              {title === instance.serverId ? (
+                <RecordSnippet inline value={instance.serverId} label={t("servers.title")} />
+              ) : (
+                title
+              )}
+            </h2>
             <IqujiBadge tone={presentation.tone}>{t(presentation.label)}</IqujiBadge>
           </div>
         ) : null}
         <div className="ops-plugin-instance-detail__actions">
-          {instance.canRetryInstall ||
-          instance.status !== "running" ||
-          (instance.pluginId === "iquops-health" &&
-            instance.health?.runtimeKind !== "monitoring-agent") ? (
+          {reauthorize ? (
+            <IqujiButton
+              compact
+              disabled={busy}
+              data-ops-guide-action="plugin.configure"
+              onClick={() => open("configure_plugin")}
+            >
+              {t("pluginWorkspace.reauthorize")}
+            </IqujiButton>
+          ) : instance.canRetryInstall || instance.status !== "running" || monitoringNeedsEnable ? (
             <IqujiButton
               compact
               disabled={busy}
@@ -102,24 +111,26 @@ export function PluginInstanceCard({
               onClick={() => open(instance.canRetryInstall ? "install_plugin" : "start_plugin")}
             >
               {t(
-                instance.canRetryInstall
-                  ? "plugins.retryInstall"
-                  : instance.pluginId === "iquops-health" &&
-                      instance.health?.runtimeKind !== "monitoring-agent"
-                    ? "pluginPurpose.adoptMonitoring"
+                instance.pluginId === "iquops-health"
+                  ? "pluginPurpose.enableMonitoring"
+                  : instance.canRetryInstall
+                    ? "plugins.retryInstall"
                     : "plugins.start_plugin",
               )}
             </IqujiButton>
           ) : null}
-          <IqujiIconButton
-            compact
-            variant="ghost"
-            label={t("pluginPurposeDetail.configure")}
-            icon={<IqujiIcon decorative name="sliders-horizontal" size={16} />}
-            disabled={busy}
-            data-ops-guide-action="plugin.configure"
-            onClick={() => open("configure_plugin")}
-          />
+          {toolbarActions}
+          {!reauthorize && showConfigure && (
+            <IqujiIconButton
+              compact
+              variant="ghost"
+              label={t("pluginPurposeDetail.configure")}
+              icon={<IqujiIcon decorative name="sliders-horizontal" size={16} />}
+              disabled={busy}
+              data-ops-guide-action="plugin.configure"
+              onClick={() => open("configure_plugin")}
+            />
+          )}
           <OperationHistoryButton
             iconOnly
             scope={{
@@ -128,7 +139,7 @@ export function PluginInstanceCard({
               instanceId: instance.id,
             }}
           />
-          {hasExtension ? (
+          {hasExtension && !reauthorize ? (
             <IqujiButton
               compact
               variant="secondary"
@@ -168,38 +179,10 @@ export function PluginInstanceCard({
               >
                 {t("pluginPurposeDetail.technical")}
               </IqujiButton>
-              {instance.pluginId === "iquops-health" ? (
-                <IqujiButton
-                  compact
-                  variant="ghost"
-                  disabled={busy}
-                  data-ops-guide-action="monitoring.rebind"
-                  data-ops-guide-server={instance.serverId}
-                  data-ops-guide-instance={instance.id}
-                  onClick={() => openMaintenance("monitoring")}
-                >
-                  {t("monitoringRebind.title")}
-                </IqujiButton>
-              ) : null}
-              {instance.pluginId === "iquops-cert" ? (
-                <IqujiButton
-                  compact
-                  variant="ghost"
-                  disabled={busy || !canHandover}
-                  title={!canHandover ? t("certificateHandover.startInstance") : undefined}
-                  data-ops-guide-action="certificate.handover.preview"
-                  data-ops-guide-open={`certificate.handover.preview/${instance.serverId}`}
-                  data-ops-guide-server={instance.serverId}
-                  data-ops-guide-instance={instance.id}
-                  onClick={() => openMaintenance("certificate")}
-                >
-                  {t("certificateHandover.title")}
-                </IqujiButton>
-              ) : null}
               <IqujiButton
                 compact
                 variant="ghost"
-                disabled={busy || !canUpgrade}
+                disabled={busy || reauthorize || !canUpgrade}
                 data-ops-guide-action="plugin.upgrade"
                 onClick={() => open("upgrade_plugin")}
               >
@@ -229,18 +212,6 @@ export function PluginInstanceCard({
           </IqujiPopover>
         </div>
       </header>
-      {maintenance === "monitoring" ? (
-        <MonitoringAgentRebind
-          serverId={instance.serverId}
-          onClose={() => setMaintenance(undefined)}
-        />
-      ) : maintenance === "certificate" ? (
-        <CertificateHandover
-          instance={instance}
-          serverName={serverName}
-          onClose={() => setMaintenance(undefined)}
-        />
-      ) : null}
       <IqujiDialog
         open={technicalOpen}
         onOpenChange={setTechnical}
@@ -265,12 +236,23 @@ export function PluginInstanceCard({
           <dl className="ops-plugin-detail-facts">
             <div>
               <dt>{t("pluginPurposeDetail.version")}</dt>
-              <dd>v{instance.version}</dd>
+              <dd>
+                v
+                <RecordSnippet
+                  inline
+                  value={instance.version}
+                  label={t("pluginPurposeDetail.version")}
+                />
+              </dd>
             </div>
             <div>
               <dt>{t("pluginPurposeDetail.instanceId")}</dt>
               <dd>
-                <code>{instance.id}</code>
+                <RecordSnippet
+                  inline
+                  value={instance.id}
+                  label={t("pluginPurposeDetail.instanceId")}
+                />
               </dd>
             </div>
             <div>
@@ -299,7 +281,11 @@ export function PluginInstanceCard({
                   <div>
                     <dt>{t("pluginPurposeDetail.driverImage")}</dt>
                     <dd>
-                      <code>{metrics.traefikImage}</code>
+                      <RecordSnippet
+                        inline
+                        value={metrics.traefikImage}
+                        label={t("pluginPurposeDetail.driverImage")}
+                      />
                     </dd>
                   </div>
                 ) : null}

@@ -41,13 +41,12 @@ export function createApplicationFormSchema(t?: (key: string, params?: any) => s
     serviceName: z
       .string()
       .trim()
-      .min(1, t ? t("projects.valServiceNameRequired") : "请填写 Swarm 服务名称"),
+      .min(1, t ? t("projects.valServiceNameRequired") : "请填写服务名称"),
     serverId: z.string(),
     replicas: z
       .number()
       .int()
       .min(1, t ? t("projects.valReplicasMin") : "副本数至少为 1"),
-    publishedPort: z.number().int().min(0).max(65535).optional(),
   });
   const variable = z.object({
     id: z.string().optional(),
@@ -97,40 +96,34 @@ export function createApplicationFormSchema(t?: (key: string, params?: any) => s
       initializeCommand: argumentList,
       buildServerId: z.string(),
       deploymentManagerServerId: z.string(),
-      gatewayServerId: z.string(),
-      eligibleServerIds: z.array(z.string()),
-      containerPort: z
-        .number()
-        .int()
-        .min(1, t ? t("projects.valPortMin") : "端口至少为 1")
-        .max(65535, t ? t("projects.valPortMax") : "端口不能大于 65535")
-        .optional(),
-      publishedPort: z.number().int().min(0).max(65535).optional(),
       overlayNetwork: z.string(),
       services: z.array(service),
       variables: z.array(variable),
       outputs: z.array(outputSchema.extend({ key: localizedVariableKey(t) })),
     })
     .superRefine((value, ctx) => {
-      if (value.releaseStrategy === "continuous") {
-        if (!value.readinessPath?.startsWith("/") || value.readinessPath.startsWith("//"))
-          ctx.addIssue({
-            code: "custom",
-            path: ["readinessPath"],
-            message: "请填写以 / 开头的业务就绪检查路径",
-          });
-        if (!value.coexistenceConfirmed)
-          ctx.addIssue({
-            code: "custom",
-            path: ["coexistenceConfirmed"],
-            message: "请确认新旧版本与数据迁移兼容",
-          });
+      const path = value.readinessPath?.trim();
+      if (
+        (path || value.releaseStrategy === "continuous") &&
+        (!path?.startsWith("/") || path.startsWith("//") || /[\s#]/.test(path))
+      ) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["readinessPath"],
+          message: t?.("projects.healthPathInvalid") ?? "请填写以 / 开头的 HTTP 路径。",
+        });
       }
-      if (value.readinessPath && !/^[23]\d{2}(\s*,\s*[23]\d{2})*$/.test(value.readinessCodes ?? ""))
+      if (value.releaseStrategy === "continuous" && !value.coexistenceConfirmed)
+        ctx.addIssue({
+          code: "custom",
+          path: ["coexistenceConfirmed"],
+          message: t?.("projects.confirmMigration") ?? "请确认新旧版本可并存。",
+        });
+      if (path && !/^[23]\d{2}(\s*,\s*[23]\d{2})*$/.test(value.readinessCodes?.trim() ?? ""))
         ctx.addIssue({
           code: "custom",
           path: ["readinessCodes"],
-          message: "请填写 200–399 状态码，以逗号分隔",
+          message: t?.("projects.healthStatusInvalid") ?? "请填写 200–399 状态码，以逗号分隔。",
         });
       if (value.source.provider === "git" && value.registry.mode === "enabled") {
         if (!value.registry.repository)
@@ -298,94 +291,155 @@ export function flattenEnvironmentVariables(
 export function formValues(config: ApplicationDeploymentConfig): ApplicationForm {
   const source = config.sourceConfig;
   return {
-    source: sourceFormValues(source),
+    source: {
+      ...sourceFormValues(source),
+      ...(!source && config.sourceKind ? { provider: config.sourceKind } : {}),
+    },
     registry: registryFormValues(config.deliveryConfig?.registrySync),
-    ports: config.swarmRuntime?.ports ?? [],
-    volumes: config.swarmRuntime?.volumes ?? [],
-    command: commandDraft(config.swarmRuntime?.command, config.swarmRuntime?.shellEntrypoint),
-    healthCommand: commandDraft(config.swarmRuntime?.healthCommand),
-    releaseStrategy: config.swarmRuntime?.releaseStrategy ?? "maintenance",
-    readinessPath: config.swarmRuntime?.readiness?.path ?? "",
-    readinessCodes: config.swarmRuntime?.readiness?.statusCodes.join(",") ?? "200",
-    coexistenceConfirmed: config.swarmRuntime?.coexistenceConfirmed ?? false,
-    logCommand: commandDraft(config.swarmRuntime?.logCommand),
-    initializeCommand: commandDraft(config.swarmRuntime?.initializeCommand),
+    ports: config.containerConfig?.ports ?? [],
+    volumes: config.containerConfig?.volumes ?? [],
+    command: commandDraft(config.containerConfig?.command, config.containerConfig?.shellEntrypoint),
+    healthCommand: commandDraft(config.containerConfig?.healthCommand),
+    releaseStrategy: config.releaseStrategy ?? "maintenance",
+    readinessPath: config.readiness?.path ?? "",
+    readinessCodes: config.readiness?.statusCodes.join(",") ?? "200",
+    coexistenceConfirmed: config.coexistenceConfirmed ?? false,
+    logCommand: commandDraft(config.containerConfig?.logCommand),
+    initializeCommand: commandDraft(config.containerConfig?.initializeCommand),
     buildServerId: config.buildServerId ?? "",
-    deploymentManagerServerId: config.deploymentManagerServerId ?? "",
-    gatewayServerId: config.gatewayServerId ?? "",
-    eligibleServerIds: config.placement?.eligibleServerIds ?? [],
-    containerPort:
-      config.swarmRuntime?.containerPort ??
-      (config.swarmRuntime?.ports && config.swarmRuntime?.publishedPort === undefined
-        ? undefined
-        : 80),
-    publishedPort: config.swarmRuntime?.publishedPort,
+    deploymentManagerServerId: config.services?.some(
+      (item) => item.serverId === config.deploymentManagerServerId,
+    )
+      ? (config.deploymentManagerServerId ?? "")
+      : "",
     overlayNetwork: config.swarmRuntime?.overlayNetwork ?? "",
-    services: (config.swarmRuntime?.services ?? []).map((item) => ({
+    services: (config.services ?? []).map((item) => ({
       slotKey: item.slotKey,
       serviceName: item.serviceName,
       serverId: item.serverId ?? "",
-      replicas: item.replicas ?? 1,
-      publishedPort: item.publishedPort,
+      replicas: config.swarmRuntime?.replicas?.[item.slotKey] ?? 1,
     })),
     variables: groupEnvironmentVariables(config.environmentVariables),
     outputs: config.outputVariables ?? [],
   };
 }
+function containerPayload(value: ApplicationForm) {
+  const { argv, shellEntrypoint } = commandValue(value.command);
+  const command = (draft: typeof value.command) => {
+    const { argv } = commandValue(draft);
+    return argv.length ? argv : undefined;
+  };
+  return {
+    ports: value.ports.map(({ publishedPort: _publishedPort, ...port }) => port),
+    volumes: value.volumes,
+    command: argv.length ? argv : undefined,
+    shellEntrypoint,
+    healthCommand: command(value.healthCommand),
+    logCommand: command(value.logCommand),
+    initializeCommand: command(value.initializeCommand),
+  };
+}
+
+function swarmPayload(value: ApplicationForm, baseline: ApplicationDeploymentConfig) {
+  return {
+    ...baseline.swarmRuntime,
+    replicas: Object.fromEntries(value.services.map((item) => [item.slotKey, item.replicas])),
+    overlayNetwork: value.overlayNetwork.trim(),
+  };
+}
+
+/** 各编辑区只提交自己管理的内容。尚未填写的来源详情不影响容器和变量的保存。 */
+export function deploymentSectionPayload(
+  patch: Partial<ApplicationForm>,
+  baseline: ApplicationDeploymentConfig,
+): ApplicationDeploymentConfig {
+  const values = { ...formValues(baseline), ...patch };
+  if (patch.source) {
+    const sourceConfig = sourcePayload(patch.source);
+    return {
+      sourceConfig,
+      ...(patch.source.provider === "git" && {
+        buildServerId: values.buildServerId,
+        deliveryConfig: {
+          ...baseline.deliveryConfig,
+          registrySync: registryPayload(values.registry),
+        },
+      }),
+    };
+  }
+  if (patch.variables || patch.outputs) {
+    return {
+      environmentVariables: flattenEnvironmentVariables(values.variables, values.services),
+      outputVariables: values.outputs,
+    };
+  }
+  if (patch.readinessPath !== undefined || patch.readinessCodes !== undefined) {
+    const path = values.readinessPath?.trim();
+    return {
+      readiness: path
+        ? {
+            path,
+            statusCodes: [...new Set((values.readinessCodes ?? "200").split(",").map(Number))],
+          }
+        : null,
+    };
+  }
+  if (patch.releaseStrategy !== undefined) {
+    return {
+      releaseStrategy: values.releaseStrategy,
+      coexistenceConfirmed:
+        values.releaseStrategy === "continuous" && !!values.coexistenceConfirmed,
+    };
+  }
+  if (patch.deploymentManagerServerId !== undefined || patch.overlayNetwork !== undefined) {
+    return {
+      deploymentManagerServerId: values.deploymentManagerServerId,
+      swarmRuntime: swarmPayload(values, baseline),
+    };
+  }
+  if (patch.services)
+    return {
+      services: patch.services.map(({ slotKey, serviceName, serverId }) => ({
+        slotKey,
+        serviceName: serviceName.trim(),
+        serverId,
+      })),
+    };
+  return { containerConfig: containerPayload(values) };
+}
+
 export function configPayload(
   value: ApplicationForm,
   baseline: ApplicationDeploymentConfig = {},
 ): ApplicationDeploymentConfig {
-  const { argv: startup, shellEntrypoint } = commandValue(value.command);
-  const health = commandValue(value.healthCommand).argv;
-  const logQuery = commandValue(value.logCommand).argv;
-  const initialize = commandValue(value.initializeCommand).argv;
-  const {
-    stackName: _removedStackName,
-    publishedPort: _publishedPort,
-    ...runtime
-  } = (baseline.swarmRuntime ?? {}) as NonNullable<ApplicationDeploymentConfig["swarmRuntime"]> & {
-    stackName?: unknown;
-  };
   return {
-    sourceConfig: sourcePayload(value.source),
-    ...(value.source.provider === "git" && {
-      deliveryConfig: {
-        ...baseline.deliveryConfig,
-        registrySync: registryPayload(value.registry),
+    sourceKind: value.source.provider,
+    runtimeKind: baseline.runtimeKind,
+    ...deploymentSectionPayload(
+      { source: value.source, registry: value.registry, buildServerId: value.buildServerId },
+      baseline,
+    ),
+    ...deploymentSectionPayload({ services: value.services }, baseline),
+    ...deploymentSectionPayload({ variables: value.variables, outputs: value.outputs }, baseline),
+    containerConfig: containerPayload(value),
+    ...deploymentSectionPayload(
+      {
+        releaseStrategy: value.releaseStrategy ?? "maintenance",
+        coexistenceConfirmed: value.coexistenceConfirmed,
       },
+      baseline,
+    ),
+    ...deploymentSectionPayload(
+      { readinessPath: value.readinessPath ?? "", readinessCodes: value.readinessCodes },
+      baseline,
+    ),
+    ...(baseline.runtimeKind === "swarm" && {
+      deploymentManagerServerId: value.deploymentManagerServerId,
+      swarmRuntime: swarmPayload(value, baseline),
     }),
-    buildServerId: value.source.provider === "git" ? value.buildServerId : "",
-    deploymentManagerServerId: value.deploymentManagerServerId,
-    placement: { eligibleServerIds: value.eligibleServerIds },
-    swarmRuntime: {
-      ...runtime,
-      ports: value.ports.map(({ publishedPort: _publishedPort, ...port }) => port),
-      volumes: value.volumes,
-      command: startup.length ? startup : undefined,
-      shellEntrypoint,
-      healthCommand: health.length ? health : undefined,
-      releaseStrategy: value.releaseStrategy ?? "maintenance",
-      readiness: value.readinessPath
-        ? {
-            path: value.readinessPath,
-            statusCodes: (value.readinessCodes ?? "200").split(",").map(Number),
-          }
-        : undefined,
-      coexistenceConfirmed: value.coexistenceConfirmed ?? false,
-      logCommand: logQuery.length ? logQuery : undefined,
-      initializeCommand: initialize.length ? initialize : undefined,
-      containerPort: value.ports.length ? undefined : value.containerPort,
-      overlayNetwork: value.overlayNetwork.trim(),
-      services: value.services.map(({ publishedPort: _publishedPort, ...item }) => ({
-        ...item,
-        serverId: item.serverId || undefined,
-      })),
-    },
-    environmentVariables: flattenEnvironmentVariables(value.variables, value.services),
-    outputVariables: value.outputs,
   };
 }
+
 export function stateLabel(status?: string, t?: (key: any) => string) {
   if (t && status) {
     const key = `state.${status}`;

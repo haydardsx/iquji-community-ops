@@ -1,0 +1,67 @@
+.ops-server-instance {
+  display: grid;
+  gap: 16px;
+  padding: 16px 18px;
+  min-width: 0;
+  background: var(--iquji-color-surface);
+  border: 1px solid var(--iquji-color-border);
+  border-radius: var(--iquji-radius-panel);
+  container-type: inline-size;
+}
+.ops-server-instance > header,
+.ops-server-instance__name {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.ops-server-instance > header {
+  justify-content: space-between;
+}
+.ops-server-instance__actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.ops-server-instance__name > svg {
+  color: var(--iquji-color-accent);
+}
+.ops-server-instance h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.ops-server-instance > dl {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--iquji-color-border);
+}
+.ops-server-instance dt,
+.ops-server-instance p {
+  color: var(--iquji-color-muted);
+  font-size: 12px;
+  line-height: 1.55;
+  margin: 0;
+}
+.ops-server-instance dd {
+  font-weight: 500;
+  font-size: 14px;
+  margin: 3px 0 0;
+  overflow-wrap: anywhere;
+}
+@container (max-width: 470px) {
+  .ops-server-instance > dl {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .ops-server-instance > dl > div {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+  }
+}

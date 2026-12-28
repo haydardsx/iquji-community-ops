@@ -1,9 +1,9 @@
 import { IqujiField, IqujiInput, IqujiSelect } from "@iquji-community/web-component";
-import { IqujiIcon } from "@iquji-community/web-icons";
 import { useFieldArray } from "react-hook-form";
 import type { AvailableOutput, SecretAsset } from "@/contracts/types";
 import { useI18n } from "@/shared/i18n";
 import { FieldHelp, FieldWithHelp } from "@/shared/ui/field-help";
+import { OpsIcon as IqujiIcon } from "@/shared/ui/ops-icon";
 import type { ConfigFormProps } from "./ApplicationFields";
 import {
   ApplicationVariableTable,

@@ -51,7 +51,7 @@ func TestApplicationLogsReadActualStdoutAndStderrWithoutManualConfiguration(t *t
 				}
 				return "2026-01-01T00:00:02.000000000Z stderr 应用请求失败\n2026-01-01T00:00:01.123456789Z stdout 应用已启动", false, nil
 			})
-			result, err := executor.Logs(context.Background(), ApplicationServiceInput{ApplicationID: "app_one", ClusterID: "cluster_one"}, "web")
+			result, err := executor.Logs(context.Background(), ApplicationServiceInput{RuntimeKind: runtimeKindSwarm, ApplicationID: "app_one", ClusterID: "cluster_one"}, "web")
 			if err != nil || result.Availability != "available" || result.Truncated || len(result.Items) != 2 {
 				t.Fatal("真实应用输出读取失败")
 			}
@@ -81,14 +81,14 @@ func TestApplicationLogsKeepOwnershipDriverAndReadErrorsDistinct(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			executor := applicationLogTestExecutor(t, test.driver, test.owner, test.app, func(context.Context, string, int) (string, bool, error) { return test.output, false, test.readErr })
-			result, err := executor.Logs(context.Background(), ApplicationServiceInput{ApplicationID: "app_one", ClusterID: "cluster_one"}, test.slot)
+			result, err := executor.Logs(context.Background(), ApplicationServiceInput{RuntimeKind: runtimeKindSwarm, ApplicationID: "app_one", ClusterID: "cluster_one"}, test.slot)
 			if err == nil || err.Error() != test.code || len(result.Items) != 0 {
 				t.Fatal("错误被混成空成功或泄露诊断")
 			}
 		})
 	}
 	executor := applicationLogTestExecutor(t, "json-file", "iquops", "app_one", func(context.Context, string, int) (string, bool, error) { return "", false, nil })
-	result, err := executor.Logs(context.Background(), ApplicationServiceInput{ApplicationID: "app_one"}, "web")
+	result, err := executor.Logs(context.Background(), ApplicationServiceInput{RuntimeKind: runtimeKindSwarm, ApplicationID: "app_one"}, "web")
 	if err != nil || result.Availability != "available" || len(result.Items) != 0 || result.Truncated {
 		t.Fatal("真实零输出不能伪装成错误")
 	}
@@ -127,7 +127,7 @@ func TestApplicationLogReadStopsOnCancellation(t *testing.T) {
 		<-ctx.Done()
 		return "", false, ctx.Err()
 	})
-	if _, err := executor.Logs(ctx, ApplicationServiceInput{ApplicationID: "app_one"}, "web"); err == nil || err.Error() != "APPLICATION_LOG_READ_FAILED" {
+	if _, err := executor.Logs(ctx, ApplicationServiceInput{RuntimeKind: runtimeKindSwarm, ApplicationID: "app_one"}, "web"); err == nil || err.Error() != "APPLICATION_LOG_READ_FAILED" {
 		t.Fatalf("取消读取被当作空成功: %v", err)
 	}
 }
@@ -138,7 +138,7 @@ func TestApplicationLogResponseAlsoBoundsJSONEscapingAndMetadata(t *testing.T) {
 			executor := applicationLogTestExecutor(t, "json-file", "iquops", "app_one", func(context.Context, string, int) (string, bool, error) {
 				return "2026-01-01T00:00:00Z " + test.content, true, nil
 			})
-			result, err := executor.Logs(context.Background(), ApplicationServiceInput{ApplicationID: "app_one"}, "web")
+			result, err := executor.Logs(context.Background(), ApplicationServiceInput{RuntimeKind: runtimeKindSwarm, ApplicationID: "app_one"}, "web")
 			var encoded bytes.Buffer
 			encodeErr := json.NewEncoder(&encoded).Encode(result)
 			if err != nil || encodeErr != nil || !result.Truncated || len(result.Items) != 1 || encoded.Len() > applicationLogMaxBytes {
@@ -159,7 +159,7 @@ func TestApplicationLogServiceRedactsCurrentAndHistoricalSecretsAndExcludesOpera
 	if err := store.MutateState(ctx, func(state *domain.State) error {
 		state.Servers[0]["health"] = domain.Object{"metrics": domain.Object{"jenkins": false, "jenkinsStatus": "unavailable", "jenkinsBundleVersion": "v8-jenkins-2.568.1"}}
 		state.Applications = []domain.Object{{"id": "app_one"}}
-		state.ApplicationDeploymentConfigs = []domain.Object{{"applicationId": "app_one", "deploymentManagerServerId": "srv_gateway", "runtimeLogConfig": domain.Object{"enabled": false}, "environmentVariables": []domain.Object{{"key": "VALUE", "valueSource": "secret_ref", "scope": "global", "secretRef": "secret_current"}}}}
+		state.ApplicationDeploymentConfigs = []domain.Object{{"applicationId": "app_one", "runtimeKind": "swarm", "deploymentManagerServerId": "srv_gateway", "runtimeLogConfig": domain.Object{"enabled": false}, "environmentVariables": []domain.Object{{"key": "VALUE", "valueSource": "secret_ref", "scope": "global", "secretRef": "secret_current"}}}}
 		state.ReleasePlans = []domain.Object{{"applicationId": "app_one", "configSnapshot": []domain.Object{{"key": "VALUE", "valueSource": "secret_ref", "scope": "service", "serviceSlotKey": "web", "secretRef": "secret_previous"}}}}
 		state.RuntimeLogs = []domain.RuntimeLog{{ID: "operation_only", TargetKind: "application", TargetID: "app_one", Message: "操作阶段不应成为应用运行输出"}}
 		return nil
@@ -195,7 +195,7 @@ func TestApplicationLogsFailClosedWhenCurrentOrHistoricalRedactionMaterialIsMiss
 			seedFrpServer(t, ctx, store, true)
 			if err := store.MutateState(ctx, func(state *domain.State) error {
 				state.Applications = []domain.Object{{"id": "app_one"}}
-				config := domain.Object{"applicationId": "app_one", "deploymentManagerServerId": "srv_gateway"}
+				config := domain.Object{"runtimeKind": "swarm", "applicationId": "app_one", "deploymentManagerServerId": "srv_gateway"}
 				variable := domain.Object{"key": "VALUE", "valueSource": "secret_ref", "scope": "global", "secretRef": "secret_missing"}
 				if historical {
 					state.ReleasePlans = []domain.Object{{"applicationId": "app_one", "configSnapshot": []domain.Object{variable}}}

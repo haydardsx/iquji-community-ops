@@ -1,0 +1,79 @@
+.ops-record-snippet-tip,
+.ops-record-snippet {
+  align-items: center;
+  display: inline-flex;
+  flex-wrap: nowrap;
+  max-width: 100%;
+  min-width: 0;
+  vertical-align: middle;
+}
+
+.ops-record-snippet {
+  box-sizing: border-box;
+  gap: var(--iquji-space-1);
+}
+
+.ops-record-snippet:not([data-inline]) {
+  background: var(--iquji-color-surface-muted);
+  border: 1px solid var(--iquji-color-border);
+  border-radius: var(--iquji-radius-control);
+  color: var(--iquji-color-muted);
+  min-height: 26px;
+  padding: 0 4px 0 8px;
+}
+
+.ops-record-snippet > .ops-record-snippet__code {
+  color: inherit;
+  font-family: var(--iquji-font-mono);
+  font-size: var(--iquji-font-size-micro);
+  line-height: var(--iquji-line-height-caption);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ops-record-snippet[data-inline] > .ops-record-snippet__code {
+  font-size: var(--iquji-font-size-caption);
+}
+
+.ops-record-snippet__code:has(> span) {
+  display: flex;
+}
+
+.ops-record-snippet__code > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ops-record-snippet__code > span:last-child {
+  flex: none;
+}
+
+.ops-record-snippet-tip > [role="tooltip"] {
+  box-sizing: border-box;
+  font-family: var(--iquji-font-mono);
+  font-weight: var(--iquji-font-weight-regular);
+  max-width: min(32rem, 100vw - 24px);
+  overflow-wrap: anywhere;
+  text-align: start;
+  white-space: pre-wrap;
+}
+
+/* 未打开的提示不能撑宽表格或弹窗的滚动区域。 */
+@supports selector(:popover-open) {
+  .ops-record-snippet-tip > [role="tooltip"]:not(:popover-open) {
+    display: none;
+  }
+}
+
+.ops-record-snippet-tip.iquji-tooltip > [role="tooltip"][popover]:popover-open {
+  border: none;
+  inset: auto;
+  margin: 0;
+  opacity: 1;
+  position: fixed;
+  transform: none;
+  transition: none;
+  visibility: visible;
+}

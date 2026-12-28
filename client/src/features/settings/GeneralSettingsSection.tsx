@@ -2,7 +2,6 @@ import {
   IqujiBadge,
   IqujiButton,
   IqujiDiagnosticBanner,
-  IqujiIconButton,
   IqujiLoadingState,
 } from "@iquji-community/web-component";
 import {
@@ -11,57 +10,25 @@ import {
   IqujiSettingsRow,
   IqujiSettingsSection,
 } from "@iquji-community/web-component/patterns";
-import { IqujiIcon } from "@iquji-community/web-icons";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
 import { errorMessage, fetchJson } from "@/shared/api/client";
 import { useI18n } from "@/shared/i18n";
+import { RecordSnippet } from "@/shared/ui/record-snippet";
 import { fetchLocalConfig } from "./api";
 import { ReleaseUpdateRow } from "./ReleaseUpdateRow";
+import { SettingsPageTitle } from "./SettingsPageTitle";
+import "./general-settings.css";
 
-/** 控制面信息行内可复制值展示组件 */
-function CopyableSettingValue({
-  label,
-  value,
-  multiline = false,
-}: {
-  label: string;
-  value: string;
-  multiline?: boolean;
-}) {
-  const { t } = useI18n();
-  const [copied, setCopied] = useState(false);
-
-  const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    } catch {
-      // 忽略剪贴板不可用异常
-    }
-  };
-
+function ConfigValueRow({ label, value }: { label: string; value: string }) {
   return (
-    <div className={`ops-settings-value-copy ${multiline ? "is-multiline" : ""}`}>
-      <code className="ops-settings-value-code" title={value}>
-        {value}
-      </code>
-      <IqujiIconButton
-        aria-label={copied ? t("common.copied") : t("common.copyTarget", { target: label })}
-        compact
-        icon={<IqujiIcon decorative name={copied ? "check" : "copy"} size={13} />}
-        label={copied ? t("common.copied") : t("common.copyTarget", { target: label })}
-        onClick={() => void handleCopy()}
-        variant="ghost"
-      />
-    </div>
+    <IqujiSettingsRow
+      label={label}
+      control={<RecordSnippet inline alwaysCopy truncateLength={44} label={label} value={value} />}
+    />
   );
 }
 
-/**
- * 设置 → 通用设置（控制面信息与本地服务状态）
- */
+/** 通用设置展示当前控制面的配置和本地服务状态。 */
 export function GeneralSettingsSection() {
   const { t } = useI18n();
   const configQuery = useQuery({ queryKey: ["local-config"], queryFn: fetchLocalConfig });
@@ -79,10 +46,21 @@ export function GeneralSettingsSection() {
     publicBaseUrl !== `http://${endpoint}` &&
     publicBaseUrl !== `https://${endpoint}`;
 
-  const serverTone = healthQuery.data?.ok ? "success" : healthQuery.isError ? "danger" : "neutral";
+  const serverTone = healthQuery.isError ? "danger" : healthQuery.data?.ok ? "success" : "neutral";
 
   return (
-    <IqujiSettingsContent description={t("settings.generalDesc")} title={t("settings.general")}>
+    <IqujiSettingsContent
+      className="ops-settings-reference ops-general-settings"
+      description={t("settings.generalDesc")}
+      title={
+        <SettingsPageTitle
+          root={t("settings.breadcrumbRoot")}
+          group={t("settings.breadcrumbPreferences")}
+          page={t("settings.breadcrumbGeneral")}
+          title={t("settings.general")}
+        />
+      }
+    >
       <IqujiSettingsSection title={t("settings.controlPlaneGroup")}>
         {configQuery.isError ? (
           <div className="ops-settings-banner-slot">
@@ -105,40 +83,19 @@ export function GeneralSettingsSection() {
           <>
             <IqujiSettingsRow
               control={
-                <IqujiBadge className="ops-font-mono" tone="neutral">
+                <IqujiBadge className="ops-general-version" tone="neutral">
                   iQuji Ops {config.version}
                 </IqujiBadge>
               }
               label={t("settings.activeVersion")}
             />
-            <IqujiSettingsRow
-              control={
-                <CopyableSettingValue label={t("settings.activeEndpoint")} value={endpoint} />
-              }
-              label={t("settings.activeEndpoint")}
-            />
+            <ConfigValueRow label={t("settings.activeEndpoint")} value={endpoint} />
             {showExternalUrl ? (
-              <IqujiSettingsRow
-                control={
-                  <CopyableSettingValue
-                    label={t("settings.publicBaseUrl")}
-                    multiline
-                    value={publicBaseUrl}
-                  />
-                }
-                label={t("settings.publicBaseUrl")}
-              />
+              <ConfigValueRow label={t("settings.publicBaseUrl")} value={publicBaseUrl} />
             ) : null}
-            <IqujiSettingsRow
-              align="start"
-              control={
-                <CopyableSettingValue
-                  label={t("settings.activeDataDirectory")}
-                  multiline
-                  value={config.dataDirectory}
-                />
-              }
+            <ConfigValueRow
               label={t("settings.activeDataDirectory")}
+              value={config.dataDirectory}
             />
           </>
         ) : null}
@@ -177,12 +134,16 @@ export function GeneralSettingsSection() {
               {t("runtime.btnRecheck")}
             </IqujiButton>
           }
-          label="iquops-server"
+          label={
+            <span className="ops-general-service" data-tone={serverTone}>
+              iquops-server
+            </span>
+          }
           value={
-            <IqujiBadge tone={serverTone}>
-              {healthQuery.data?.ok
+            <IqujiBadge className="ops-general-status" tone={serverTone}>
+              {serverTone === "success"
                 ? t("runtime.statusConnected")
-                : healthQuery.isFetching
+                : healthQuery.isLoading
                   ? t("runtime.statusChecking")
                   : t("runtime.statusUnconfirmed")}
             </IqujiBadge>
@@ -190,8 +151,12 @@ export function GeneralSettingsSection() {
         />
 
         <IqujiSettingsActionRow
-          label="iquops-worker"
-          value={<IqujiBadge tone="neutral">{t("runtime.workerBadge")}</IqujiBadge>}
+          label={<span className="ops-general-service">iquops-worker</span>}
+          value={
+            <IqujiBadge className="ops-general-status" tone="neutral">
+              {t("runtime.workerBadge")}
+            </IqujiBadge>
+          }
         />
       </IqujiSettingsSection>
     </IqujiSettingsContent>

@@ -1,12 +1,11 @@
 import { IqujiButton, IqujiField, IqujiInput, IqujiSelect } from "@iquji-community/web-component";
-import { IqujiIcon } from "@iquji-community/web-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import type { FrpTunnel, Server, ServerRuntimeMetrics } from "@/contracts/types";
+import type { FrpTunnel, Server } from "@/contracts/types";
 import { fetchDomains } from "@/features/domains/api";
 import { fetchPluginInstances, pluginQueryKey } from "@/features/plugins/api";
-import { PluginInstallDrawer } from "@/features/plugins/PluginInstallDrawer";
-import { SharedEnvironmentDrawer } from "@/features/servers/SharedEnvironmentDrawer";
+import { ServerInstanceActions } from "@/features/plugins/ServerInstanceActions";
 import { errorMessage } from "@/shared/api/client";
 import { useAutomationForm } from "@/shared/desktop/automation-controls";
 import { useI18n } from "@/shared/i18n";
@@ -14,6 +13,7 @@ import { toOperationRun } from "@/shared/operations/task-response";
 import { useConfirmedOperation } from "@/shared/operations/use-confirmed-operation";
 import { ActionGuideCard } from "@/shared/tutorial/ActionGuideOverlay";
 import { InspectorDrawer } from "@/shared/ui/inspector-drawer";
+import { OpsIcon as IqujiIcon } from "@/shared/ui/ops-icon";
 import { RequestErrorNotice } from "@/shared/ui/request-error-notice";
 import { createTunnel, previewTunnel, updateTunnel } from "./api";
 import {
@@ -36,6 +36,7 @@ type MappingRow = { id: string; value: TunnelMappingInput };
 
 export function TunnelDialog({
   activeServerIds,
+  initialServerId,
   open,
   servers,
   tunnel,
@@ -43,14 +44,16 @@ export function TunnelDialog({
   onSaved,
 }: {
   open: boolean;
+  initialServerId?: string;
   servers: Server[];
   tunnel?: FrpTunnel | FrpTunnelDetail | null;
   activeServerIds: Set<string>;
   onOpenChange: (open: boolean) => void;
-  onSaved: (tunnelId?: string) => void;
+  onSaved: (tunnelId?: string, serverId?: string) => void;
 }) {
   const isEdit = Boolean(tunnel);
   const { t } = useI18n();
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const operation = useConfirmedOperation();
   const resetOperation = operation.reset;
@@ -63,7 +66,7 @@ export function TunnelDialog({
   const [name, setName] = useState("");
   const [step, setStep] = useState(0);
   const [prepareFrps, setPrepareFrps] = useState(false);
-  const [dependencyOpen, setDependencyOpen] = useState<"gateway" | "environment" | null>(null);
+  const [dependencyOpen, setDependencyOpen] = useState<"gateway" | null>(null);
   const [gatewayServerId, setGatewayServerId] = useState("");
   const [serverId, setServerId] = useState("");
   const [frpsBindPort, setFrpsBindPort] = useState(7000);
@@ -87,7 +90,7 @@ export function TunnelDialog({
   const updateMutation = useMutation({
     mutationFn: ({ id, draft }: { id: string; draft: TunnelDraft }) => updateTunnel(id, draft),
     onSuccess: (updated) => {
-      onSaved(updated.id);
+      onSaved(updated.id, updated.serverId);
       onOpenChange(false);
     },
   });
@@ -129,7 +132,6 @@ export function TunnelDialog({
       value: server.id,
     };
   });
-  const firstAvailableServerId = serverOptions.find((option) => !option.disabled)?.value;
   const selectedServer = serverOptions.find((option) => option.value === serverId);
   const serverEligible = Boolean(selectedServer && !selectedServer.disabled);
   // 编辑可保留已有的服务器绑定，重新选择时必须使用已核验的服务器。
@@ -155,20 +157,14 @@ export function TunnelDialog({
       return;
     }
     setName("");
-    setServerId(firstAvailableServerId ?? "");
+    setServerId(initialServerId ?? "");
     setFrpsBindPort(7000);
     setRows(toRows([createDefaultMapping()]));
-  }, [open, tunnel]);
+  }, [open, tunnel, initialServerId]);
 
-  useEffect(() => {
-    if (open && !tunnel && firstAvailableServerId) {
-      setServerId((current) => current || firstAvailableServerId);
-    }
-  }, [open, tunnel, firstAvailableServerId]);
   const preview = previewMutation.data;
 
   const selectedServerAsset = servers.find((item) => item.id === serverId);
-  const serverMetrics = selectedServerAsset?.health?.metrics as ServerRuntimeMetrics | undefined;
   const needsFrps =
     tunnelServerNeedsPreparation(selectedServerAsset, instanceAbsent(serverId)) ||
     preview?.tunnelPreview?.prepareFrps === true;
@@ -182,23 +178,12 @@ export function TunnelDialog({
           (instance) =>
             instance.pluginId === "iquops-tinyslb" &&
             instance.serverId === item.id &&
-            instance.status === "running",
+            instance.status === "running" &&
+            !instance.requiresReauthorization &&
+            instance.health?.status === "healthy",
         ),
     )
-    .map((item) => {
-      const metrics = item.health?.metrics as ServerRuntimeMetrics | undefined;
-      const differentCluster =
-        item.id !== serverId &&
-        (!serverMetrics?.swarmClusterId ||
-          metrics?.swarmClusterId !== serverMetrics.swarmClusterId);
-      return {
-        value: item.id,
-        label: differentCluster
-          ? `${item.name} · ${t("tunnels.gatewayDifferentCluster")}`
-          : item.name,
-        disabled: differentCluster,
-      };
-    });
+    .map((item) => ({ value: item.id, label: item.name }));
   const targetReady =
     name.trim().length > 0 &&
     (serverEligible || keepsBinding) &&
@@ -231,6 +216,7 @@ export function TunnelDialog({
       return;
     }
     let createdID: string | undefined;
+    let createdServerID: string | undefined;
     return operation
       .submit({
         action: "start_frp_tunnel",
@@ -239,11 +225,12 @@ export function TunnelDialog({
         create: async (requestKey) => {
           const created = await createTunnel(draft, requestKey);
           createdID = created.tunnel.id;
+          createdServerID = created.tunnel.serverId;
           return toOperationRun(created.task);
         },
       })
       .then((run) => {
-        onSaved(createdID);
+        onSaved(createdID, createdServerID);
         onOpenChange(false);
         return run;
       });
@@ -286,7 +273,7 @@ export function TunnelDialog({
         clearPreview();
       },
       gatewayServerId: (value) => {
-        if (!gatewayOptions.some((item) => item.value === value && !item.disabled))
+        if (!gatewayOptions.some((item) => item.value === value))
           throw Error("AUTOMATION_OBJECT_UNAVAILABLE");
         setGatewayServerId(value);
         clearPreview();
@@ -414,7 +401,7 @@ export function TunnelDialog({
               </IqujiField>
               <IqujiField
                 description={
-                  servers.length > 0 && (!firstAvailableServerId || selectedServer?.disabled)
+                  selectedServer?.disabled && !keepsBinding
                     ? t("tunnels.serverPluginCheckHint")
                     : undefined
                 }
@@ -434,7 +421,7 @@ export function TunnelDialog({
                   options={serverOptions}
                   placeholder={t("tunnels.selectReadyServer")}
                   data-ops-guide-field="serverId"
-                  value={serverEligible || keepsBinding ? serverId : null}
+                  value={selectedServer ? serverId : null}
                 />
               </IqujiField>
               <IqujiField label={t("tunnels.fieldFrpsPort")}>
@@ -540,7 +527,12 @@ export function TunnelDialog({
               preview={preview}
               needsFrps={needsFrps}
               editing={isEdit}
-              onEnvironment={() => setDependencyOpen("environment")}
+              onEnvironment={() =>
+                void navigate({
+                  to: "/servers",
+                  search: { serverId, tab: "runtime", resource: "docker" },
+                })
+              }
               onPrepare={(value) => {
                 setPrepareFrps(value);
                 clearPreview();
@@ -564,7 +556,7 @@ export function TunnelDialog({
       </InspectorDrawer>
       {certificates.editor}
       {dependencyOpen === "gateway" ? (
-        <PluginInstallDrawer
+        <ServerInstanceActions
           open
           pluginId="iquops-tinyslb"
           serverId={gatewayServerId || serverId}
@@ -574,11 +566,6 @@ export function TunnelDialog({
           }}
         />
       ) : null}
-      <SharedEnvironmentDrawer
-        serverId={serverId}
-        open={dependencyOpen === "environment"}
-        onClose={() => setDependencyOpen(null)}
-      />
     </>
   );
 }

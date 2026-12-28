@@ -1,7 +1,7 @@
 import { IqujiBadge, IqujiButton } from "@iquji-community/web-component";
-import { IqujiIcon } from "@iquji-community/web-icons";
 import { useI18n } from "@/shared/i18n";
 import { OperationActivityDot } from "@/shared/operations/activity";
+import { OpsIcon as IqujiIcon } from "@/shared/ui/ops-icon";
 import type { SystemHealthSummary } from "../monitoring-utils";
 
 export type MonitoringTabKey = "projects" | "servers" | "swarm";

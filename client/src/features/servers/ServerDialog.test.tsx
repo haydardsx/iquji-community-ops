@@ -41,12 +41,18 @@ describe("ServerDialog 添加/编辑服务器弹窗", () => {
     );
 
     expect(html).toContain("添加服务器");
+    expect(html).toContain("ops-dialog-columns");
+    const groups = html.match(/<section class="ops-form-section">.*?<\/section>/gu);
+    expect(groups).toHaveLength(2);
+    for (const group of groups ?? []) {
+      expect(group).toMatch(/ops-form-section__title.*ops-form-grid/u);
+    }
     expect(html).toContain("连接参数");
     expect(html).toContain("系统信息");
     expect(html).toContain("系统架构");
     expect(html).toContain("包管理器");
     expect(html).toContain("服务管理器");
-    expect(html).toContain("Docker Registry 镜像地址");
+    expect(html).not.toContain("Docker");
     expect(html).not.toContain("录入主机连接参数以支持容器编排与远程运维。");
     expect(html).not.toContain(">Package Manager<");
     expect(html).not.toContain(">Service Manager<");

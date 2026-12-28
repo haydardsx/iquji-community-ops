@@ -31,6 +31,9 @@ func (r *Runtime) executeTemplateInstall(ctx context.Context, task domain.Task) 
 		if err != nil {
 			return "", err
 		}
+		if err = validateTemplateTargets(current, task, plan); err != nil {
+			return "安装目标已变化，请重新核对安装预览", err
+		}
 		ready, err := validateTemplatePluginStep(current, step)
 		if err != nil {
 			return "插件实例已变化，请重新核对安装预览", err
@@ -44,10 +47,19 @@ func (r *Runtime) executeTemplateInstall(ctx context.Context, task domain.Task) 
 		child := task
 		child.Action, child.TargetKind, child.TargetID = "install_plugin", "server", stringValue(step["serverId"])
 		child.Payload = cloneObject(step)
+		child.Payload["packageId"] = stringValue(objectMapFromAny(step["packageSnapshot"])["id"])
+		if previous := stringValue(plan["resumeOperationId"]); previous != "" {
+			child.Payload["retryInstallOperationId"] = previous
+		}
 		if _, err := r.executePluginTask(ctx, child); err != nil {
 			return "插件安装失败，已完成步骤保留", err
 		}
 		r.appendRuntimeMessage(task, "template", "plugins", "info", "插件已安装并完成核验")
+	}
+	for _, step := range objectSlice(plan["plugins"]) {
+		if stringValue(step["action"]) != "" {
+			return r.executeTemplateProvider(ctx, task, plan, step)
+		}
 	}
 	var release domain.Object
 	err = r.Store.MutateState(ctx, func(state *domain.State) error {
@@ -60,6 +72,9 @@ func (r *Runtime) executeTemplateInstall(ctx context.Context, task domain.Task) 
 			return errors.New("APPLICATION_TEMPLATE_RESUME_INVALID")
 		}
 		if err := validateTemplateResume(*state, task, current); err != nil {
+			return err
+		}
+		if err := validateTemplateTargets(*state, task, current); err != nil {
 			return err
 		}
 		id := stringValue(current["deploymentId"])

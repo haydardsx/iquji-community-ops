@@ -5,7 +5,10 @@ import type { ApplicationRuntime, Server } from "@/contracts/types";
 import { testServerConnection, trustServerConnection } from "@/features/servers/connection-api";
 import { errorMessage, fetchJson } from "@/shared/api/client";
 import { useI18n } from "@/shared/i18n";
+import { OpsIcon } from "./ops-icon";
+import { RecordSnippet } from "./record-snippet";
 import { connectTerminal } from "./terminal-connection";
+import "./terminal-drawer.css";
 
 type Ticket = { ticket: string; serverId: string };
 type Target = { id: string; kind: "application" | "server"; taskId?: string };
@@ -124,11 +127,9 @@ export function TerminalDrawer({
       .filter((task) => task.status === "running")
       .map((task) => ({
         id: task.id,
-        label: [
-          service.serviceName,
-          servers?.find((s) => s.id === task.serverId)?.name ?? task.nodeId,
-          task.id.slice(0, 12),
-        ].join(" · "),
+        serviceName: service.serviceName,
+        serverName: servers?.find((s) => s.id === task.serverId)?.name,
+        nodeId: task.nodeId,
       })),
   );
 
@@ -160,12 +161,44 @@ export function TerminalDrawer({
           retry={() => setAttempt((n) => n + 1)}
         />
       ) : (
-        <div className="ops-stack">
+        <div className="ops-flat-list">
           {tasks.length ? (
             tasks.map((task) => (
-              <IqujiButton key={task.id} variant="secondary" onClick={() => setTaskId(task.id)}>
-                {task.label}
-              </IqujiButton>
+              <div key={task.id} className="ops-flat-row ops-terminal-target">
+                <div className="ops-terminal-target__identity">
+                  <RecordSnippet
+                    inline
+                    value={task.serviceName}
+                    label={t("projects.serviceName")}
+                  />
+                  <span className="ops-terminal-target__meta">
+                    {task.serverName || (
+                      <RecordSnippet
+                        inline
+                        value={task.nodeId}
+                        label={t("monitoring.nodeIdentifier")}
+                        truncateLength={12}
+                      />
+                    )}
+                    <RecordSnippet
+                      inline
+                      alwaysCopy
+                      value={task.id}
+                      label={t("servers.taskId")}
+                      truncateLength={12}
+                    />
+                  </span>
+                </div>
+                <IqujiButton
+                  compact
+                  variant="secondary"
+                  iconStart={<OpsIcon decorative name="terminal" size={14} />}
+                  aria-label={`${title} · ${task.serviceName} · ${task.id}`}
+                  onClick={() => setTaskId(task.id)}
+                >
+                  {title}
+                </IqujiButton>
+              </div>
             ))
           ) : (
             <span>

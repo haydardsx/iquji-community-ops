@@ -1,0 +1,378 @@
+.ops-network-proxy {
+  container: network-proxy / inline-size;
+  --proxy-fill: color-mix(
+    in srgb,
+    var(--iquji-color-surface-muted) 50%,
+    var(--iquji-color-surface)
+  );
+  --proxy-line: 1px solid var(--ops-color-line);
+  --proxy-control-line: color-mix(
+    in srgb,
+    var(--iquji-color-control-border) 84%,
+    var(--iquji-color-surface)
+  );
+}
+
+.ops-network-proxy .iquji-settings-content__header {
+  padding-bottom: 28px;
+  margin-bottom: 34px;
+  border-bottom: var(--proxy-line);
+}
+
+.ops-network-proxy .iquji-settings-content__header h1 {
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.5;
+  letter-spacing: -0.025em;
+}
+
+.ops-proxy-path,
+.ops-proxy-index {
+  font-family: var(--iquji-font-mono);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.5;
+  letter-spacing: 0.04em;
+  color: var(--iquji-color-subtle);
+}
+
+.ops-proxy-path {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.ops-proxy-path span {
+  opacity: 0.45;
+}
+
+.ops-network-proxy .iquji-settings-content__description {
+  margin: 8px 0 0;
+  max-width: 720px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.ops-network-proxy .iquji-settings-content__body {
+  gap: 40px;
+}
+
+.ops-network-proxy .iquji-settings-section__header {
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-bottom: 16px;
+}
+
+.ops-network-proxy .iquji-settings-section__header h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.5;
+  letter-spacing: 0.01em;
+}
+
+.ops-network-proxy .iquji-settings-section__actions {
+  max-width: 100%;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--iquji-color-subtle);
+}
+
+.ops-network-proxy .iquji-settings-section__rows {
+  background: none;
+  border: 0;
+}
+
+.ops-proxy-options {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.ops-proxy-modes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ops-proxy-modes .ops-proxy-mode,
+.ops-proxy-fields {
+  background: var(--proxy-fill);
+  border: var(--proxy-line);
+  border-radius: var(--iquji-radius-lg);
+}
+
+.ops-proxy-modes .ops-proxy-mode {
+  min-height: 132px;
+  padding: 18px 20px;
+  align-items: stretch;
+  user-select: none;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease;
+}
+
+.ops-proxy-mode:has(input:enabled):hover {
+  background-color: var(--iquji-color-surface-muted);
+  border-color: var(--ops-color-line-strong);
+}
+
+.ops-proxy-modes .ops-proxy-mode:has(input:checked) {
+  background-color: color-mix(
+    in srgb,
+    var(--iquji-color-accent-soft) 65%,
+    var(--iquji-color-surface)
+  );
+  border-color: color-mix(in srgb, var(--iquji-color-accent) 26%, var(--iquji-color-surface));
+}
+
+.ops-proxy-mode .iquji-choice__content {
+  width: 100%;
+  gap: 4px;
+  grid-template-rows: auto 1fr;
+}
+
+.ops-proxy-mode .iquji-choice__label {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.5;
+  letter-spacing: -0.01em;
+}
+
+.ops-proxy-mode-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: var(--proxy-line);
+  border-radius: var(--iquji-radius-control);
+  background: var(--iquji-color-surface);
+  color: var(--iquji-color-muted);
+}
+
+.ops-proxy-mode:has(input:checked) .ops-proxy-mode-icon {
+  color: var(--iquji-color-accent);
+  border-color: var(--iquji-color-selection);
+}
+
+.ops-proxy-mode .iquji-choice__description {
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.ops-proxy-mode .iquji-choice__control {
+  position: absolute;
+  inset-block-start: 26px;
+  inset-inline-end: 20px;
+  margin: 0;
+  border: 1.5px solid color-mix(in srgb, var(--iquji-color-subtle) 40%, var(--iquji-color-surface));
+}
+
+.ops-proxy-modes .ops-proxy-mode input[type="radio"]:checked + .iquji-choice__control::after {
+  width: 3px;
+  height: 6px;
+  border: solid var(--iquji-color-accent-contrast);
+  border-width: 0 2px 2px 0;
+  border-radius: 0;
+  background: none;
+  transform: translateY(-1px) rotate(45deg);
+}
+
+.ops-proxy-fields .iquji-settings-row {
+  display: grid;
+  grid-template-columns: min(240px, 32%) minmax(0, 1fr);
+  gap: 24px;
+  padding: 18px 22px;
+}
+
+.ops-proxy-fields .iquji-settings-row + .iquji-settings-row {
+  border-top: var(--proxy-line);
+}
+
+.ops-proxy-fields .iquji-settings-row__label {
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+.ops-proxy-fields .ops-label-with-help {
+  gap: 4px;
+}
+
+.ops-proxy-fields .ops-field-help-trigger {
+  color: var(--iquji-color-subtle);
+}
+
+.ops-proxy-fields .iquji-settings-row__control {
+  max-width: none;
+}
+
+.ops-proxy-address,
+.ops-proxy-credentials {
+  display: grid;
+  width: min(420px, 100%);
+  min-width: 0;
+  gap: 10px;
+}
+
+.ops-proxy-address,
+.ops-proxy-credentials .iquji-input,
+.ops-proxy-fields .iquji-settings-row__control > .iquji-select {
+  box-sizing: border-box;
+  height: 38px;
+  background: var(--iquji-color-surface);
+  border: 1px solid var(--proxy-control-line);
+  border-radius: var(--iquji-radius-control);
+  font-size: 13px;
+  padding: 0 12px;
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.ops-proxy-address {
+  display: flex;
+  align-items: center;
+  padding-inline-end: 10px;
+  color: var(--iquji-color-subtle);
+}
+
+.ops-proxy-address .iquji-input {
+  flex: 1;
+  padding: 0;
+  height: 100%;
+  font-family: var(--iquji-font-mono);
+  font-size: 13px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.ops-proxy-fields .iquji-settings-row__control > .iquji-select {
+  width: min(240px, 100%);
+  color: var(--iquji-color-text);
+  font-weight: 500;
+  text-align: start;
+}
+
+.ops-proxy-credentials {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.ops-proxy-credentials .iquji-input {
+  font-family: var(--iquji-font-mono);
+  font-size: 12.5px;
+}
+
+.ops-proxy-fields :is(.ops-proxy-address, .iquji-select):hover {
+  border-color: var(--iquji-color-control-hover-border);
+}
+
+.ops-proxy-fields .ops-proxy-address:focus-within,
+.ops-proxy-credentials .iquji-input:focus,
+.ops-proxy-fields .iquji-select:is(:focus-visible, [data-popup-open]) {
+  border-color: var(--iquji-color-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--iquji-color-accent) 8%, transparent);
+}
+
+.ops-proxy-loopback,
+.ops-proxy-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--iquji-color-subtle);
+}
+
+.ops-proxy-loopback {
+  flex: none;
+  gap: 5px;
+  padding: 1px 6px;
+  font-family: var(--iquji-font-mono);
+  font-size: 10.5px;
+  white-space: nowrap;
+  border-radius: var(--iquji-radius-xs);
+  color: var(--ops-release-text, var(--iquji-color-positive-text));
+  background: var(--ops-release-fill, var(--iquji-color-positive-fill));
+  border: 1px solid var(--iquji-color-positive-border);
+}
+
+.ops-proxy-loopback::before,
+.ops-proxy-hint::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--iquji-radius-circle);
+  background: var(--ops-release-check, var(--iquji-color-positive-text));
+}
+
+.ops-proxy-loopback::before {
+  width: 5px;
+  height: 5px;
+}
+
+.ops-proxy-hint[data-active="false"]::before {
+  background: currentColor;
+}
+
+.ops-proxy-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-top: 20px;
+  border-top: var(--proxy-line);
+}
+
+.ops-proxy-footer .iquji-button {
+  height: 38px;
+  flex: none;
+  padding-inline: 20px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+@container network-proxy (max-width: 680px) {
+  .ops-proxy-modes,
+  .ops-proxy-fields .iquji-settings-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .ops-proxy-fields .iquji-settings-row__control {
+    justify-content: flex-start;
+  }
+
+  .ops-proxy-address,
+  .ops-proxy-credentials {
+    width: 100%;
+  }
+}
+
+@container network-proxy (max-width: 480px) {
+  .ops-proxy-footer {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .ops-proxy-credentials {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ops-proxy-fields .iquji-settings-row {
+    padding: 14px;
+  }
+}

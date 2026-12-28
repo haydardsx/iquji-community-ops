@@ -3,6 +3,7 @@ import { isTauriDesktop } from "./external-url";
 
 export const desktopPreferenceKeys = [
   "iquops.theme",
+  "iquops.themePreset",
   "iquops.language",
   "iquops.sidebarCollapsed",
   "iquops.homeLayout",

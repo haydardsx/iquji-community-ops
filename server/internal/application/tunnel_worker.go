@@ -37,13 +37,11 @@ func (r *Runtime) executeStartFrpTunnel(ctx context.Context, task domain.Task) (
 	}
 	if err := r.patchFrpTunnelRun(ctx, task.TargetID, func(run *domain.FrpTunnelRun) {
 		run.Status = frpTunnelStatusStarting
-		run.ManagedFrps = true
 		run.StartOperationRunID = task.ID
 		run.ErrorSummary = ""
 	}); err != nil {
 		return "failed to record frp tunnel start", err
 	}
-	input.Run.ManagedFrps = true
 	input.OnFrpcExit = func() { r.markExitedFrpc(input.Run.ID, "FRPC_PROCESS_EXITED") }
 	r.appendRuntimeMessage(task, "worker", "start", "info", "正在启动穿透运行")
 	if err := r.FrpExecutor.StartFrpTunnel(ctx, input); err != nil {
@@ -160,7 +158,7 @@ func (r *Runtime) RecoverFrpTunnels(ctx context.Context) error {
 		return err
 	}
 	for _, run := range state.FrpTunnelRuns {
-		if run.ManagedFrps && run.Status == frpTunnelStatusRunning {
+		if run.Status == frpTunnelStatusRunning {
 			r.markExitedFrpc(run.ID, "FRPC_WORKER_RESTARTED")
 		}
 	}
@@ -271,7 +269,6 @@ func (r *Runtime) frpTunnelExecutionInputFromState(ctx context.Context, state do
 		FrpcDNSServer:       r.Config.FrpcDNSServer,
 		StateDir:            r.Config.StateDir,
 		RepositoryRoot:      r.Config.RepositoryRoot,
-		TraefikNetwork:      r.Config.SwarmNetwork,
 		TraefikHTTPPort:     r.Config.TraefikHTTPPort,
 		TraefikHTTPSPort:    r.Config.TraefikHTTPSPort,
 		LogStep: func(source string, phase string, level string, message string) {
