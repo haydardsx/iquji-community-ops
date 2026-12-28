@@ -5,7 +5,7 @@ import "@iquji-community/web-theme/tokens.css";
 import "@iquji-community/web-component/styles.css";
 import "@iquji-community/web-editor/styles.css";
 import "@iquji-community/web-terminal/styles.css";
-
+import "./shared/styles/theme-override.css";
 import "./shared/styles/app.css";
 import "./shared/ui/facts.css";
 import "./shared/styles/ops-appearance.css";

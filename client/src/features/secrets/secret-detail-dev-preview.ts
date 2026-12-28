@@ -42,7 +42,7 @@ export const DEV_SECRET_PREVIEW_SERVER: Server = {
   id: DEV_SECRET_PREVIEW_SERVER_ID,
   name: "界面演示节点",
   publicHost: "preview.example.test",
-  privateHost: "10.0.0.42",
+  privateHost: "192.0.2.42",
   port: 22,
   sshUser: "deploy-preview",
   environment: "Dev 预览",

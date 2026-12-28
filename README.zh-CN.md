@@ -1,12 +1,18 @@
 # iQuji Ops
 
-[English](README.md) · [下载安装包](https://github.com/haydardsx/iquji-community-ops/releases) · [更新日志](CHANGELOG.md) · [报告问题](https://github.com/haydardsx/iquji-community-ops/issues)
+[English](README.md) · [下载稳定版](https://github.com/haydardsx/iquji-community-ops/releases/latest) · [更新日志](CHANGELOG.md) · [插件开发](docs/plugins/README.zh-CN.md) · [报告问题](https://github.com/haydardsx/iquji-community-ops/issues)
 
-iQuji Ops 是通过 SSH 管理 Linux 服务器的桌面运维工作台。你可以整理资产，通过插件发布应用、配置 HTTPS 入口和内网穿透，并查看运行指标与操作日志。应用支持简体中文和英文，自有内容采用 [CC BY-NC-ND 4.0 许可](LICENSE)。
+iQuji Ops 是通过 SSH 管理 Linux 服务器的桌面工作台。把项目、域名、密钥和服务器放在首页，和部署、网关、证书等插件卡片一起查看。点击卡片中的条目就能打开对应的资产或插件。
 
-![新版 OPS 首页，展示三台虚构服务器的资源占用与监控 Agent 状态](resources/screenshots/monitoring.png)
+![iQuji Ops 1.0.0 工作台首页，首行展示四类资产，第二行展示项目部署、网关和证书](resources/screenshots/home-zh.png)
 
-截图来自当前应用，使用隔离的虚构数据；示例地址不对应真实服务。
+[查看英文界面](resources/screenshots/home-en.png) · 截图使用隔离的虚构数据。本文介绍 **1.0.0**，下载前请核对发行页的版本号。较早版本的导航和首页布局有所不同。
+
+## 自定义工作台
+
+- 点击首页右上角的「自定义首页」，拖动卡片排序，按需调整尺寸或隐藏卡片。布局会自动保存在本机。
+- 需要排查主机负载时，把「服务器健康」大卡片移到顶部，切换服务器查看 CPU、内存、磁盘和网络流量。
+- 按 `⌘K` 或 `Ctrl+K` 搜索页面、项目和服务器。
 
 ## 安装与更新
 
@@ -27,13 +33,11 @@ iQuji Ops 是通过 SSH 管理 Linux 服务器的桌面运维工作台。你可�
 
 主导航依次为「首页、密钥、项目、域名、服务器、插件」，底部固定「应用模板」和「设置」。
 
-- **密钥**：以通用密钥和可编辑标签管理凭据，再在服务器或应用中绑定使用。
+- **密钥** 以通用密钥和可编辑标签管理凭据，再在服务器或应用中绑定使用。
 - **项目** 管理应用资料及所属项目。同一应用可以在部署插件中创建多个独立部署。
 - **域名** 管理域名层级和目标服务器关联。Ops 按目标服务器的公网地址核验 DNS，关联本身不会修改 DNS 记录或创建反向代理。
 - **服务器** 管理主机信息、连接、SSH 凭据、指纹和终端。
 - **插件** 提供项目部署、网关、内网穿透、证书签发和服务器监控工作区。
-
-![应用资产页，左侧为项目应用树，右侧为应用资料](resources/screenshots/projects.png)
 
 在「服务器 → 运行环境」管理 Docker 和 Swarm。维护前核对版本、共享占用和冲突。打开「管理插件包」可检查当前版本的实例、依赖、任务和引用。停用或移除插件包会保留历史、布局和远端资源。重新启用后请检查实例授权。
 
@@ -46,7 +50,9 @@ iQuji Ops 是通过 SSH 管理 Linux 服务器的桌面运维工作台。你可�
 5. 展开「高级配置」，在容器配置抽屉设置端口、卷和命令。按需设置服务健康检查及发布策略。Swarm 方案还需选择管理节点、核对集群成员，再设置副本和网络。单机的所有服务在同一台服务器上运行，无需 Swarm。
 6. 从 Git 构建，或部署镜像、软件包。在「运行与日志」查看实际运行状态、发布代际和日志，执行启停或回滚。
 
-![项目部署插件，展示应用选择、部署位置、服务槽位和运行副本](resources/screenshots/application-runtime.png)
+![项目部署插件，左侧按项目和应用选择部署，右侧查看部署方案、服务和变量](resources/screenshots/deployment-zh.png)
+
+[查看英文部署界面](resources/screenshots/deployment-en.png)
 
 单机 Docker 和 Swarm 均支持维护发布和双代发布。双代发布前须配置服务健康检查，并确认新旧版本可以并存且数据迁移向后兼容。Ops 核验每个新副本的 HTTP 响应并保留旧代。部署和回滚均不修改网关入口。请自行切换入口、核对实际访问流量后再清理旧代。清理可能中断连接，保留旧代期间无法继续发布。
 
@@ -81,21 +87,25 @@ iQuji Ops 是通过 SSH 管理 Linux 服务器的桌面运维工作台。你可�
 
 在「内网穿透」选择服务器，安装 FRPS 实例后即可创建隧道。实例状态和隧道活动状态分别展示。每台服务器同时最多一个活动隧道，停止隧道后保留 FRPS 容器。
 
-![内网穿透插件，通过两个示例 HTTPS 地址访问前端预览和 Webhook 探针](resources/screenshots/tunnels.png)
-
 ## 应用模板
 
 内置模板包含**演示后端、演示前端、PMail 和 Gitea**。模板将应用配置、插件依赖与服务器绑定组合起来，可从独立的「应用模板」页面导入、导出 JSON。修改模板不会重写已有部署。
-
-![新版模板目录，展示安装入口及 JSON 导入导出操作](resources/screenshots/application-templates.png)
 
 两个演示仓库各自采用 MIT 许可：[后端示例](https://github.com/haydardsx/demo_deploy_backend)、[前端示例](https://github.com/haydardsx/demo_deploy_frontend)。
 
 ## 既有服务器与备份
 
-核验主机指纹和连接后，进入「插件 → 项目部署 → 服务器与实例」，选择已授权的主机，在「受管部署」发起只读扫描。连接 Swarm 管理节点才能获取完整清单。核对预览中的服务、卷、冲突和待补配置，选择具体部署并确认。接管旧服务时会补写归属标记。网关、路由和证书需在各自插件单独处理。
+核验主机指纹和连接后，进入「插件 → 项目部署」，点击侧栏顶部的「服务器部署清单」，选择已授权的主机。只读扫描仅列出尚未纳管的部署。连接 Swarm 管理节点才能获取完整清单。核对预览中的服务、卷、冲突和待补配置，选择具体部署并确认。接管旧服务时会补写归属标记。网关、路由和证书需在各自插件单独处理。
 
 本地 OPS 数据默认保存在 `~/.iquji-ops`。「设置 → 备份与数据维护」支持选择资源范围、预览并导出；包含凭据原文时必须使用加密口令。恢复时先选择范围并核对冲突，再应用变更。升级和更换电脑前请保留一份备份。
+
+## 外观与语言
+
+在「设置 → 外观偏好」中切换简体中文和英文。默认风格、手绘风、新拟态、赛博朋克和玻璃拟态均可搭配浅色、深色或跟随系统模式。
+
+![外观偏好中的五种主题风格及明暗预览](resources/screenshots/appearance-zh.png)
+
+[查看英文外观设置](resources/screenshots/appearance-en.png)
 
 ## 本地 MCP
 
@@ -112,7 +122,7 @@ iquops-mcp call tutorial_hint '{"target":"project-create","step":"name","message
 
 ## 使用的 iQuji Community 项目
 
-React 客户端使用 [iQuji Community Web](https://github.com/haydardsx/iquji-community-web) 提供的九个 MIT 许可 npm 包，锁文件将它们固定为 `1.0.0`。
+React 客户端使用 [iQuji Community Web](https://github.com/haydardsx/iquji-community-web) 提供的九个 MIT 许可 npm 包，锁文件将它们固定为 `1.1.1`。
 
 | 包 | 在 iQuji Ops 中的用途 |
 | --- | --- |

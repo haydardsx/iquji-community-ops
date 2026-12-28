@@ -85,10 +85,7 @@
   white-space: nowrap;
 }
 .ops-certificate-sidebar [aria-pressed="true"] {
-  background: var(
-    --iquji-color-surface-hover,
-    color-mix(in srgb, var(--iquji-color-accent) 9%, transparent)
-  );
+  background: color-mix(in srgb, var(--iquji-color-accent) 9%, transparent);
   color: var(--iquji-color-accent);
 }
 .ops-certificate-sidebar__hint {

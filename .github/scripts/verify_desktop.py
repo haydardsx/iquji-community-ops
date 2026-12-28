@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import platform
 import plistlib
+import re
 import shutil
 import subprocess
 import tarfile
@@ -73,15 +74,34 @@ def windows_host(install_dir):
     return exactly_one(install_dir.glob("iquops-desktop.exe"), "无法确定 Windows 桌面宿主")
 
 
+# Tauri CLI 3.0.0-alpha.7 内嵌的 Linux x64 GStreamer 插件。升级后须重新核对上游文件。
+GST_PLUGIN_SHA256 = "7e94585bd146e20022df4fee574f10967840bae9ded3b5099a13b182cdb0d2f8"
+
+
 def sanitize_linux_package(package, work):
-    # CEF 的 GStreamer 辅助库会带有构建机绝对路径调试信息，打包前剥离调试段。
     extracted = work / "linux-package"
     subprocess.run(["dpkg-deb", "--raw-extract", package, extracted], check=True)
-    library = exactly_one(extracted.rglob("libgsttauriasset.so"),
-                          "Linux 安装包缺少唯一的 CEF GStreamer 辅助库")
-    subprocess.run(["strip", "--strip-debug", library], check=True)
+    library = exactly_one(extracted.glob("usr/lib/*/gstreamer-1.0/libgsttauriasset.so"),
+                          "Linux 安装包缺少唯一的 Tauri GStreamer 插件")
+    require(library.is_file() and not library.is_symlink() and sha256(library) == GST_PLUGIN_SHA256,
+            "Tauri GStreamer 插件与已核对的上游版本不符")
+    # 上游 Rust 源码路径位于只读数据段，剥离调试信息无效。等长映射保留所有字符串偏移和长度。
+    original = library.read_bytes()
+    mapped, count = re.subn(rb"/[\w.-]+/[\w.-]+(?=/\.cargo/registry/src/)", b"<build-root>", original)
+    require(count == 5 and len(original) == len(mapped), "GStreamer 路径映射不符")
+
+    # 仅同步该文件的 Debian 校验记录，其余文件及其摘要保持不变。
+    manifest = extracted / "DEBIAN/md5sums"
+    entries = manifest.read_text(encoding="utf8").splitlines(keepends=True)
+    suffix = "  " + library.relative_to(extracted).as_posix() + "\n"
+    previous = hashlib.md5(original, usedforsecurity=False).hexdigest() + suffix
+    require(entries.count(previous) == 1, "GStreamer 插件的 Debian 校验记录缺失或不符")
+    entries[entries.index(previous)] = hashlib.md5(mapped, usedforsecurity=False).hexdigest() + suffix
+    library.write_bytes(mapped)
+    manifest.write_text("".join(entries), encoding="utf8")
     sanitized = work / package.name
-    subprocess.run(["dpkg-deb", "--build", extracted, sanitized], check=True)
+    subprocess.run(["dpkg-deb", "--root-owner-group", "-Zgzip", "--uniform-compression",
+                    "--build", extracted, sanitized], check=True)
     os.replace(sanitized, package)
 
 

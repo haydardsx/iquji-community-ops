@@ -253,15 +253,7 @@
 
 /* 等宽代码字体 */
 .ops-font-mono {
-  font-family: var(
-    --iquji-font-mono,
-    ui-monospace,
-    SFMono-Regular,
-    Menlo,
-    Monaco,
-    Consolas,
-    monospace
-  );
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 /* 凭据脱敏与指纹一键复制条 */

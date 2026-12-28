@@ -1,12 +1,18 @@
 # iQuji Ops
 
-[简体中文](README.zh-CN.md) · [Download](https://github.com/haydardsx/iquji-community-ops/releases) · [Changelog](CHANGELOG.md) · [Report an issue](https://github.com/haydardsx/iquji-community-ops/issues)
+[简体中文](README.zh-CN.md) · [Download stable release](https://github.com/haydardsx/iquji-community-ops/releases/latest) · [Changelog](CHANGELOG.md) · [Plugin development](docs/plugins/README.md) · [Report an issue](https://github.com/haydardsx/iquji-community-ops/issues)
 
-iQuji Ops is a desktop workspace for deploying and operating services on Linux servers over SSH. Organize your assets, publish applications through plugins, manage HTTPS entrances and tunnels, and follow runtime metrics and operation logs. English and Simplified Chinese interfaces are included. Original content is available under [CC BY-NC-ND 4.0](LICENSE).
+iQuji Ops is a desktop workspace for managing Linux servers over SSH. Put projects, domains, secrets and servers next to plugin cards for deployments, gateways and TLS certificates. Select an item on a card to open the corresponding asset or plugin.
 
-![Current OPS home dashboard with three fictional servers, resource usage and monitoring agent status](resources/screenshots/monitoring.png)
+![iQuji Ops 1.0.0 home with four asset cards above deployments, gateways and certificates](resources/screenshots/home-en.png)
 
-Screenshots show the current application with isolated, fictional data. Example addresses are not live services.
+[View the Chinese interface](resources/screenshots/home-zh.png) · Screenshots use fictional data in an isolated workspace. This guide covers **1.0.0**. Check the version on the release page before downloading. Earlier versions have different navigation and home layouts.
+
+## Customize your workspace
+
+- Choose **Customize home** in the upper right to drag cards into order, resize them or hide them. Ops saves your layout on this computer.
+- Move the full-width **Server health** card to the top and select a host to check CPU, memory, disk and network traffic.
+- Press `⌘K` or `Ctrl+K` to find a page, project or server.
 
 ## Install and update
 
@@ -33,8 +39,6 @@ The main navigation is **Home, Secrets, Projects, Domains, Servers, Plugins**, w
 - **Servers** manages host details, SSH credentials, fingerprints, connections and terminal sessions.
 - **Plugins** provides workspaces for Deployment, Gateway, Tunneling, Certificate Issuance and Server Monitoring.
 
-![Application profile with the project tree and editable asset details](resources/screenshots/projects.png)
-
 Use **Servers → Runtime environments** to manage Docker and Swarm. Review versions, shared usage and conflicts before maintenance. Package details show instances, dependencies, tasks and references for the selected version. Disabling or removing a package preserves history, layout preferences and remote resources. Review instance permissions when enabling it again.
 
 ## Deploy an application
@@ -46,7 +50,9 @@ Use **Servers → Runtime environments** to manage Docker and Swarm. Review vers
 5. Expand **Advanced settings**. Open the container drawer to configure ports, volumes and commands. Set a service health check and release strategy as needed. For Swarm, select a manager, check cluster membership, then configure replicas and networking. Single-host Docker runs all services on one server without Swarm.
 6. Build from Git or deploy an image or package. Open **Runtime and logs** to check service status, generations and logs, start or stop services, or roll back a release.
 
-![Deployment plugin showing application selection, placement, runtime service slots and healthy replicas](resources/screenshots/application-runtime.png)
+![Deployment workspace with the project tree, deployment plan, services and variables](resources/screenshots/deployment-en.png)
+
+[View the deployment workspace in Chinese](resources/screenshots/deployment-zh.png)
 
 Single-host Docker and Swarm both support maintenance and dual-generation releases. For a dual-generation release, configure a service health check and confirm the versions can coexist and data migrations are backward compatible. Ops checks the HTTP response of each new replica and retains the previous generation. Deployments and rollbacks leave gateway entries unchanged. Switch traffic manually and verify live traffic before cleaning up the previous generation. Cleanup can interrupt connections, and a retained generation blocks the next release.
 
@@ -81,21 +87,25 @@ The **Certificate Issuance** sidebar lists saved signing accounts. Create an acc
 
 In **Tunneling**, select a server and install its FRPS instance to create tunnels. Instance status and tunnel activity appear separately. Each server supports one active tunnel at a time. Stopping a tunnel leaves the FRPS container installed.
 
-![Tunneling plugin with a frontend preview and webhook probe exposed through two example HTTPS addresses](resources/screenshots/tunnels.png)
-
 ## Application templates
 
 The built-in catalog includes **Demo backend**, **Demo frontend**, **PMail** and **Gitea**. Templates combine application configuration with plugin requirements and server bindings. Import and export them as JSON from the dedicated **Application templates** page. Updating a template does not rewrite existing deployments.
-
-![Current template catalog with installation actions and JSON import/export controls](resources/screenshots/application-templates.png)
 
 The two demo repositories are independent MIT-licensed projects: [backend](https://github.com/haydardsx/demo_deploy_backend) and [frontend](https://github.com/haydardsx/demo_deploy_frontend).
 
 ## Existing servers and backups
 
-Verify the SSH connection and host fingerprint. In **Plugins → Deployment → Servers & instances**, select the authorized host and run a read-only scan under **Managed deployments**. A Swarm manager supplies the full inventory. Review services, volumes, conflicts and missing settings before confirming a single deployment. Legacy adoption may add ownership labels. Manage gateways, routes and certificates separately in their plugin workspaces.
+Verify the SSH connection and host fingerprint. In **Plugins → Deployment**, click **Server inventory** at the top of the sidebar and select an authorized host. The read-only scan lists deployments that Ops does not yet manage. A Swarm manager supplies the full inventory. Review services, volumes, conflicts and missing settings before confirming a single deployment. Legacy adoption may add ownership labels. Manage gateways, routes and certificates separately in their plugin workspaces.
 
 Local OPS data defaults to `~/.iquji-ops`. In **Settings → Backup & Maintenance**, preview the selected resources before export. Secret material requires an encryption passphrase. During restoration, choose the scopes and review conflicts before applying changes. Keep a backup before updating or moving to another computer.
+
+## Appearance and language
+
+Open **Settings → Appearance** to switch between English and Simplified Chinese. Choose Default style, Hand-drawn, Neumorphism, Cyberpunk or Glassmorphism. Each style works in light mode, dark mode or with the system setting.
+
+![Appearance settings showing five themes with light and dark previews](resources/screenshots/appearance-en.png)
+
+[View appearance settings in Chinese](resources/screenshots/appearance-zh.png)
 
 ## Local MCP
 
@@ -112,7 +122,7 @@ iquops-mcp call tutorial_hint '{"target":"project-create","step":"name","message
 
 ## Built with iQuji Community Web
 
-The React client uses nine MIT-licensed npm packages from [iQuji Community Web](https://github.com/haydardsx/iquji-community-web). The lockfile pins all nine to `1.0.0`.
+The React client uses nine MIT-licensed npm packages from [iQuji Community Web](https://github.com/haydardsx/iquji-community-web). The lockfile pins all nine to `1.1.1`.
 
 | Package | Where it is used |
 | --- | --- |

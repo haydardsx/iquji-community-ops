@@ -21,7 +21,8 @@ export const enUSMonitoring: { [K in keyof typeof zhCNMonitoring]: string } = {
   "monitoring.unknown": "Unverified",
   // Monitoring
   "monitoring.title": "Home",
-  "monitoring.desc": "Live status of applications, servers, agents, and Swarm clusters.",
+  "monitoring.desc":
+    "Real-time metrics for microservices, managed infrastructure, Swarm clusters, and monitoring agents.",
   "monitoring.alertTitle": "Monitoring Collection Anomaly",
   "monitoring.tabProjects": "Projects & Apps",
   "monitoring.tabServers": "Servers",
@@ -87,8 +88,10 @@ export const enUSMonitoring: { [K in keyof typeof zhCNMonitoring]: string } = {
   "monitoring.probeNotInstalled": "Not Installed",
   "monitoring.probeInstalling": "Installing",
   "monitoring.probeUnknown": "Pending Verification",
-  "monitoring.tabProjectsDesc": "Deployment status and running containers",
-  "monitoring.tabServersDesc": "Connectivity, resource usage, and agent status",
+  "monitoring.tabProjectsDesc":
+    "Microservice application deployment status and container runtime instances",
+  "monitoring.tabServersDesc":
+    "Managed host connectivity, real-time hardware watermarks, and probe agents",
   "monitoring.colServerHost": "Managed Host / Address",
   "monitoring.hostAddress": "Host Address",
   "monitoring.unconfiguredExtAddress": "External address not configured",

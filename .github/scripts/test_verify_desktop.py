@@ -1,14 +1,16 @@
-"""安装验收必须拒绝漏收依赖或缺少许可正文的客户端。"""
+"""验证客户端许可、Windows 宿主选择和 Linux 安装包路径处理。"""
 
 import copy
 import hashlib
 from pathlib import Path
+import shutil
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
 
-from verify_desktop import (CLIENT_PACKAGES, sanitize_linux_package, verify_client_notices,
-                            windows_host)
+from verify_desktop import (CLIENT_PACKAGES, check_build_paths, sanitize_linux_package,
+                            verify_client_notices, windows_host)
 
 
 class ClientNoticeTests(unittest.TestCase):
@@ -75,30 +77,68 @@ class WindowsHostTests(unittest.TestCase):
             self.assertEqual(windows_host(install_dir), install_dir / "iquops-desktop.exe")
 
 
+@unittest.skipUnless(shutil.which("dpkg-deb") and shutil.which("md5sum"), "需要 dpkg-deb 和 md5sum")
 class LinuxPackageTests(unittest.TestCase):
-    def test_strips_only_debug_data_from_cef_helper_and_repackages(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            package = root / "ops.deb"
-            package.touch()
-            work = root / "work"
-            work.mkdir()
+    plugin = "usr/lib/Example App/gstreamer-1.0/libgsttauriasset.so"
+    original = b"\x7fELF\x00" + b"/example/dev/.cargo/registry/src/example/src/lib.rs\x00" * 5
+    digest = hashlib.sha256(original).hexdigest()
 
-            def run(command, check):
-                if command[:2] == ["dpkg-deb", "--raw-extract"]:
-                    extracted = Path(command[3])
-                    helper = extracted / "usr/lib/ops/libgsttauriasset.so"
-                    helper.parent.mkdir(parents=True)
-                    helper.touch()
-                elif command[:2] == ["dpkg-deb", "--build"]:
-                    Path(command[3]).touch()
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.package = self.root / "example.deb"
+        self.work = self.root / "work"
+        self.work.mkdir()
+        self.payload = self.root / "payload"
+        (self.payload / "DEBIAN").mkdir(parents=True)
+        (self.payload / "DEBIAN/control").write_text(
+            "Package: example\nVersion: 1.0.0\nArchitecture: amd64\nMaintainer: Example\nDescription: Example\n")
+        library = self.payload / self.plugin
+        library.parent.mkdir(parents=True)
+        library.write_bytes(self.original)
+        self.other = library.with_name("other.so")
+        self.other.write_bytes(b"/example/dev/work/example")
+        self.manifest = self.payload / "DEBIAN/md5sums"
+        self.manifest.write_text(self.record(library) + self.record(self.other))
 
-            with patch("verify_desktop.subprocess.run", side_effect=run) as invoke:
-                sanitize_linux_package(package, work)
+    def record(self, file):
+        digest = hashlib.md5(file.read_bytes(), usedforsecurity=False).hexdigest()
+        return f"{digest}  {file.relative_to(self.payload)}\n"
 
-            self.assertEqual(invoke.call_args_list[1].args[0][:2], ["strip", "--strip-debug"])
-            self.assertEqual(invoke.call_args_list[1].args[0][-1].name, "libgsttauriasset.so")
-            self.assertEqual(invoke.call_args_list[2].args[0][:2], ["dpkg-deb", "--build"])
+    def build(self):
+        subprocess.run(["dpkg-deb", "--root-owner-group", "--build", self.payload, self.package], check=True,
+                       stdout=subprocess.DEVNULL)
+
+    def test_remaps_only_verified_plugin_and_updates_checksum(self):
+        self.build()
+        with patch("verify_desktop.GST_PLUGIN_SHA256", self.digest):
+            sanitize_linux_package(self.package, self.work)
+        unpacked = self.root / "unpacked"
+        subprocess.run(["dpkg-deb", "--raw-extract", self.package, unpacked], check=True)
+        mapped = unpacked / self.plugin
+        self.assertEqual(mapped.read_bytes(), self.original.replace(b"/example/dev", b"<build-root>"))
+        self.assertEqual(mapped.stat().st_size, len(self.original))
+        subprocess.run(["md5sum", "--check", "--quiet", "DEBIAN/md5sums"], cwd=unpacked, check=True)
+        with patch.object(Path, "home", return_value=Path("/example/dev")):
+            check_build_paths([mapped])
+            with self.assertRaisesRegex(RuntimeError, "other.so"):
+                check_build_paths(unpacked.rglob("*.so"))
+
+    def test_changed_plugin_is_rejected_without_replacing_package(self):
+        self.build()
+        before = self.package.read_bytes()
+        with self.assertRaisesRegex(RuntimeError, "上游版本不符"):
+            sanitize_linux_package(self.package, self.work)
+        self.assertEqual(self.package.read_bytes(), before)
+
+    def test_rejects_missing_or_stale_debian_checksum(self):
+        self.manifest.write_text(self.record(self.other))
+        self.build()
+        with patch("verify_desktop.GST_PLUGIN_SHA256", self.digest):
+            with self.assertRaisesRegex(RuntimeError, "Debian 校验记录"):
+                sanitize_linux_package(self.package, self.work)
+
 
 if __name__ == "__main__":
     unittest.main()
