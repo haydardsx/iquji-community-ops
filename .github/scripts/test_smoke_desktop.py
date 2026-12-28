@@ -19,11 +19,41 @@ class StartupDiagnosticsTests(unittest.TestCase):
             process = Mock(poll=Mock(return_value=-5))
             with self.assertRaises(RuntimeError) as failure:
                 wait_ready(process, work, "未就绪", [host, cef, work / "missing.log"])
-            self.assertEqual(str(failure.exception), "未就绪（退出码 -5，分类 cef-sandbox, dynamic-loader）")
+            self.assertEqual(str(failure.exception),
+                             "未就绪（退出码 -5，分类 cef-sandbox, dynamic-loader, signal-trap，日志 desktop=written,cef=written,runtime=missing）")
 
     def test_unknown_when_no_known_marker_and_process_is_running(self):
         with tempfile.TemporaryDirectory() as directory:
             log = Path(directory) / "desktop.log"
             log.write_bytes(b"panicked at" + b"x" * (256 * 1024))
             process = Mock(poll=Mock(return_value=None))
-            self.assertEqual(str(startup_failure("未就绪", process, [log])), "未就绪（仍在运行，分类 unknown）")
+            self.assertEqual(str(startup_failure("未就绪", process, [log])),
+                             "未就绪（仍在运行，分类 unknown，日志 desktop=written）")
+
+    def test_trap_and_gtk_log_are_classified_without_exposing_content(self):
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory) / "desktop.log"
+            log.write_bytes(b"unclassified private runner path")
+            process = Mock(poll=Mock(return_value=-5))
+            result = startup_failure("未就绪", process, [log])
+            self.assertEqual(result.args[0], "未就绪（退出码 -5，分类 signal-trap，日志 desktop=written）")
+            self.assertNotIn("private runner path", str(result))
+
+    def test_gtk_fatal_marker_uses_fixed_category(self):
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory) / "desktop.log"
+            log.write_bytes(b"(process:19): Gtk-CRITICAL **: private runner path")
+            process = Mock(poll=Mock(return_value=-5))
+            result = startup_failure("未就绪", process, [log])
+            self.assertIn("display, signal-trap", str(result))
+            self.assertNotIn("private runner path", str(result))
+
+    def test_chromium_fatal_and_source_use_fixed_categories(self):
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory) / "cef.log"
+            log.write_bytes(b"[123:456:0101/000000.001:FATAL:zygote_host_impl_linux.cc:42] private data")
+            process = Mock(poll=Mock(return_value=-5))
+            result = startup_failure("未就绪", process, [log])
+            self.assertIn("cef-check", str(result))
+            self.assertIn("cef-sandbox-source", str(result))
+            self.assertNotIn("private data", str(result))

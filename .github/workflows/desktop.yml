@@ -178,7 +178,22 @@ jobs:
           CARGO_PROFILE_RELEASE_STRIP: debuginfo
         run: |
           bun install --cwd client --frozen-lockfile
-          bun run --cwd client desktop:build --bundles ${{ matrix.bundle }}
+          if [[ "$RUNNER_OS" == "macOS" && "$DESKTOP_TARGET" == "macos-x64" ]]; then
+            log="$RUNNER_TEMP/dmg-build.log"
+            for attempt in 1 2 3; do
+              set +e
+              bun run --cwd client desktop:build --bundles ${{ matrix.bundle }} 2>&1 | tee "$log"
+              status=${PIPESTATUS[0]}
+              set -e
+              if (( status == 0 )); then break; fi
+              if (( attempt == 3 )) || ! grep -Fq "hdiutil: couldn't eject" "$log" || ! grep -Fq "Resource busy" "$log"; then
+                exit "$status"
+              fi
+              sleep 5
+            done
+          else
+            bun run --cwd client desktop:build --bundles ${{ matrix.bundle }}
+          fi
       - name: Test desktop host
         run: |
           cargo test --locked --manifest-path desktop/Cargo.toml --release

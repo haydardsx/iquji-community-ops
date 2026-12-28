@@ -15,11 +15,17 @@ import urllib.request
 LOOPBACK = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 PUBLIC_TEMPLATES = {"demo-backend", "demo-frontend", "pmail", "gitea"}
 STARTUP_MARKERS = {
+    "cef-check": (b"check failed", b"check failure", b":fatal:", b"[fatal:", b": fatal:"),
+    "cef-sandbox-source": (b"zygote_host_impl_linux.cc", b"setuid_sandbox_host.cc"),
+    "cef-display-source": (b"ozone_platform_x11.cc", b"gtk_compat.cc"),
+    "cef-resource-source": (b"icu_util.cc", b"resource_bundle.cc"),
     "dynamic-loader": (b"error while loading shared libraries", b"dyld:", b"symbol lookup error"),
     "cef-sandbox": (b"no usable sandbox", b"suid sandbox helper",
                     b"failed to move to new namespace", b"check failed: namespace_sandbox"),
     "display": (b"cannot open display", b"failed to initialize gtk",
-                b"missing x server", b"failed to open x display"),
+                b"missing x server", b"failed to open x display", b"gtk-critical",
+                b"gtk-error", b"gdk-critical", b"gdk-error", b"glib-error"),
+    "dbus": (b"dbus error", b"failed to connect to bus", b"failed to get session bus"),
     "cef-resources": (b"invalid file descriptor to icu data", b"failed to load icu",
                       b"failed to load locale.pak", b"unable to load resources.pak"),
     "desktop-paths": ("路径解析失败".encode(),),
@@ -80,7 +86,22 @@ def startup_failure(message, process, logs):
                           if any(marker in sample for marker in markers))
     status = process.poll()
     description = "仍在运行" if status is None else f"退出码 {status}"
-    return RuntimeError(f"{message}（{description}，分类 {', '.join(sorted(categories)) or 'unknown'}）")
+    if status == -5:
+        categories.add("signal-trap")
+    states = []
+    for path in logs:
+        try:
+            size = path.stat().st_size
+            state = "written" if size else "empty"
+        except OSError:
+            state = "missing"
+        label = {"desktop.log": "desktop", "cef.log": "cef",
+                 "provision.log": "provision"}.get(path.name, "runtime")
+        states.append(label + "=" + state)
+    summary = ", ".join(sorted(categories)) or "unknown"
+    return RuntimeError(
+        f"{message}（{description}，分类 {summary}，日志 {','.join(states)}）"
+    )
 
 
 def wait_ready(process, state, message, logs):
