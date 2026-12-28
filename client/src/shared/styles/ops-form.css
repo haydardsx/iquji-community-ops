@@ -254,7 +254,7 @@
 /* 等宽代码字体 */
 .ops-font-mono {
   font-family: var(
-    --iquji-font-family-mono,
+    --iquji-font-mono,
     ui-monospace,
     SFMono-Regular,
     Menlo,
