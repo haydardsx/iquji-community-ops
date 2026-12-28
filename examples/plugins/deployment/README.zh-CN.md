@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-示例插件 `example-publisher` 使用公开的 [Go SDK](../../../server/pkg/pluginsdk) 和[插件协议](../../../resources/plugins/README.zh-CN.md)。它在实例自己的数据目录登记发布记录，不拉取业务镜像、不创建业务容器。可与其他部署提供者共存，也能在停用随包部署插件后独立运行。
+示例插件 `example-publisher` 使用公开的 [Go SDK](../../../server/pkg/pluginsdk) 和[插件协议](../../../docs/plugins/README.zh-CN.md)。它在实例自己的数据目录登记发布记录，不拉取业务镜像、不创建业务容器。可与其他部署提供者共存，也能在停用随包部署插件后独立运行。
 
 - [manifest.json](manifest.json) 声明应用读取、登记发布、实例查询三项权限，以及工作区、动作和固定大卡片。清单的镜像摘要只用于离线校验。
 - [template.json](template.json) 可独立导入模板库。它显式选择提供者和动作，不携带本机身份或凭据。

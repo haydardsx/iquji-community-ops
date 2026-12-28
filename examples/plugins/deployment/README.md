@@ -2,7 +2,7 @@
 
 [简体中文](README.zh-CN.md)
 
-The `example-publisher` plugin uses the public [Go SDK](../../../server/pkg/pluginsdk) and [plugin protocol](../../../resources/plugins/README.md). It records releases in the instance’s own data directory without pulling application images or creating application containers. It can run alongside other deployment providers or on its own with the bundled deployment plugin disabled.
+The `example-publisher` plugin uses the public [Go SDK](../../../server/pkg/pluginsdk) and [plugin protocol](../../../docs/plugins/README.md). It records releases in the instance’s own data directory without pulling application images or creating application containers. It can run alongside other deployment providers or on its own with the bundled deployment plugin disabled.
 
 - [manifest.json](manifest.json) declares permissions to read an application, record releases and query the instance. It also defines the workspace, actions and a home card fixed at the large size. The sample image digest is for offline validation only.
 - [template.json](template.json) can be imported directly into the template library. It explicitly selects the provider and action and contains no local identifiers or credentials.
