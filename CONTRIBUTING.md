@@ -4,7 +4,11 @@ Use GitHub Issues to report a problem. Include the app version, operating system
 
 CC BY-NC-ND 4.0 permits noncommercial adaptations, but does not permit sharing adapted material. Obtain separate permission from the copyright holder before publishing a code contribution derived from the app. In an authorized pull request, describe the behavior change and how you tested it, and retain the applicable third-party notices. [License](LICENSE) · [Build instructions](README.md)
 
-Open product PRs against `release/X.Y.Z`, then open a release PR to `main`. Both require the desktop checks. Documentation, tests, CI and repository maintenance may target `main` directly when product code, dependencies and versions stay the same. Add user-facing changes to [CHANGELOG.md](CHANGELOG.md). After the matching release PR and main checks succeed, the maintainer runs `GITHUB_REPOSITORY=haydardsx/iquji-community-ops python3 .github/scripts/tag_release.py X.Y.Z <merge-sha>` at the merged revision to start the signed installer publication.
+Open product PRs against `release/X.Y.Z`, then open a release PR to `main`. Both check source boundaries and affected modules. Each PR’s `Package` checks verify platform inputs on Linux. A push to `main` runs the complete Web, Go and Jenkins checks. Only a release tag builds and installs all four desktop packages. Documentation, tests, CI and repository maintenance may target `main` directly when product code, dependencies and versions stay the same. Add user-facing changes to [CHANGELOG.md](CHANGELOG.md). After the matching release PR and main checks succeed, the maintainer runs `GITHUB_REPOSITORY=haydardsx/iquji-community-ops python3 .github/scripts/tag_release.py X.Y.Z <merge-sha>` at the merged revision to start the signed installer publication.
+
+## Source organization
+
+Keep files cohesive and organized by domain. Above 600 lines, assess responsibilities, structure and maintainability. Above 800, review mixed responsibilities, coupling and organization closely. Above 1000, a structural review is mandatory. Cohesive files can stay intact. CI has no line limit. Avoid using file counts, average length or maximum length to rate quality. Split only to clarify responsibilities, simplify maintenance or enable reuse. Avoid mechanical splits, numbered names such as `part2`, unnecessary abstraction, indirection and fragmentation.
 
 ## Client UI
 
@@ -14,7 +18,7 @@ Use [Community Web](https://github.com/haydardsx/iquji-community-web) public exp
 - Distinguish saved configuration from live service state. Identify the host and impact before confirming a change. Show unknown or stale monitoring results explicitly.
 - Keep logs with the relevant operation. Mark the result as read only after its log appears. Keep guided steps and direct execution permissions separate.
 
-Before packaging, check the latest stable Community Web release on npm. Pin matching direct and transitive `@iquji-community/web-*` dependencies, update overrides and `client/bun.lock`, and migrate component APIs, styles and themes. Use the [build instructions](README.md#build-for-personal-use) and run `bun run --cwd client check:boundaries`. Verify desktop and web behavior in both languages and color modes at 375, 768 and 1440 px. Test keyboard focus, unsaved changes, confirmation and log state. Record resolved versions and results. Block packaging until migration and verification pass.
+Before packaging, check the latest stable Community Web release on npm. Pin matching direct and transitive `@iquji-community/web-*` dependencies, update overrides and `client/bun.lock`, and migrate component APIs, styles and themes. Use the [build instructions](README.md#build-for-personal-use) and run `python3 -B .github/scripts/check_boundaries.py`. Verify desktop and web behavior in both languages and color modes at 375, 768 and 1440 px. Test keyboard focus, unsaved changes, confirmation and log state. Record resolved versions and results. Block packaging until migration and verification pass.
 
 ## Local checks
 
@@ -26,6 +30,8 @@ Run `python3 -B .github/scripts/preflight.py` after staging your changes. It che
 
 CC BY-NC-ND 4.0 允许为非商业目的制作演绎内容，但不允许分享演绎内容。公开提交基于本应用的代码改动前，请先取得权利人的单独授权。提交已获授权的改动时，请说明行为变化、验证方法，并保留适用的第三方声明。[许可正文](LICENSE) · [构建说明](README.zh-CN.md)
 
+PR 按改动范围检查源码和相关模块，各平台的 `Package` 状态核对图标和配套工具的下载摘要。推送到 `main` 时执行完整的 Web、Go 和 Jenkins 验收。建标和发行都要求同一主线提交已通过完整验收。只有推送发行标签时才会在四个原生平台构建、安装和验证桌面包，发布前核对同次运行的摘要与来源证明。
+
 ## 客户端界面
 
 使用 [Community Web](https://github.com/haydardsx/iquji-community-web) 的公开出口及安装版本对应的组件指南。发包目标采用 `iquji` 主题和紧凑密度，按 Linear 的层次组织导航，按 Raycast 的方式处理焦点与菜单。工作台品牌红为 `#8C1C21`。桌面图标保留白底蓝色 Q 与齿轮。
@@ -34,7 +40,17 @@ CC BY-NC-ND 4.0 允许为非商业目的制作演绎内容，但不允许分享�
 - 区分已保存配置和实际运行状态，确认变更前说明目标主机和影响。监控结果未知或过期时明确标注。
 - 从对应操作进入日志，实际展示正文后才确认已读。引导与直接操作分别授权。
 
-发包前核对 npm 上 Community Web 的最新正式稳定版。对齐并锁定 `@iquji-community/web-*` 直接和传递依赖，更新覆盖项和 `client/bun.lock`，完成 API、样式与主题迁移。按[构建说明](README.zh-CN.md)验证，另运行 `bun run --cwd client check:boundaries`。在桌面与 Web 的 375、768、1440px 宽度实测中英文、明暗、键盘焦点、草稿、确认和日志状态。记录解析版本和结果，未完成适配或验收不得发包。
+发包前核对 npm 上 Community Web 的最新正式稳定版。对齐并锁定 `@iquji-community/web-*` 直接和传递依赖，更新覆盖项和 `client/bun.lock`，完成 API、样式与主题迁移。按[构建说明](README.zh-CN.md)验证，另运行 `python3 -B .github/scripts/check_boundaries.py`。在桌面与 Web 的 375、768、1440px 宽度实测中英文、明暗、键盘焦点、草稿、确认和日志状态。记录解析版本和结果，未完成适配或验收不得发包。
+
+## 单文件规模与代码组织
+
+按职责内聚性、领域边界和可维护性组织文件。单文件没有强制行数上限，文件数量、平均行数和最大行数均不作为质量指标。各档仅提示审查，行数不会导致 CI 失败。
+
+- 超过 600 行，Agent 评估文件职责、内部结构与可维护性。
+- 超过 800 行，重点检查职责混杂、过度耦合和不合理的组织方式。
+- 超过 1000 行，必须进行结构审查。职责清晰、内聚良好的文件可以保留。
+
+禁止为行数机械拆分或使用 `part2`、`part3` 等仅表示顺序或容量的命名。拆分必须切实改善职责划分、维护或复用，避免引入多余抽象、间接依赖或碎片化结构。
 
 ## 本地检查
 

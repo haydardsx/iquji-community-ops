@@ -6,12 +6,10 @@ import os
 from pathlib import Path
 import subprocess
 
-from release_branch import api, check_version, merged_release
+from release_branch import api, check_version, merged_release, require_main_checks
 
 
 PROJECT = "haydardsx/iquji-community-ops"
-CHECKS = {"Web, Go and Jenkins tests", "Package linux-amd64", "Package macos-arm64",
-          "Package macos-x64", "Package windows-x64"}
 
 
 def issue(version, revision):
@@ -22,14 +20,7 @@ def issue(version, revision):
         raise ValueError("Check out the exact merged revision")
     if f"## [{version}]" not in Path("CHANGELOG.md").read_text(encoding="utf-8"):
         raise ValueError("Add versioned release notes to CHANGELOG.md")
-    runs = api(f"actions/workflows/desktop.yml/runs?branch=main&event=push&head_sha={revision}")
-    completed = [run for run in runs["workflow_runs"] if run["head_sha"] == revision and run["conclusion"] == "success"]
-    if not completed:
-        raise ValueError("The exact main revision has no successful Desktop run")
-    run = max(completed, key=lambda item: (item["run_number"], item["run_attempt"]))
-    jobs = api(f"actions/runs/{run['id']}/attempts/{run['run_attempt']}/jobs?per_page=100")["jobs"]
-    if CHECKS - {job["name"] for job in jobs if job["conclusion"] == "success"}:
-        raise ValueError("The completed Desktop run lacks a required platform check")
+    require_main_checks(revision)
     tag = "v" + version
     ref = "refs/tags/" + tag
     existing = [item for item in api("git/matching-refs/tags/" + tag) if item["ref"] == ref]
