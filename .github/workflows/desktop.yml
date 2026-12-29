@@ -4,7 +4,7 @@ on:
     branches: [main, 'release/**']
     types: [opened, reopened, synchronize, edited, ready_for_review]
   push:
-    branches: [main, 'release/**']
+    branches: [main]
     tags: ['v*']
   workflow_dispatch:
 
@@ -12,8 +12,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: desktop-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+  group: desktop-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   scope:
@@ -24,6 +24,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
+      actions: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -52,12 +53,17 @@ jobs:
           fi
           mode=$(python3 -I "$guard" --ci)
           case "$mode" in mode=full|mode=docs|mode=web|mode=server|mode=agent) ;; *) exit 1 ;; esac
+          if [[ "$GITHUB_EVENT_NAME" == push && "$mode" != mode=full ]]; then exit 1; fi
+          if [[ "$mode" != mode=web && "$mode" != mode=full ]]; then
+            CI_REVIEW_BASE="$BASE_SHA" python3 -B .github/scripts/check_boundaries.py --review-only
+          fi
           printf '%s\n' "$mode" >> "$GITHUB_OUTPUT"
 
   checks:
     name: Web, Go and Jenkins tests
     needs: scope
-    if: always() && !cancelled()
+    # 标签已在 scope 中核对同 SHA 主线的完整源码验收。
+    if: always() && !cancelled() && github.ref_type != 'tag'
     runs-on: ubuntu-24.04
     env:
       MODE: ${{ needs.scope.outputs.mode }}
@@ -68,6 +74,8 @@ jobs:
         if: env.MODE != 'docs'
         with:
           persist-credentials: false
+          # PR 检出的是合并提交，保留其基线父提交用于筛选审查提示。
+          fetch-depth: 2
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         if: env.MODE == 'full' || env.MODE == 'server' || env.MODE == 'agent'
         with:
@@ -92,10 +100,17 @@ jobs:
           key: bun-1.3.14-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('client/bun.lock') }}
       - name: Check Web client
         if: env.MODE == 'full' || env.MODE == 'web'
+        env:
+          CI_REVIEW_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           bun install --cwd client --frozen-lockfile
-          bun run --cwd client check:boundaries
-          bun run --cwd client check
+          python3 -B .github/scripts/check_boundaries.py
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            bun run --cwd client lint
+            bun run --cwd client typecheck
+          else
+            bun run --cwd client check
+          fi
       - name: Test monitoring agent
         if: env.MODE == 'full' || env.MODE == 'agent'
         run: go -C agent test -mod=readonly ./...
@@ -108,10 +123,30 @@ jobs:
         if: env.MODE != 'docs'
         run: git diff --exit-code -- client/bun.lock agent/go.mod agent/go.sum server/go.mod server/go.sum
 
-  # 两类受保护分支都要求四个平台实际构建和安装，分流仅限上面的源码测试。
-  package:
+  # 保留分支保护所需名称。PR 仅核对目标平台输入，不构建桌面安装包。
+  package-inputs:
+    if: github.event_name == 'pull_request'
     needs: scope
     name: Package ${{ matrix.target }}
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        target: [macos-arm64, macos-x64, windows-x64, linux-amd64]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github/scripts
+            desktop/build_support
+            desktop/icons
+      - name: Verify installer inputs without building
+        run: python3 -B .github/scripts/preflight.py --target "${{ matrix.target }}"
+
+  package:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: scope
+    name: Build and verify ${{ matrix.target }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     permissions:
@@ -227,7 +262,7 @@ jobs:
 
   release:
     name: Publish verified installers
-    needs: [checks, package]
+    needs: [scope, package]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     permissions:

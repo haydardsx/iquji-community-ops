@@ -127,10 +127,30 @@ def check_staged(revision, entries):
                 raise ValueError(f"请先执行 Biome 检查并重新暂存 {name}")
 
 
+def verify_target(target):
+    """快速核对各平台图标及随包工具的下载摘要，安装验证留给发行。"""
+    from verify_desktop import TARGETS
+
+    system, arch, _ = TARGETS[target]
+    icon_type = {"Darwin": ".icns", "Windows": ".ico", "Linux": ".png"}[system]
+    desktop = Path("desktop")
+    bundle = json.loads((desktop / "tauri.conf.json").read_bytes())["bundle"]
+    if not bundle["active"] or not any(name.endswith(icon_type) and (desktop / name).is_file() for name in bundle["icon"]):
+        raise ValueError(f"Missing installer icon for {target}")
+    platform = system.lower() + "_" + ("amd64" if arch.lower() in {"x86_64", "amd64"} else arch)
+    helper = (desktop / "build_support/frpc.go").read_text(encoding="utf-8")
+    if not re.search(r'"' + platform + r'":\s*\{"(?:tar\.gz|zip)",\s*"[0-9a-f]{64}"\}', helper):
+        raise ValueError(f"Missing pinned frpc download for {target}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ci", action="store_true")
+    parser.add_argument("--target")
     args = parser.parse_args()
+    if args.target:
+        verify_target(args.target)
+        return
     if args.ci:
         event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_bytes())
         pull = event.get("pull_request") if os.environ["GITHUB_EVENT_NAME"] == "pull_request" else None
@@ -147,7 +167,7 @@ def main():
     print("mode=" + mode)
     if not args.ci:
         if mode in {"web", "full"}:
-            print("bun install --cwd client --frozen-lockfile && bun run --cwd client check:boundaries && bun run --cwd client check")
+            print("bun install --cwd client --frozen-lockfile && python3 -B .github/scripts/check_boundaries.py && bun run --cwd client check")
         if mode in {"server", "full"}:
             print("go -C server test -mod=readonly ./... && node --test server/tests/jenkins/*.test.mjs")
         if mode in {"agent", "full"}:

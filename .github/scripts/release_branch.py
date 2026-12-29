@@ -84,6 +84,26 @@ def api(path, pages=False):
     return [item for page in data for item in page] if pages else data
 
 
+def require_main_checks(revision):
+    """建标与标签运行独立核对同一主线推送的完整源码验收。"""
+    if not re.fullmatch("[a-f0-9]{40}", revision):
+        raise ValueError("Invalid main revision")
+    runs = api(f"actions/workflows/desktop.yml/runs?branch=main&event=push&head_sha={revision}")
+    candidates = [run for run in runs["workflow_runs"]
+                  if run["head_sha"] == revision and run["head_branch"] == "main"
+                  and run["event"] == "push" and run["path"] == ".github/workflows/desktop.yml"
+                  and run["repository"]["full_name"] == os.environ["GITHUB_REPOSITORY"]]
+    if not candidates:
+        raise ValueError("Missing Desktop check for this main revision")
+    run = max(candidates, key=lambda item: (item["run_number"], item["run_attempt"]))
+    if run["status"] != "completed" or run["conclusion"] != "success":
+        raise ValueError("The latest main Desktop check has not passed")
+    jobs = api(f"actions/runs/{run['id']}/attempts/{run['run_attempt']}/jobs?per_page=100")["jobs"]
+    checks = {"Verify source and select checks", "Web, Go and Jenkins tests"}
+    if checks - {job["name"] for job in jobs if job["conclusion"] == "success" and job["head_sha"] == revision}:
+        raise ValueError("Incomplete main Desktop checks")
+
+
 def frozen(branch, revision):
     required = {"update", "deletion", "non_fast_forward"}
     active = api("rules/branches/" + quote(branch, safe="") + "?per_page=100", pages=True)
@@ -157,6 +177,7 @@ def main():
         if not args.tag or not args.tag.startswith("v") or not merged_release(args.revision or "", args.tag[1:]):
             raise SystemExit("The tag requires the exact merge of the matching release branch.")
         check_version(args.tag[1:], args.revision)
+        require_main_checks(args.revision)
 
 
 def check_version(version, revision=None):
